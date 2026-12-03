@@ -32,6 +32,9 @@ AUDIENCES = {
 	"owner_update": (STAFF,),
 	"confirm_link": (BOOKER,),
 	"manage_link": (BOOKER,),
+	"export_link": (BOOKER,),  # sent by `privacy`, to the address of the request, not through `send_for`
+	"erase_link": (BOOKER,),
+	"owner_attention": (STAFF,),
 }
 # The ICS method of a kind; a kind that is not listed carries no calendar file.
 ICS_METHODS = {
@@ -54,6 +57,9 @@ STAGES = {
 	"rescheduled": ("rescheduled",),
 	"manage": ("manage_link",),  # a new token after a move of a booking that is not confirmed yet
 	"reminder": ("reminder",),
+	"attention": (
+		"owner_attention",
+	),  # the time zone rules moved a future booking (`recheck_future_bookings`)
 }
 LINK_LABELS = {  # the cancel and reschedule lines of the ICS description, in the booker's language
 	"uk": ("Скасувати", "Перенести"),
@@ -118,6 +124,7 @@ def text_values(
 	business_name,
 	manage_link="",
 	confirm_link="",
+	data_link="",
 ):
 	"""The values of the placeholders of `rules.PLACEHOLDERS`, each one clean line."""
 	return {
@@ -129,6 +136,7 @@ def text_values(
 		"business_name": clean_line(business_name),
 		"manage_link": clean_line(manage_link, 1000),
 		"confirm_link": clean_line(confirm_link, 1000),
+		"data_link": clean_line(data_link, 1000),
 	}
 
 
@@ -175,6 +183,13 @@ def build_links(base, route, public_id, token=None):
 		"cancel_link": f"{manage}&do=cancel",
 		"reschedule_link": f"{manage}&do=reschedule",
 	}
+
+
+def build_data_link(base, route, kind, nonce):
+	"""The page address of a data request mail: `/<route>/my-data/download/<nonce>` (`export_link`) or
+	`/<route>/my-data/erase/<nonce>` (`erase_link`). Opening it changes nothing; the page sends the POST."""
+	step = "download" if kind == "export_link" else "erase"
+	return f"{base.rstrip('/')}/{route.strip('/')}/my-data/{step}/{quote(nonce, safe='')}"
 
 
 def ics_description(plain, language, links):

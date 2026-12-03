@@ -70,6 +70,12 @@ def _bookings(names, low, high, now, exclude=None):
 
 def _busy(specialist, low, high):
 	connections = [row.connection for row in specialist.calendar_connections if row.use_for_busy]
+	if connections:  # a disabled connection is not asked
+		connections = frappe.get_all(
+			"Booking Calendar Connection",
+			filters={"name": ["in", connections], "status": ["!=", "Disabled"]},
+			pluck="name",
+		)
 	if not connections:
 		return []
 	rows = frappe.get_all(

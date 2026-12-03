@@ -191,6 +191,16 @@ def test_email_texts_have_a_known_kind_and_language_once():
 	assert error.params == {"kind": "reminder", "language": "uk"}
 
 
+def test_the_text_of_a_data_mail_must_hold_its_link():
+	for kind in ("export_link", "erase_link"):
+		good = ("Click {{ data_link }} now", "Hello {{ booker_name }}, open {{ data_link }}")
+		rules.check_email_texts([(kind, "uk", *good)])
+		for body in ("Hello", "Hello {{ confirm_link }}", "", None):
+			error = refused(rules.MSG_DATA_LINK_REQUIRED, rules.check_email_texts, [(kind, "uk", "S", body)])
+			assert error.params == {"kind": kind, "placeholder": "{{ data_link }}"}
+	rules.check_email_texts([("reminder", "uk", "S", "no link needed")])  # the other kinds are free
+
+
 @pytest.mark.parametrize(
 	"origin", ["https://example.com", "http://localhost:8000", "https://a-b.example.org"]
 )
@@ -248,7 +258,7 @@ def test_the_engine_modes_match_the_assignments():
 		"Round robin": "round_robin",
 		"Collective": "collective",
 	}
-	assert len(rules.KINDS) == 9 and rules.LANGUAGES == ("uk", "ru", "en")
+	assert len(rules.KINDS) == 12 and rules.LANGUAGES == ("uk", "ru", "en")
 
 
 def test_the_error_message_is_the_formatted_template():

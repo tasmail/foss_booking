@@ -11,6 +11,7 @@ import frappe
 
 from foss_booking.booking_core import logic
 from foss_booking.booking_core.errors import MSG_NO_EVENT, MSG_NO_ZONE, BookingError
+from foss_booking.calendars import connections
 from foss_booking.online_booking.preview import (
 	OVERRIDE_FIELDS,
 	_bookings,
@@ -52,10 +53,12 @@ class Context:
 
 
 def active_rows(event):
+	"""The service's specialists that are active and not hidden by the fail policy of their calendar feed."""
 	return [
 		row
 		for row in event.specialists
 		if frappe.db.get_value("Booking Specialist", row.specialist, "active")
+		and not connections.feed_hidden(row.specialist)
 	]
 
 

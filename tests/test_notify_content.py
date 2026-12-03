@@ -160,6 +160,7 @@ def test_text_values_clean_every_value():
 		"business_name",
 		"manage_link",
 		"confirm_link",
+		"data_link",
 	}
 
 

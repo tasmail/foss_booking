@@ -147,7 +147,7 @@ def test_slugs_are_set_only_once_and_the_server_owned_booking_fields_are_manager
 	fields = {f["fieldname"]: f for f in booking["fields"]}
 	for name in ("status", "token_hash", "start_utc", "end_utc", "specialist", "public_id", "price_snapshot"):
 		assert fields[name]["permlevel"] == 1, name
-	assert not fields["notes"].get("permlevel")
+	assert not fields["staff_notes"].get("permlevel") and fields["notes"]["permlevel"] == 1
 	level1 = {p["role"]: p for p in booking["permissions"] if p.get("permlevel") == 1}
 	assert level1["Booking Specialist"] == {"role": "Booking Specialist", "permlevel": 1, "read": 1}
 	assert level1["Booking Manager"]["write"] == 1

@@ -390,3 +390,43 @@ E-mail not sent,Письмо не отправлено
 An e-mail of this booking could not be queued; the booking itself is valid.,Письмо этой записи не удалось поставить в очередь; сама запись действительна.
 Created (UTC),Создано (UTC)
 owner_update,Подтверждение записи (владельцу)
+A tentative event blocks the time. Switch off to offer that time.,"Предварительное событие блокирует время. Выключите, чтобы предлагать это время."
+Booking ID,Номер записи
+Booking token hash,Отпечаток ключа записи
+Erasure of the booker's data,Удаление данных клиента
+Errors in a row,Ошибок подряд
+"If this address has bookings, we have sent a message with a link. The link works for one day.","Если по этому адресу есть записи, мы отправили письмо со ссылкой. Ссылка действует одни сутки."
+Last attempt,Последняя попытка
+Next refresh,Следующее обновление
+Refund needed for booking {booking}: the booker asked for the erasure of his data.,Нужен возврат средств за запись {booking}: клиент попросил удалить свои данные.
+Tentative events are busy,Предварительные события заняты
+Test connection,Проверить подключение
+The address does not give a calendar file.,По этому адресу нет файла календаря.
+The calendar address is not set.,Адрес календаря не указан.
+The calendar address is not valid.,Адрес календаря недействителен.
+The calendar address must not contain a user name or a password.,Адрес календаря не должен содержать имени пользователя или пароля.
+The calendar address must start with https://.,Адрес календаря должен начинаться с https://.
+The calendar address sends the request on too many times.,Адрес календаря слишком много раз перенаправляет запрос.
+The calendar could not be read.,Календарь не удалось прочитать.
+The calendar file is too large.,Файл календаря слишком большой.
+The calendar has too many events.,В календаре слишком много событий.
+The calendar server could not be reached.,Сервер календаря недоступен.
+The calendar server did not answer in time.,Сервер календаря не ответил вовремя.
+The calendar server refused the request.,Сервер календаря отклонил запрос.
+The calendar server was not found.,Сервер календаря не найден.
+"The calendar was read: {events} events, {busy} busy periods in the next weeks.","Календарь прочитан: событий {events}, занятых периодов в ближайшие недели {busy}."
+The secret address of the calendar in iCal format. Treat it like a password: it is never shown again.,Секретный адрес календаря в формате iCal. Относитесь к нему как к паролю: его больше не показывают.
+The secure connection to the calendar server failed.,Не удалось установить защищённое соединение с сервером календаря.
+This calendar address is not allowed.,Этот адрес календаря не разрешён.
+This kind of connection is not available yet.,Этот вид подключения пока недоступен.
+This link is no longer valid. Please request a new one.,"Эта ссылка больше не действует. Пожалуйста, запросите новую."
+Your request is accepted. Your data will be erased shortly.,Запрос принят. Ваши данные будут удалены в ближайшее время.
+erase_link,Ссылка на удаление данных
+export_link,Ссылка на выгрузку данных
+owner_attention,Запись требует внимания
+{count} events of the calendar could not be read and are ignored.,"Событий календаря, которые не удалось прочитать и будут пропущены: {count}."
+Booker note,Примечание клиента
+Internal notes of the staff. Never shown to the booker and never exported; erased with the booking.,"Внутренние заметки персонала. Клиент их никогда не видит, они не выгружаются; удаляются вместе с записью."
+Staff notes,Заметки персонала
+The note the booker typed. It is exported to the booker on request and erased with the booking.,"Примечание, которое ввёл клиент. Выгружается клиенту по его просьбе и удаляется вместе с записью."
+The text of {kind} must contain the placeholder {placeholder}.,Текст «{kind}» должен содержать {placeholder}.

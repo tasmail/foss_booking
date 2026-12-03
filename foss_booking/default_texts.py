@@ -62,6 +62,27 @@ TEXTS = {
 			"Вітаємо, {{ booker_name }}!\n\nКерувати записом ({{ event_title }}, {{ start_local }}) "
 			"можна за посиланням: {{ manage_link }}\n\n" + _FOOT,
 		),
+		"export_link": (
+			"Ваші дані із запису",
+			"Вітаємо, {{ booker_name }}!\n\nВи попросили надіслати дані, які ми зберігаємо про ваші записи. "
+			"Завантажити їх можна за посиланням (діє одну добу): {{ data_link }}\n\n"
+			"Якщо це були не ви, просто проігноруйте цей лист.\n\n" + _FOOT,
+		),
+		"erase_link": (
+			"Підтвердіть видалення ваших даних",
+			"Вітаємо, {{ booker_name }}!\n\nВи попросили видалити дані, які ми зберігаємо про ваші записи. "
+			"Підтвердити видалення можна за посиланням (діє одну добу): {{ data_link }}\n\n"
+			"Майбутні записи буде скасовано. Якщо це були не ви, просто проігноруйте цей лист.\n\n" + _FOOT,
+		),
+		"owner_attention": (
+			"Запис потребує уваги: {{ event_title }}",
+			(
+				"Запис потребує уваги: {{ event_title }}, {{ start_local }}.\nКлієнт: {{ booker_name }}.\n"
+				"Спеціаліст: {{ specialist }}.\nЗапис потребує вашої уваги: наприклад, правила часового поясу "
+				"змінилися і час запису міг зсунутися, або видалення даних клієнта не завершилося. "
+				"Перевірте запис у списку."
+			),
+		),
 	},
 	"ru": {
 		"confirmation": (
@@ -114,6 +135,28 @@ TEXTS = {
 			"Здравствуйте, {{ booker_name }}!\n\nУправлять записью ({{ event_title }}, {{ start_local }}) "
 			"можно по ссылке: {{ manage_link }}\n\n" + _FOOT,
 		),
+		"export_link": (
+			"Ваши данные из записи",
+			"Здравствуйте, {{ booker_name }}!\n\nВы попросили прислать данные, которые мы храним о ваших записях. "
+			"Скачать их можно по ссылке (действует одни сутки): {{ data_link }}\n\n"
+			"Если это были не вы, просто проигнорируйте это письмо.\n\n" + _FOOT,
+		),
+		"erase_link": (
+			"Подтвердите удаление ваших данных",
+			"Здравствуйте, {{ booker_name }}!\n\nВы попросили удалить данные, которые мы храним о ваших записях. "
+			"Подтвердить удаление можно по ссылке (действует одни сутки): {{ data_link }}\n\n"
+			"Будущие записи будут отменены. Если это были не вы, просто проигнорируйте это письмо.\n\n"
+			+ _FOOT,
+		),
+		"owner_attention": (
+			"Запись требует внимания: {{ event_title }}",
+			(
+				"Запись требует внимания: {{ event_title }}, {{ start_local }}.\nКлиент: {{ booker_name }}.\n"
+				"Специалист: {{ specialist }}.\nЗапись требует вашего внимания: например, правила часового пояса "
+				"изменились и время записи могло сдвинуться, или удаление данных клиента не завершилось. "
+				"Проверьте запись в списке."
+			),
+		),
 	},
 	"en": {
 		"confirmation": (
@@ -165,6 +208,28 @@ TEXTS = {
 			"Link to manage your booking",
 			"Hello {{ booker_name }},\n\nYou can manage your booking ({{ event_title }}, {{ start_local }}) "
 			"here: {{ manage_link }}\n\n" + _FOOT,
+		),
+		"export_link": (
+			"Your booking data",
+			"Hello {{ booker_name }},\n\nYou asked for the data we keep about your bookings. "
+			"You can download it here (the link works for one day): {{ data_link }}\n\n"
+			"If this was not you, just ignore this message.\n\n" + _FOOT,
+		),
+		"erase_link": (
+			"Confirm the deletion of your data",
+			"Hello {{ booker_name }},\n\nYou asked us to delete the data we keep about your bookings. "
+			"You can confirm the deletion here (the link works for one day): {{ data_link }}\n\n"
+			"Your future bookings will be cancelled. If this was not you, just ignore this message.\n\n"
+			+ _FOOT,
+		),
+		"owner_attention": (
+			"Booking needs attention: {{ event_title }}",
+			(
+				"Booking needs attention: {{ event_title }}, {{ start_local }}.\nCustomer: {{ booker_name }}.\n"
+				"Specialist: {{ specialist }}.\nThis booking needs your attention: for example the time zone "
+				"rules changed and its time may have moved, or the erasure of the customer's data did not "
+				"finish. Check the booking in the list."
+			),
 		),
 	},
 }

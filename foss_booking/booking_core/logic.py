@@ -337,6 +337,22 @@ def local_intent(zone_name, start):
 	return local.replace(tzinfo=None), int(local.utcoffset().total_seconds() // 60)
 
 
+def derive_instant(zone_name, start_local, offset_minutes):
+	"""The naive UTC start that the stored wall-clock intent (`start_local` in `zone_name` with the UTC offset it had
+	when it was booked) means under the zone rules in force NOW (plan 2.2, 2.3). Of the readings of the wall time the
+	one whose offset is still the stored one wins, so an unchanged rule gives back the stored start exactly (also in the
+	repeated autumn hour); when no reading has that offset the rules changed and the first instant of that wall time
+	is returned. `recheck_future_bookings` compares it with the stored start."""
+	zone = load_zone(zone_name)
+	for fold in (0, 1):
+		candidate = start_local.replace(tzinfo=zone, fold=fold)
+		if int(candidate.utcoffset().total_seconds() // 60) == offset_minutes:
+			instant = candidate.astimezone(UTC)
+			if instant.astimezone(zone).replace(tzinfo=None) == start_local:  # the wall time exists
+				return to_db(instant)
+	return to_db(first_instant(zone, start_local))
+
+
 # --- the booking row ---------------------------------------------------------------------------------------------
 
 
@@ -427,6 +443,7 @@ __all__ = [
 	"check_transition",
 	"classify_db_error",
 	"clean_answers",
+	"derive_instant",
 	"email_hash",
 	"from_db",
 	"holds_cells",

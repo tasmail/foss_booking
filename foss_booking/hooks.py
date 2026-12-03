@@ -25,10 +25,18 @@ has_permission = {
 
 scheduler_events = {
 	"cron": {
-		"*/5 * * * *": ["foss_booking.booking_core.jobs.expire_holds"],
+		"*/5 * * * *": [
+			"foss_booking.booking_core.jobs.expire_holds",
+			"foss_booking.calendars.jobs.refresh_calendars",
+			"foss_booking.privacy.jobs.process_data_requests",
+		],
 		"*/10 * * * *": ["foss_booking.notify.reminders.send_reminders"],
 	},
-	"daily": ["foss_booking.notify.purge.purge_mail_bodies"],
+	"daily": [
+		"foss_booking.notify.purge.purge_mail_bodies",
+		"foss_booking.privacy.jobs.purge_old_data",
+		"foss_booking.booking_core.tzrecheck.recheck_future_bookings",
+	],
 }
 
 # `{{ foss_booking_webhook(doc) }}` in the request structure of a Frappe Webhook on Booking (booking_core/payload.py)

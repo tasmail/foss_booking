@@ -28,6 +28,7 @@ from foss_booking.booking_core.errors import (
 )
 from foss_booking.booking_core.loader import last_booked, load_context
 from foss_booking.booking_core.payload import webhook_payload
+from foss_booking.calendars import connections
 from foss_booking.engine import get_slots, hash_token, issue_token, resolve_zone, verify_token
 from foss_booking.engine.tokens import new_public_id
 from foss_booking.engine.tz import UTC
@@ -80,6 +81,27 @@ def _offered(ctx, start, now, chosen):
 		if slot.start == start and (ctx.mode != "single" or slot.specialists == (chosen,)):
 			return list(slot.specialists)
 	raise SlotTaken
+
+
+def _recheck_feeds(ctx, candidates, start, chosen, now):
+	"""The final re-check of plan 2.3: the specialists that have a live calendar feed are asked again (short timeout,
+	no lock held: the reads before this one ended their snapshot and nothing is written yet). Returns the candidates
+	that are still free; a "Customer chooses" service whose specialist is busy, a collective service with one busy member, or
+	no candidate left is `SlotTaken`."""
+	windows = {}
+	for name in candidates:
+		before, after = ctx.buffers(name)
+		windows[name] = logic.window(logic.to_db(start), ctx.event.duration_minutes, before, after)[2:]
+	busy = connections.unavailable(windows, now)
+	frappe.db.commit()  # a fresh snapshot after the HTTP wait
+	if not busy:
+		return candidates
+	if ctx.mode in ("single", logic.COLLECTIVE_MODE):
+		raise SlotTaken
+	free = [name for name in candidates if name not in busy]
+	if not free:
+		raise SlotTaken
+	return free
 
 
 def _chosen(ctx, specialist):
@@ -187,7 +209,7 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 	if override:
 		candidates = [s.id for s in ctx.specialists]
 	else:
-		candidates = _offered(ctx, start, now, chosen)
+		candidates = _recheck_feeds(ctx, _offered(ctx, start, now, chosen), start, chosen, now)
 	rows = _answers(event, answers)
 	state = logic.initial_state(
 		through,

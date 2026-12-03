@@ -390,3 +390,43 @@ E-mail not sent,Лист не надіслано
 An e-mail of this booking could not be queued; the booking itself is valid.,Лист цього запису не вдалося поставити в чергу; сам запис дійсний.
 Created (UTC),Створено (UTC)
 owner_update,Підтвердження запису (власнику)
+A tentative event blocks the time. Switch off to offer that time.,"Попередня подія блокує час. Вимкніть, щоб пропонувати цей час."
+Booking ID,Номер запису
+Booking token hash,Відбиток ключа запису
+Erasure of the booker's data,Видалення даних клієнта
+Errors in a row,Помилок поспіль
+"If this address has bookings, we have sent a message with a link. The link works for one day.","Якщо за цією адресою є записи, ми надіслали лист із посиланням. Посилання діє одну добу."
+Last attempt,Остання спроба
+Next refresh,Наступне оновлення
+Refund needed for booking {booking}: the booker asked for the erasure of his data.,Потрібне повернення коштів за запис {booking}: клієнт попросив видалити свої дані.
+Tentative events are busy,Попередні події зайняті
+Test connection,Перевірити підключення
+The address does not give a calendar file.,За цією адресою немає файлу календаря.
+The calendar address is not set.,Адресу календаря не вказано.
+The calendar address is not valid.,Адреса календаря недійсна.
+The calendar address must not contain a user name or a password.,Адреса календаря не повинна містити імені користувача чи пароля.
+The calendar address must start with https://.,Адреса календаря має починатися з https://.
+The calendar address sends the request on too many times.,Адреса календаря забагато разів переспрямовує запит.
+The calendar could not be read.,Календар не вдалося прочитати.
+The calendar file is too large.,Файл календаря завеликий.
+The calendar has too many events.,У календарі забагато подій.
+The calendar server could not be reached.,Сервер календаря недоступний.
+The calendar server did not answer in time.,Сервер календаря не відповів вчасно.
+The calendar server refused the request.,Сервер календаря відхилив запит.
+The calendar server was not found.,Сервер календаря не знайдено.
+"The calendar was read: {events} events, {busy} busy periods in the next weeks.","Календар прочитано: подій {events}, зайнятих періодів найближчими тижнями {busy}."
+The secret address of the calendar in iCal format. Treat it like a password: it is never shown again.,Секретна адреса календаря у форматі iCal. Ставтеся до неї як до пароля: її більше не показують.
+The secure connection to the calendar server failed.,Не вдалося встановити захищене з'єднання із сервером календаря.
+This calendar address is not allowed.,Ця адреса календаря не дозволена.
+This kind of connection is not available yet.,Цей вид підключення поки що недоступний.
+This link is no longer valid. Please request a new one.,"Це посилання більше не діє. Будь ласка, запросіть нове."
+Your request is accepted. Your data will be erased shortly.,Запит прийнято. Ваші дані буде видалено найближчим часом.
+erase_link,Посилання на видалення даних
+export_link,Посилання на вивантаження даних
+owner_attention,Запис потребує уваги
+{count} events of the calendar could not be read and are ignored.,"Подій календаря, які не вдалося прочитати й буде пропущено: {count}."
+Booker note,Примітка клієнта
+Internal notes of the staff. Never shown to the booker and never exported; erased with the booking.,"Внутрішні нотатки персоналу. Клієнт їх ніколи не бачить, вони не вивантажуються; видаляються разом із записом."
+Staff notes,Нотатки персоналу
+The note the booker typed. It is exported to the booker on request and erased with the booking.,"Примітка, яку ввів клієнт. Вивантажується клієнту на його прохання й видаляється разом із записом."
+The text of {kind} must contain the placeholder {placeholder}.,Текст «{kind}» має містити {placeholder}.

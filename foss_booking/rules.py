@@ -40,6 +40,7 @@ PLACEHOLDERS = (
 	"business_name",
 	"manage_link",
 	"confirm_link",
+	"data_link",
 )
 RESERVED_ROUTES = frozenset(
 	"""admin api app assets cart checkout desk error files login logout me method orders private products
@@ -58,7 +59,11 @@ KINDS = (
 	"owner_update",
 	"confirm_link",
 	"manage_link",
+	"export_link",
+	"erase_link",
+	"owner_attention",
 )
+DATA_LINK_KINDS = ("export_link", "erase_link")  # their texts must hold the one-time link
 CUSTOMER_CHOOSES, ROUND_ROBIN, COLLECTIVE = "Customer chooses", "Round robin", "Collective"
 ENGINE_MODES = {CUSTOMER_CHOOSES: "single", ROUND_ROBIN: "round_robin", COLLECTIVE: "collective"}
 
@@ -89,6 +94,7 @@ MSG_SLUG = "The address part {slug} may use only lower-case letters, digits and 
 MSG_SLUG_EMPTY = "Enter the address part (slug); it cannot be made from this title."
 MSG_NEEDS_ZONE = "Choose the business time zone before the public pages are opened."
 MSG_REMINDER = "A reminder must be a positive number of minutes before the start, and each one only once."
+MSG_DATA_LINK_REQUIRED = "The text of {kind} must contain the placeholder {placeholder}."
 MSG_EMAIL_KIND = "{kind} is not a kind of e-mail text."
 MSG_EMAIL_DUPLICATE = "There is more than one {kind} text for the language {language}."
 MSG_ORIGIN = "{origin} is not a site address like https://example.com."
@@ -331,6 +337,10 @@ def check_email_texts(rows):
 		seen.add((kind, language))
 		check_template(subject)
 		check_template(body)
+		if kind in DATA_LINK_KINDS and not any(
+			m.group(1) == "data_link" for m in _PLACEHOLDER.finditer(body or "")
+		):
+			raise RuleError(MSG_DATA_LINK_REQUIRED, kind=kind, placeholder="{{ data_link }}")
 
 
 _ORIGIN = re.compile(r"https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?", re.IGNORECASE)
