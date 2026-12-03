@@ -1,0 +1,28 @@
+Acme Studio
+
+Напоминание о записи
+
+Здравствуйте, Анна Пример!
+
+Напоминаем о вашей записи: Консультация, 2027-02-27 08:00 (Europe/London).
+Main street 1
+
+Управлять записью: https://example.com/book/manage?id=SAMPLE&t=preview
+
+Услуга: Консультация
+Специалист: Елена Специалистка
+Дата и время: суббота, 27 февраля 2027, 08:00 (Europe/London)
+Время в нашем поясе: суббота, 27 февраля 2027, 10:00 (Europe/Kyiv)
+Длительность: 30 мин
+Место: Main street 1
+
+Управлять записью: https://example.com/book/manage?id=SAMPLE&t=preview
+Отменить запись: https://example.com/book/manage?id=SAMPLE&t=preview&do=cancel
+Перенести запись: https://example.com/book/manage?id=SAMPLE&t=preview&do=reschedule
+
+Вы можете отменить запись не позднее чем за 24 ч до начала и перенести запись не позднее чем за 12 ч до начала.
+
+-- 
+hello@example.com
+Open Monday to Friday
+Вы получили это письмо, потому что по этому адресу сделана запись: Acme Studio.

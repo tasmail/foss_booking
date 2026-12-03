@@ -1,0 +1,21 @@
+Acme Studio
+
+Підтвердьте вашу адресу
+
+Вітаємо, Анна Приклад!
+
+Щоб завершити запис (Консультація, 2027-02-27 08:00 (Europe/London)), підтвердьте адресу за посиланням: https://example.com/book/confirm?id=SAMPLE&t=preview
+
+Послуга: Консультація
+Спеціаліст: Олена Спеціалістка
+Дата й час: субота, 27 лютого 2027, 08:00 (Europe/London)
+Час у нашому поясі: субота, 27 лютого 2027, 10:00 (Europe/Kyiv)
+Тривалість: 30 хв
+Місце: Main street 1
+
+Підтвердити адресу: https://example.com/book/confirm?id=SAMPLE&t=preview
+
+-- 
+hello@example.com
+Open Monday to Friday
+Ви отримали цей лист, бо за цією адресою зроблено запис: Acme Studio.

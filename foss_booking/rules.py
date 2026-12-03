@@ -14,6 +14,7 @@ import re
 from datetime import date, datetime, time, timedelta
 from html import escape
 
+from foss_booking.design.tokens import safe_image_url, valid_brand_colour
 from foss_booking.engine.tz import load_zone
 
 CELL = 5  # minutes; the unit of the cell table (plan 2.3)
@@ -112,6 +113,8 @@ MSG_SLUG_CHANGED = "The address part cannot be changed after the first save."
 MSG_ROUTE_EMPTY = "Enter the public address."
 MSG_ROUTE_RESERVED = "{route} is reserved by the site; choose another public address."
 MSG_URL = "{url} is not a web address starting with http:// or https://."
+MSG_COLOUR = "{colour} is not a colour like #b3261e."
+MSG_LOGO = "The logo must be a public image: an address starting with https:// or a file of this site."
 MSG_DEPOSIT = "The deposit must not be more than the price."
 MSG_SPECIALIST_COLLECTIVE = (
 	"{specialist} is in the collective service {service}, so it must have one seat per slot."
@@ -408,6 +411,19 @@ def check_url(url):
 	"""Empty, or a web address with the scheme http or https (never `javascript:` and the like)."""
 	if url and not _URL.fullmatch(url):
 		raise RuleError(MSG_URL, url=url)
+
+
+def check_brand_colour(colour):
+	"""Empty, or a hex colour (`#rgb` or `#rrggbb`); the design makes it readable, it is never refused for contrast."""
+	if colour and valid_brand_colour(colour) is None:
+		raise RuleError(MSG_COLOUR, colour=colour)
+
+
+def check_logo(url):
+	"""Empty, or an address a mail can show: https, or a public file of this site (never a private file, `http:`,
+	`data:` or `javascript:`)."""
+	if url and not safe_image_url(url):
+		raise RuleError(MSG_LOGO)
 
 
 def check_money(price, deposit):

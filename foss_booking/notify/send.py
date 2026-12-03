@@ -28,7 +28,8 @@ from datetime import datetime, timezone
 import frappe
 
 from foss_booking.booking_core import logic
-from foss_booking.notify import content
+from foss_booking.design import tokens as design
+from foss_booking.notify import content, layout
 from foss_booking.rules import KINDS
 
 UTC = timezone.utc
@@ -102,31 +103,95 @@ def _within_rate_limit(doc, settings):
 	return not content.limit_exceeded(count, limit)
 
 
-def _sendmail_args():
-	return inspect.signature(frappe.sendmail).parameters
+def _builder_args():
+	from frappe.email.doctype.email_queue.email_queue import QueueBuilder
+
+	return inspect.signature(QueueBuilder.__init__).parameters
 
 
-def _queue(recipient, subject, html, reference, reply_to, ics, live_link):
+def _designed_builder():
+	"""`QueueBuilder` that sends our message as it is. `frappe.sendmail` wraps every message in the standard
+	container (its own style sheet, a footer, a `<p>`) and derives the text part from the HTML; the designed mail is a
+	whole document with its own text alternative, so those two steps are skipped. Everything else is Frappe's."""
+	from frappe.email.doctype.email_queue.email_queue import QueueBuilder
+
+	class DesignedBuilder(QueueBuilder):
+		def email_html_content(self):
+			return self._message
+
+		def email_text_content(self):
+			return self._text_content or ""
+
+	return DesignedBuilder
+
+
+def _queue(recipient, mail, reference, reply_to, ics, live_link):
+	"""Queue one designed mail (`content.Mail`) for one recipient; the Email Queue row is returned, nothing is sent."""
 	extra = {}
-	if live_link and "redact_message_after_send" in _sendmail_args():
+	if live_link and "redact_message_after_send" in _builder_args():
 		extra["redact_message_after_send"] = True
 	attachments = (
 		[{"fname": ICS_NAME, "fcontent": ics[0], "content_type": f"text/calendar; method={ics[1]}"}]
 		if ics
 		else None
 	)
-	return frappe.sendmail(
+	builder = _designed_builder()(
 		recipients=[recipient],
-		subject=subject,
-		message=html,
+		subject=mail.subject,
+		message=mail.html,
+		text_content=mail.text,
 		reply_to=reply_to or None,
 		attachments=attachments,
 		reference_doctype=reference[0],
 		reference_name=reference[1],
 		add_unsubscribe_link=0,
-		delayed=True,
-		now=False,
 		**extra,
+	)
+	return builder.process(send_now=False)
+
+
+def _design(settings, language):
+	"""The design tokens with the owner's brand colour and logo; the footer line in the language (its
+	`Booking Translation` row of Booking Settings, else the plain field)."""
+	base = frappe.utils.get_url()
+	tokens = design.apply_brand(
+		design.default_tokens(), settings.brand_colour, settings.logo, settings.business_name, base
+	)
+	return tokens, _translated("Booking Settings", "Booking Settings", "footer_text", language)
+
+
+def _context(doc, settings, kind, audience, language, links, names, zones, own_prefix):
+	"""The `layout.MailContext` of a mail: tokens, footer, summary of the booking and the policy of its service."""
+	tokens, footer = _design(settings, language)
+	event = frappe.get_cached_doc("Booking Event Type", doc.event_type)
+	place = doc.location_snapshot or ""
+	video = place if event.location_type == "Video link" else ""
+	start, end = (
+		logic.from_db(frappe.utils.get_datetime(doc.start_utc)),
+		logic.from_db(frappe.utils.get_datetime(doc.end_utc)),
+	)
+	summary = layout.Summary(
+		service=_translated("Booking Event Type", doc.event_type, "title", language),
+		specialists=tuple(names),
+		start=start,
+		end=end,
+		booker_zone=zones[0],
+		business_zone=zones[1],
+		duration_minutes=doc.duration_minutes or 0,
+		place=content.clean_line(place, 1000),
+		video_link=content.clean_line(video, 1000),
+	)
+	return layout.MailContext(
+		language=language,
+		business_name=content.clean_line(settings.business_name),
+		contact_email=content.clean_line(settings.contact_email),
+		footer_text=footer,
+		tokens=tokens,
+		summary=summary,
+		links=links,
+		own_prefix=own_prefix,
+		cancel_cutoff_hours=event.cancel_cutoff_hours,
+		reschedule_cutoff_hours=event.reschedule_cutoff_hours,
 	)
 
 
@@ -198,12 +263,16 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 	)
 	rows = [(r.kind, r.language, r.subject, r.body) for r in settings.email_texts]
 	own_prefix = f"{frappe.utils.get_url().rstrip('/')}/{(settings.public_route or 'book').strip('/')}/"
-	subject, plain, html = content.render_mail(rows, kind, language, values, own_prefix)
-	ics = _calendar_file(doc, settings, kind, audience, people, values, plain, lang, links, start, end)
+	names = [_translated("Booking Specialist", s, "title", lang) for s, _t, _e in people]
+	context = _context(
+		doc, settings, kind, audience, lang, links, names, (zone, business_zone or "UTC"), own_prefix
+	)
+	mail = content.build_mail(rows, kind, language, values, context)
+	ics = _calendar_file(doc, settings, kind, audience, people, values, mail.body, lang, links, start, end)
 	reply_to = settings.contact_email if audience == content.BOOKER else None
 	queued = []
 	for recipient in recipients:
-		row = _queue(recipient, subject, html, ("Booking", doc.name), reply_to, ics, live)
+		row = _queue(recipient, mail, ("Booking", doc.name), reply_to, ics, live)
 		if row:
 			queued.append(row.name)
 	return queued
@@ -249,11 +318,20 @@ def send_data_link(request, address, kind, booker_name, nonce, language):
 	values = content.text_values(booker_name, "", "", "", "", settings.business_name, data_link=link)
 	rows = [(r.kind, r.language, r.subject, r.body) for r in settings.email_texts]
 	own_prefix = f"{frappe.utils.get_url().rstrip('/')}/{route}/"
-	subject, _plain, html = content.render_mail(rows, kind, chain, values, own_prefix)
+	tokens, footer = _design(settings, chain[0])
+	context = layout.MailContext(
+		language=chain[0],
+		business_name=content.clean_line(settings.business_name),
+		contact_email=content.clean_line(settings.contact_email),
+		footer_text=footer,
+		tokens=tokens,
+		links={"data_link": link},
+		own_prefix=own_prefix,
+	)
+	mail = content.build_mail(rows, kind, chain, values, context)
 	row = _queue(
 		address,
-		subject,
-		html,
+		mail,
 		("Booking Data Request", request),
 		settings.contact_email,
 		None,

@@ -520,3 +520,12 @@ def test_the_string_coverage_scan_reads_the_notify_package_and_the_new_labels():
 	found = strings.all_strings()
 	assert "E-mail not sent" in found  # the field of Booking that marks a mail that could not be queued
 	assert "An e-mail of this booking could not be queued; the booking itself is valid." in found
+
+
+def test_a_text_that_frappe_stored_with_entities_is_the_typed_text_and_cannot_make_a_line_end():
+	assert content.clean_line("A &lt;b&gt; &amp; c") == "A <b> & c"
+	assert content.clean_line("a&#13;&#10;Bcc: x&#x0d;&#x0a;b") == "a Bcc: x b"
+	html = content.build_mail(
+		[], "confirmation", ["en"], values(booker_name="&lt;script&gt;x&lt;/script&gt;"), None
+	).html
+	assert "&lt;script&gt;x&lt;/script&gt;" in html and "&amp;lt;" not in html and "<script" not in html

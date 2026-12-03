@@ -1,0 +1,16 @@
+Acme Studio
+
+Ваши данные из записи
+
+Здравствуйте, Анна Пример!
+
+Вы попросили прислать данные, которые мы храним о ваших записях. Скачать их можно по ссылке (действует одни сутки): https://example.com/book/my-data/download/preview
+
+Если это были не вы, просто проигнорируйте это письмо.
+
+Скачать данные: https://example.com/book/my-data/download/preview
+
+-- 
+hello@example.com
+Open Monday to Friday
+Вы получили это письмо из-за запроса о ваших данных: Acme Studio.

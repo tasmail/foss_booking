@@ -1,0 +1,16 @@
+Acme Studio
+
+Ваші дані із запису
+
+Вітаємо, Анна Приклад!
+
+Ви попросили надіслати дані, які ми зберігаємо про ваші записи. Завантажити їх можна за посиланням (діє одну добу): https://example.com/book/my-data/download/preview
+
+Якщо це були не ви, просто проігноруйте цей лист.
+
+Завантажити дані: https://example.com/book/my-data/download/preview
+
+-- 
+hello@example.com
+Open Monday to Friday
+Ви отримали цей лист через запит щодо ваших даних: Acme Studio.

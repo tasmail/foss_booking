@@ -1,0 +1,28 @@
+Acme Studio
+
+Ваш запис перенесено
+
+Вітаємо, Анна Приклад!
+
+Запис перенесено на новий час: Консультація, 2027-02-27 08:00 (Europe/London).
+Main street 1
+
+Керувати записом: https://example.com/book/manage?id=SAMPLE&t=preview
+
+Послуга: Консультація
+Спеціаліст: Олена Спеціалістка
+Дата й час: субота, 27 лютого 2027, 08:00 (Europe/London)
+Час у нашому поясі: субота, 27 лютого 2027, 10:00 (Europe/Kyiv)
+Тривалість: 30 хв
+Місце: Main street 1
+
+Керувати записом: https://example.com/book/manage?id=SAMPLE&t=preview
+Скасувати запис: https://example.com/book/manage?id=SAMPLE&t=preview&do=cancel
+Перенести запис: https://example.com/book/manage?id=SAMPLE&t=preview&do=reschedule
+
+Ви можете скасувати запис не пізніше ніж за 24 год до початку і перенести запис не пізніше ніж за 12 год до початку.
+
+-- 
+hello@example.com
+Open Monday to Friday
+Ви отримали цей лист, бо за цією адресою зроблено запис: Acme Studio.

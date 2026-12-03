@@ -430,3 +430,70 @@ Internal notes of the staff. Never shown to the booker and never exported; erase
 Staff notes,Заметки персонала
 The note the booker typed. It is exported to the booker on request and erased with the booking.,"Примечание, которое ввёл клиент. Выгружается клиенту по его просьбе и удаляется вместе с записью."
 The text of {kind} must contain the placeholder {placeholder}.,Текст «{kind}» должен содержать {placeholder}.
+1 to 3 days,От 1 до 3 дней
+3 to 8 days,От 3 до 8 дней
+31 days or more,31 день и больше
+8 to 31 days,От 8 до 31 дня
+A public image: it is shown in the header of every e-mail.,Публичное изображение: оно показывается в шапке каждого письма.
+Available (minutes),Доступно (минут)
+Average (days),Среднее (дней)
+Booked (minutes),Забронировано (минут)
+Booking Confirmation Slip,Подтверждение записи (талон)
+Booking Day List,Список записей дня
+Booking Lead Time,Заблаговременность записи
+Booking List,Список записей
+Booking confirmation,Подтверждение записи
+Bookings,Записи
+Bookings by Period,Записи по периодам
+Bookings by Service,Записи по услугам
+Bookings by Specialist,Записи по специалистам
+Bookings per Day,Записи по дням
+Bookings today,Записи на сегодня
+Brand colour,Цвет бренда
+Cancellations and No-shows,Отмены и неявки
+Choose a range of at most {days} days.,Выберите период не длиннее {days} дней.
+Choose an e-mail kind from the list.,Выберите вид письма из списка.
+Choose the business time zone in Booking Settings first.,Сначала выберите часовой пояс бизнеса в настройках записи.
+Created ({0}),Создано ({0})
+Date and time,Дата и время
+Day list,Список дня
+Design,Дизайн
+E-mail kind,Вид письма
+Footer text,Текст в подвале письма
+Free (minutes),Свободно (минут)
+From date,С даты
+Group by,Группировать по
+Last 30 days,Последние 30 дней
+Late payment,Поздняя оплата
+Lead time (days),Заблаговременность (дней)
+Less than 1 day,Меньше 1 дня
+Load (%),Загрузка (%)
+Load by Specialist,Загрузка специалистов
+Logo,Логотип
+Median (days),Медиана (дней)
+Needs Attention,Требует внимания
+No-show rate (%),Доля неявок (%)
+"No-show rate, 30 days","Доля неявок, 30 дней"
+Only a Booking Manager can preview e-mails.,Просматривать письма может только менеджер записи.
+Only the first {rows} rows are shown; narrow the filters.,Показаны только первые {rows} строк; сузьте фильтры.
+Period,Период
+Preview e-mail,Предпросмотр письма
+Reference,Номер записи
+Reports,Отчёты
+Shortcuts,Ярлыки
+"Shown at the bottom of every e-mail. To translate it, add a row to Translations with the field name footer_text.","Показывается внизу каждого письма. Чтобы перевести, добавьте строку в таблицу переводов с названием поля footer_text."
+Start ({0}),Начало ({0})
+The ERPNext link failed,Не удалось связать с ERPNext
+The e-mail was not sent,Письмо не отправлено
+The logo must be a public image: an address starting with https:// or a file of this site.,Логотип должен быть публичным изображением: адрес на https:// или файл этого сайта.
+"The look of the e-mails (and, later, of the public pages). The colour is made readable automatically.",Вид писем (а позже и публичных страниц). Цвет автоматически делается читаемым.
+The time zone rules changed,Изменились правила часового пояса
+Time in your zone,Время в вашем поясе
+To date,До даты
+Today,Сегодня
+Total,Всего
+Upcoming 7 days,Ближайшие 7 дней
+Upcoming Day List,Записи на день
+You are not allowed to print this booking.,Вам не разрешено печатать эту запись.
+You are not allowed to read the booking reports.,Вам не разрешено читать отчёты записи.
+{colour} is not a colour like #b3261e.,"{colour} не похож на цвет, например #b3261e."

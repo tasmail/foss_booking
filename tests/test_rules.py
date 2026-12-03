@@ -402,3 +402,25 @@ def test_the_template_message_shows_the_placeholder_syntax():
 	with pytest.raises(RuleError) as caught:
 		rules.check_template("{{ x }}")
 	assert "written like {{ name }}: booker_name," in str(caught.value)
+
+
+def test_the_brand_colour_must_be_a_hex_colour_or_empty():
+	rules.check_brand_colour("")
+	rules.check_brand_colour(None)
+	rules.check_brand_colour("#b3261e")
+	rules.check_brand_colour("#ABC")
+	for bad in ("red", "b3261e", "#12", "#b3261e;x", "url(x)"):
+		refused(rules.MSG_COLOUR, rules.check_brand_colour, bad)
+
+
+def test_the_logo_must_be_a_public_https_or_site_image_or_empty():
+	rules.check_logo("")
+	rules.check_logo("/files/logo.png")
+	rules.check_logo("https://cdn.example.com/logo.png")
+	for bad in (
+		"/private/files/logo.png",
+		"http://x.test/a.png",
+		"javascript:alert(1)",
+		"data:image/png;base64,AA",
+	):
+		refused(rules.MSG_LOGO, rules.check_logo, bad)

@@ -1,0 +1,16 @@
+Acme Studio
+
+Deleting your data
+
+Hello Anna Example,
+
+You asked us to delete the data we keep about your bookings. You can confirm the deletion here (the link works for one day): https://example.com/book/my-data/erase/preview
+
+Your future bookings will be cancelled. If this was not you, just ignore this message.
+
+Confirm deletion: https://example.com/book/my-data/erase/preview
+
+-- 
+hello@example.com
+Open Monday to Friday
+You received this e-mail because of a request about your data: Acme Studio.

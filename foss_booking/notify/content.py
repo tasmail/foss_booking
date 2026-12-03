@@ -3,21 +3,24 @@ reminder window, the rate limit and the purge cutoff. Standard library and the e
 
 Texts are rendered ONLY with `rules.render_text` (a single pass of plain substitution; never Jinja). Every value that
 comes from a booker or the owner is reduced to one clean line first (`clean_line`), so no value can break a header or
-an ICS line. The HTML body is made from the finished plain text in ONE function, `to_html`: the whole text is
-HTML-escaped, then only the addresses of this app's own public pages become links and line ends become `<br>`; nothing
-a booker typed reaches the HTML as markup, and a typed web address stays plain text. The layout of the mail lives in
-`to_html` alone (the text kinds and `render_text` stay as they are), so a designed layout (header, button, booking
-summary, footer, plain-text alternative) replaces that one function without touching the callers.
+an ICS line; the bidirectional control characters are dropped too, so a typed right-to-left mark cannot reorder
+the text around it. The mail is made from the finished plain text by `layout` (ONE responsive layout: header,
+headline, the text, booking summary, buttons, policy line, footer, and the plain-text alternative): the whole text is
+HTML-escaped, then only the addresses of this app's own public pages become links or buttons and line ends become
+`<br>`; nothing a booker typed reaches the HTML as markup, and a typed web address stays plain text. `build_mail` is
+the one entry point; the text kinds and `render_text` are unchanged.
 """
 
 import re
+from collections import namedtuple
 from datetime import timedelta
-from html import escape
+from html import unescape
 from urllib.parse import quote, urlencode
 
 from foss_booking.default_texts import TEXTS
 from foss_booking.engine.ics import Attendee, IcsEvent
 from foss_booking.engine.tz import resolve_zone
+from foss_booking.notify import layout
 from foss_booking.rules import KINDS, LANGUAGES, render_text
 
 BOOKER, STAFF = "booker", "staff"
@@ -72,8 +75,10 @@ REMINDER_GRACE_MINUTES = (
 )
 RATE_WINDOW_SECONDS = 24 * 3600
 PURGE_KEEP_STATUSES = ("Sending",)  # an Email Queue row that is being sent is never purged
-_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f  ]+")
-_URL = re.compile(r"https?://[^\s<]+")
+_BIDI = re.compile(
+	"[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]"
+)  # invisible, but they reorder the text around
+_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u00a0\u2028\u2029]+")
 
 
 # --- language and text -------------------------------------------------------------------------------------------
@@ -110,8 +115,13 @@ def pick_text(rows, kind, chain):
 
 def clean_line(value, limit=MAX_LINE):
 	"""One plain line: control characters (line ends included) become spaces, runs of white space collapse, the
-	ends are trimmed, the length is capped. Anything can be typed by a booker; a header or an ICS line never breaks."""
-	text = " ".join(_CONTROL.sub(" ", str(value if value is not None else "")).split())
+	ends are trimmed, the length is capped. Anything can be typed by a booker; a header or an ICS line never breaks.
+	Frappe stores a tag-like text in a Data field with its entities (`&lt;b&gt;`): they are turned back to the text the
+	booker typed first (so a numeric entity cannot make a line end after the check), and the HTML layout escapes it
+	again, once."""
+	text = " ".join(
+		_CONTROL.sub(" ", _BIDI.sub("", unescape(str(value if value is not None else "")))).split()
+	)
 	return text[:limit].rstrip()
 
 
@@ -141,26 +151,35 @@ def text_values(
 
 
 def to_html(plain, own_prefix=None):
-	"""The HTML body of a finished plain text: everything is escaped, the addresses that start with `own_prefix` (the
-	public pages of this app) become links, any other address stays plain text, line ends become `<br>`."""
-	own = escape(own_prefix) if own_prefix else None
+	"""The text block of a mail: `plain` escaped, the addresses that start with `own_prefix` (the public pages of
+	this app) linked, any other address plain text, line ends as `<br>`. The whole mail is `build_mail`."""
+	return layout.html_text(plain, own_prefix)
 
-	def link(match):
-		url = match.group(0)
-		if not own or not url.startswith(own):
-			return url
-		tail = len(url) - len(url.rstrip(".,;:)"))
-		url, rest = (url[:-tail], url[-tail:]) if tail else (url, "")
-		return f'<a href="{url}">{url}</a>{rest}'
 
-	return _URL.sub(link, escape(plain)).replace("\r\n", "\n").replace("\n", "<br>\n")
+Mail = namedtuple(
+	"Mail", "subject body text html"
+)  # `body` is the rendered text, `text` the plain alternative
+
+
+def build_mail(rows, kind, chain, values, context=None):
+	"""The designed mail: `Mail(subject, body, text, html)`. Only `render_text` fills the placeholders; the subject
+	is one clean line; `layout` wraps the rendered `body` (header, headline, summary, buttons, policy, footer) into
+	the HTML and the plain-text alternative `text`. `context` is a `layout.MailContext` (default: the text only)."""
+	subject, body = pick_text(rows, kind, chain)
+	plain = render_text(body, values)
+	if context is None:
+		context = layout.MailContext(language=chain[0], business_name=values.get("business_name", ""))
+	html, text = layout.render(kind, plain, context)
+	return Mail(clean_line(render_text(subject, values)), plain, text, html)
 
 
 def render_mail(rows, kind, chain, values, own_prefix=None):
-	"""`(subject, plain body, html body)`. Only `render_text` fills the placeholders; the subject is one clean line."""
-	subject, body = pick_text(rows, kind, chain)
-	plain = render_text(body, values)
-	return clean_line(render_text(subject, values)), plain, to_html(plain, own_prefix)
+	"""`(subject, plain body, html body)` of the layout without a booking summary or buttons."""
+	context = layout.MailContext(
+		language=chain[0], business_name=values.get("business_name", ""), own_prefix=own_prefix or ""
+	)
+	mail = build_mail(rows, kind, chain, values, context)
+	return mail.subject, mail.body, mail.html
 
 
 # --- links -------------------------------------------------------------------------------------------------------

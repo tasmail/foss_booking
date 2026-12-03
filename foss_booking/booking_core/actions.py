@@ -1,8 +1,8 @@
 """Whitelisted Desk actions: the staff "New booking" and the actions of a Booking Specialist on bookings of their own.
 
-A specialist can write only `notes` (permlevel 1 on the rest), so these actions check who may act and then call the
-core, which saves with `ignore_permissions`. Who may act is decided here, by the Desk permission of the Booking
-(`permissions.has_booking_permission`), never by a role name alone.
+A specialist can write only `staff_notes`, the internal note (permlevel 1 on the rest), so these actions check who
+may act and then call the core, which saves with `ignore_permissions`. Who may act is decided here, by the Desk
+permission of the Booking (`permissions.has_booking_permission`), never by a role name alone.
 """
 
 import frappe

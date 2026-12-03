@@ -39,5 +39,12 @@ scheduler_events = {
 	],
 }
 
-# `{{ foss_booking_webhook(doc) }}` in the request structure of a Frappe Webhook on Booking (booking_core/payload.py)
-jinja = {"methods": ["foss_booking.booking_core.service.foss_booking_webhook"]}
+# `{{ foss_booking_webhook(doc) }}` in the request structure of a Frappe Webhook on Booking (booking_core/payload.py);
+# `foss_booking_slip` and `foss_booking_day_list` give the safe values of the print formats of a booking
+jinja = {
+	"methods": [
+		"foss_booking.booking_core.service.foss_booking_webhook",
+		"foss_booking.reports.printing.foss_booking_slip",
+		"foss_booking.reports.printing.foss_booking_day_list",
+	]
+}

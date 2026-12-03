@@ -6,11 +6,16 @@ import frappe
 from frappe import _
 
 from foss_booking.engine.tz import first_instant, load_zone, next_day_start
+from foss_booking.notify.sample import sample_mail
 from foss_booking.preview_core import OVERRIDE_KEYS, preview
 from foss_booking.rules import (
 	CUSTOMER_CHOOSES,
+	KINDS,
+	LANGUAGES,
 	MSG_DATE,
 	RuleError,
+	check_brand_colour,
+	check_logo,
 	check_preview_date,
 	check_zone,
 	parse_date,
@@ -169,3 +174,37 @@ def preview_slots(event_type, date, specialist=None, visitor_zone=None):
 		"date": str(day),
 		"slots": slots,
 	}
+
+
+@frappe.whitelist()
+def preview_email(kind="confirmation", language=None, brand_colour=None, logo=None, footer_text=None):
+	"""The designed mail of a kind for a SAMPLE booking, for a Booking Manager: `{subject, html, text}`. The colour,
+	the logo and the footer may be the unsaved values of the form. Reads the settings; writes nothing, queues nothing,
+	sends nothing, and the links hold a fixed word, never a token."""
+	if "Booking Manager" not in frappe.get_roles():
+		frappe.throw(_("Only a Booking Manager can preview e-mails."), frappe.PermissionError)
+	settings = frappe.get_cached_doc("Booking Settings")
+	language = language if language in LANGUAGES else settings.default_language or "en"
+	if kind not in KINDS:
+		frappe.throw(_("Choose an e-mail kind from the list."))
+	colour = settings.brand_colour if brand_colour is None else brand_colour
+	picture = settings.logo if logo is None else logo
+	with rule_errors():
+		check_brand_colour(colour)
+		check_logo(picture)
+	mail = sample_mail(
+		kind,
+		language,
+		rows=[(r.kind, r.language, r.subject, r.body) for r in settings.email_texts],
+		business_name=settings.business_name or "",
+		contact_email=settings.contact_email or "",
+		footer_text=settings.footer_text if footer_text is None else footer_text,
+		brand_colour=colour,
+		logo=picture,
+		base=frappe.utils.get_url(),
+		route=settings.public_route or "book",
+		zone=settings.business_time_zone or "UTC",
+		cancel_hours=settings.cancel_cutoff_hours or 0,
+		reschedule_hours=settings.reschedule_cutoff_hours or 0,
+	)
+	return {"subject": mail.subject, "html": mail.html, "text": mail.text}

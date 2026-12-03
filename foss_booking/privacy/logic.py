@@ -30,6 +30,9 @@ MSG_REQUEST_SENT = (
 MSG_LINK_INVALID = "This link is no longer valid. Please request a new one."
 MSG_ERASURE_ACCEPTED = "Your request is accepted. Your data will be erased shortly."
 MSG_REFUND = "Refund needed for booking {booking}: the booker asked for the erasure of his data."
+REFUND_MARKER = (
+	"[foss_booking:refund]"  # starts the description of the refund ToDo; the erasure keeps only these
+)
 MSG_ADDRESS = "Enter a valid e-mail address."
 
 

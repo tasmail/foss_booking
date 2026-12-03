@@ -60,5 +60,35 @@ def js_strings():
 	return found
 
 
+def _load(path):
+	return json.loads(path.read_text(encoding="utf-8"))
+
+
+def metadata_strings():
+	"""The visible words of the reports, number cards, charts, the workspace and the print formats: report names,
+	card labels, chart names, workspace title, shortcut, block and header labels, and every `_("...")` of a print
+	format (its words are translated into the customer's language)."""
+	module = PACKAGE / "online_booking"
+	found = set()
+	for path in module.glob("report/*/*.json"):
+		found.add(_load(path)["report_name"])
+	for path in module.glob("number_card/*/*.json"):
+		found.add(_load(path)["label"])
+	for path in module.glob("dashboard_chart/*/*.json"):
+		found.add(_load(path)["chart_name"])
+	for path in module.glob("workspace/*/*.json"):
+		meta = _load(path)
+		found |= {meta["label"], meta["title"]}
+		found |= {row["label"] for key in ("shortcuts", "number_cards", "charts") for row in meta[key]}
+		for block in json.loads(meta["content"]):
+			if block["type"] == "header":
+				found.add(re.sub(r"<[^>]+>", "", block["data"]["text"]))
+	for path in module.glob("print_format/*/*.json"):
+		meta = _load(path)
+		found.add(meta["name"])
+		found |= {m.group(1) for m in re.finditer(r"""_\(\s*"((?:[^"\\]|\\.)*)\"""", meta["html"])}
+	return found
+
+
 def all_strings():
-	return doctype_strings() | python_strings() | js_strings() | EXTRA
+	return doctype_strings() | python_strings() | js_strings() | metadata_strings() | EXTRA
