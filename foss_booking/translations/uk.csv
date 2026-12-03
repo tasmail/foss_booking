@@ -3,3 +3,350 @@ Public booking is on,Публічний запис увімкнено
 "While this is off, no public booking page is open.","Поки вимкнено, жодна публічна сторінка запису не відкрита."
 Booking Manager,Менеджер запису
 Booking Specialist,Спеціаліст запису
+0 = keep.,0 = зберігати.
+0 = no limit.,0 = без обмеження.
+0 = use the value of the service.,0 = значення послуги.
+A booking must end after it starts.,Запис має закінчуватися після початку.
+A collective service needs at least two specialists.,Колективній послузі потрібно щонайменше два спеціалісти.
+A multiple of 5 minutes.,Кратне 5 хвилинам.
+"A reminder must be a positive number of minutes before the start, and each one only once.","Нагадування — це додатна кількість хвилин до початку, кожне лише один раз."
+A time off must end after it starts.,Вихідний має закінчуватися після початку.
+Access token,Токен доступу
+Account e-mail,Пошта облікового запису
+Active,Активний
+Add at least one specialist before the service is published.,"Додайте хоча б одного спеціаліста, перш ніж публікувати послугу."
+Address or details,Адреса або подробиці
+Address part (slug),Частина адреси (slug)
+All day,Увесь день
+Anonymise,Знеособити
+Answer,Відповідь
+Answer type,Тип відповіді
+Answers,Відповіді
+Assignment,Призначення
+Attention reason,Причина уваги
+Automatic,Автоматично
+Blocked from (UTC),Заблоковано з (UTC)
+Blocked until (UTC),Заблоковано до (UTC)
+Booker,Клієнт
+Booker e-mail,Пошта клієнта
+Booker language,Мова клієнта
+Booker name,Ім'я клієнта
+Booker phone,Телефон клієнта
+Booker time zone,Часовий пояс клієнта
+Booking,Запис
+Booking horizon (days),Горизонт запису (днів)
+Bookings per e-mail per day,Записів на одну пошту за добу
+Bookings per specialist per day; 0 = no limit.,Записів на спеціаліста за добу; 0 = без обмеження.
+Buffer after (minutes),Буфер після (хвилин)
+Buffer before (minutes),Буфер до (хвилин)
+Buffers may overlap time off,Буфери можуть перетинати вихідні
+Business name,Назва бізнесу
+Business time zone,Часовий пояс бізнесу
+Cache (minutes),Кеш (хвилин)
+Calendar UID,Ідентифікатор календаря
+Calendar connections,Підключення календарів
+Calendar events at erasure,Події календаря при видаленні
+Calendar for new bookings,Календар для нових записів
+Calendar mode,Режим календаря
+Calendar sequence,Номер версії календаря
+Calendars,Календарі
+Cancel reason,Причина скасування
+Cancel up to (hours before the start),Скасування за (годин до початку)
+Cancelled,Скасовано
+Cancelled by,Скасував
+Cell start (UTC),Початок комірки (UTC)
+Check,Прапорець
+Choose a schedule for the specialist.,Оберіть розклад для спеціаліста.
+Choose a specialist.,Оберіть спеціаліста.
+Choose at least one language.,Оберіть хоча б одну мову.
+Choose the business time zone before the public pages are opened.,"Оберіть часовий пояс бізнесу, перш ніж відкривати публічні сторінки."
+Choose the business time zone first.,Спершу оберіть часовий пояс бізнесу.
+Choose the business time zone.,Оберіть часовий пояс бізнесу.
+Closed days,Закриті дні
+Collective,Колективно
+Colour,Колір
+Completed,Завершено
+Confirm the booker's e-mail first,Спершу підтверджувати пошту клієнта
+Confirmation,Підтвердження
+Confirmed,Підтверджено
+Connected,Підключено
+Connection,Підключення
+Consent given at,Згоду надано
+Consent text,Текст згоди
+Consent text version,Версія тексту згоди
+Contact,Контакт
+Contact created by the app,Контакт створено застосунком
+Contact e-mail,Контактна пошта
+Covers the whole dates from the first to the last one.,"Охоплює дати повністю, від першої до останньої."
+Create a Lead for a confirmed booker,Створювати лід для клієнта з підтвердженим записом
+Create an invoice for a paid booking,Створювати рахунок для оплаченого запису
+Created through,Створено через
+Currency,Валюта
+Customer,Клієнт (контрагент)
+Customer chooses,Вибирає клієнт
+Customer's choice,На вибір клієнта
+Daily limit,Ліміт на добу
+Data,Текст
+Data request e-mails per address per day,Листів із запитом даних на адресу за добу
+Date,Дата
+Dates with other hours,Дати з іншими годинами
+Default language,Мова за замовчуванням
+Default rules of services,Правила послуг за замовчуванням
+Delete,Видалити
+Deposit,Аванс
+Description,Опис
+Desk,Робочий стіл
+Disabled,Вимкнено
+Do not erase paid bookings at all,Не видаляти оплачені записи взагалі
+Done,Виконано
+Duration (minutes),Тривалість (хвилин)
+E-mail confirmation hold (minutes),Утримання до підтвердження пошти (хвилин)
+E-mail hash,Хеш пошти
+E-mail texts,Тексти листів
+E-mails per recipient per day,Листів одному отримувачу за добу
+Email,Пошта
+Embed,Вбудовування
+Employee,Працівник
+End (UTC),Кінець (UTC)
+End including the buffer; UTC.,Кінець разом із буфером; UTC.
+Enter the address part (slug); it cannot be made from this title.,Введіть частину адреси (slug): із цієї назви її не вдалося створити.
+Enter the start and the end time for {day}.,Вкажіть час початку й кінця для {day}.
+Erase,Видалити дані
+Erased,Дані видалено
+Erasing,Видалення даних
+Erasure request,Запит на видалення
+Erasure status,Стан видалення
+Event,Подія
+Expired,Прострочено
+Expires at,Діє до
+Export,Експорт
+External events,Зовнішні події
+External id,Зовнішній ідентифікатор
+Failed,Невдало
+Feed address,Адреса стрічки
+Fetched at,Отримано
+Field,Поле
+For a collective service: every specialist of the booking.,Для колективної послуги: усі спеціалісти запису.
+"For example https://example.com, without a path.","Наприклад https://example.com, без шляху."
+Friday,П'ятниця
+From,З
+Full prepay,Повна передоплата
+General,Загальне
+Google,Google
+Help text,Підказка
+Hide the specialist,Приховати спеціаліста
+Hold expires at,Утримання діє до
+Hold of an unpaid booking (minutes),Утримання неоплаченого запису (хвилин)
+ICS feed,Стрічка ICS
+ICS only,Лише ICS
+Identity,Ідентифікація
+In a collective service every specialist must have one seat per slot; {specialist} has {seats}.,У колективній послузі кожен спеціаліст має мати одне місце на слот; у {specialist} їх {seats}.
+In person,Особисто
+In the time zone of the schedule.,У часовому поясі розкладу.
+Integration request,Запит інтеграції
+Item,Товар або послуга
+"Keep accounting documents, redact the booking","Зберігати облікові документи, знеособити запис"
+Keep bookings (months),Зберігати записи (місяців)
+Keep e-mail bodies (days),Зберігати тексти листів (днів)
+Keep serving with the last data and warn,Працювати за останніми даними й попередити
+Kind,Вид
+Label,Назва
+Language,Мова
+Languages offered,Доступні мови
+Last error,Остання помилка
+Last success,Останній успіх
+Law requires keeping the financial fields,Закон вимагає зберігати фінансові поля
+Lead,Лід
+Lead created by the app,Лід створено застосунком
+Links,Зв'язки
+Location,Місце
+Mailed,Листа надіслано
+Microsoft,Microsoft
+Minimum notice (minutes),Мінімальне попередження (хвилин)
+Minutes before the start,Хвилин до початку
+Monday,Понеділок
+Money,Гроші
+Naive datetime that is UTC by definition.,Дата й час без пояса; за визначенням це UTC.
+Name,Ім'я
+Needs attention,Потребує уваги
+No free slots on this day.,На цей день вільних слотів немає.
+No-show,Не з'явився
+Nonce hash,Хеш одноразового коду
+None,Немає
+Notes,Примітки
+Notifications,Сповіщення
+Notify the specialist,Сповіщати спеціаліста
+"One option per line, for the answer type Select.","Один варіант на рядок, для типу відповіді «Вибір»."
+Only a Booking Manager can preview slots.,Переглядати слоти може лише менеджер запису.
+Open bookings per e-mail,Відкритих записів на одну пошту
+Options,Варіанти
+Owner approves,Підтверджує власник
+Page,Сторінка
+Paid,Оплачено
+Paid bookings at erasure,Оплачені записи при видаленні
+Participants,Учасники
+Pay at the place,Оплата на місці
+Payment,Оплата
+Payment gateway account,Обліковий запис платіжного шлюзу
+Payment reference,Посилання на платіж
+Payment status,Стан оплати
+Payments,Платежі
+Pending,Очікує
+Pending confirmation,Очікує підтвердження
+Pending payment,Очікує оплати
+Person,Особа
+Phone,Телефон
+Phone call,Телефонний дзвінок
+Photo,Фото
+Place,Місце проведення
+Platform connection,Підключення через платформу
+Preview slots,Перегляд слотів
+Price,Ціна
+Privacy page,Сторінка конфіденційності
+Provider,Постачальник
+Public,Публічно
+Public address,Публічна адреса
+Public id,Публічний ідентифікатор
+Published,Опубліковано
+Question,Запитання
+Question text,Текст запитання
+Questions,Запитання
+Reason,Причина
+Refresh token,Токен оновлення
+Refund policy text,Текст правил повернення коштів
+Refunded,Повернено
+Reminders,Нагадування
+Replies to the booking e-mails go here.,Відповіді на листи про запис надходять сюди.
+Required,Обов'язково
+Reschedule up to (hours before the start),Перенесення за (годин до початку)
+Rescheduled from,Перенесено з
+Resource,Ресурс
+Retention applies to paid bookings,Строк зберігання діє й для оплачених записів
+Round robin,По черзі
+Round robin gives the booking to the least recently booked free specialist; collective needs all of them free at once.,"«По черзі» віддає запис вільному спеціалісту, якого записували найдавніше; «Колективно» потребує, щоб усі були вільні одночасно."
+Route,Маршрут
+Running,Виконується
+Safety,Безпека
+Sales invoice,Рахунок-фактура
+Sales order,Замовлення клієнта
+Saturday,Субота
+Schedule,Розклад
+Schedule time zone,Часовий пояс розкладу
+Scopes granted,Надані дозволи
+Seat,Місце
+Seats per slot,Місць на слот
+Select,Вибір
+Sent at,Надіслано
+Service,Послуга
+Show,Показати
+Site address,Адреса сайту
+Sites that may embed the booking page,"Сайти, що можуть вбудовувати сторінку запису"
+Slot step (minutes),Крок слотів (хвилин)
+Small Text,Короткий текст
+Source,Джерело
+Specialist,Спеціаліст
+Specialists,Спеціалісти
+Staff,Співробітник
+Start (UTC),Початок (UTC)
+Start (wall clock),Початок (місцевий час)
+Start including the buffer; UTC.,Початок разом із буфером; UTC.
+Status,Статус
+Subject,Тема
+Sunday,Неділя
+Terms page,Сторінка умов
+Text,Текст
+"The address part {slug} may use only lower-case letters, digits and single hyphens.","Частина адреси {slug} може містити лише малі латинські літери, цифри та одинарні дефіси."
+The blocked time must contain the booking.,Заблокований час має містити запис.
+The default language must be one of the offered languages.,Мова за замовчуванням має бути однією з доступних мов.
+The duration and the buffers together must fit in one day.,Тривалість і буфери разом мають вміщатися в одну добу.
+"The field name, for example title or description.","Назва поля, наприклад title або description."
+The public booking pages are closed while Public booking is off.,"Публічні сторінки запису закриті, доки «Публічний запис увімкнено» вимкнено."
+The question as the booker saw it.,"Запитання так, як його побачив клієнт."
+The seat number must be at least 1.,Номер місця має бути не менше 1.
+"The time zone of the business, for example Europe/Kyiv.","Часовий пояс бізнесу, наприклад Europe/Kyiv."
+The time zone of the working windows.,Часовий пояс робочих вікон.
+The wall-clock start in the time zone of the schedule.,Місцевий час початку в часовому поясі розкладу.
+The window {start}-{end} must end after it starts and stay within one day; enter a window that crosses midnight as two windows.,Вікно {start}-{end} має закінчуватися після початку й лишатися в межах доби; вікно через північ введіть як два вікна.
+The windows {first} and {second} on {day} overlap.,Вікна {first} і {second} у {day} перетинаються.
+There is more than one {kind} text for the language {language}.,Для мови {language} є кілька текстів виду {kind}.
+Thursday,Четвер
+Time,Час
+Time off,Вихідні
+Time zone,Часовий пояс
+Times are in {0},Час указано в поясі {0}
+Title,Назва
+To,До
+Translations,Переклади
+Tuesday,Вівторок
+UTC offset at the start (minutes),Зміщення UTC на початку (хвилин)
+Unavailable,Недоступно
+Use for busy time,Використовувати для зайнятого часу
+Use the guard when it is installed,"Використовувати захист, якщо його встановлено"
+Used,Використано
+Used at,Використано
+User,Користувач
+Video link,Посилання на відео
+Visitor time zone,Часовий пояс відвідувача
+Wednesday,Середа
+Weekday,День тижня
+Weekly windows,Тижневі вікна
+What,Що
+When the feed fails,Якщо стрічка не працює
+Who,Хто
+cancelled,Скасування запису
+confirm_link,Посилання для підтвердження пошти
+confirmation,Підтвердження запису
+late_payment,Пізня оплата
+manage_link,Посилання для керування записом
+owner_cancelled,Скасування запису (власнику)
+owner_new,Новий запис (власнику)
+reminder,Нагадування
+rescheduled,Перенесення запису
+tz_rules,Змінилися правила часового поясу
+{0} does not offer this service.,{0} не надає цієї послуги.
+{date} is not a date.,{date} не є датою.
+{day} is marked unavailable and also has working time.,"{day} позначено недоступним, але має й робочий час."
+{field} must be a multiple of {cell} minutes.,{field} має бути кратним {cell} хвилинам.
+{field} must be more than zero.,{field} має бути більше нуля.
+{field} must not be negative.,{field} не може бути від'ємним.
+{kind} is not a kind of e-mail text.,{kind} не є видом тексту листа.
+"{language} is not a language of this app; use uk, ru or en.","{language} не є мовою застосунку; використовуйте uk, ru або en."
+{origin} is not a site address like https://example.com.,{origin} не схоже на адресу сайту на кшталт https://example.com.
+{specialist} is listed more than once.,{specialist} вказано більше одного разу.
+"{zone} is not a valid time zone name, for example Europe/Kyiv.","{zone} не є чинною назвою часового поясу, наприклад Europe/Kyiv."
+A booking with this status needs a start and an end.,Запис із цим статусом потребує початку й кінця.
+"A text may contain only these placeholders in double braces, written like {{{{ name }}}}: {names}.","Текст може містити лише ці підстановки в подвійних дужках, записані як {{{{ name }}}}: {names}."
+"A time must be a whole minute, without seconds.","Час має бути цілою хвилиною, без секунд."
+Booking Answer,Відповідь у записі
+Booking Availability Schedule,Розклад доступності
+Booking Busy Interval,Зайнятий інтервал
+Booking Calendar Connection,Підключення календаря
+Booking Closed Day,Закритий день
+Booking Data Request,Запит даних запису
+Booking Email Text,Текст листа запису
+Booking Embed Origin,Сайт для вбудовування
+Booking Event Type,Послуга запису
+Booking Event Type Question,Запитання послуги
+Booking Event Type Specialist,Спеціаліст послуги
+Booking External Event,Зовнішня подія запису
+Booking Offered Language,Доступна мова запису
+Booking Question,Запитання запису
+Booking Reminder Log,Журнал нагадувань
+Booking Reminder Offset,Час нагадування
+Booking Schedule Override,Інші години дати
+Booking Schedule Window,Вікно розкладу
+Booking Settings,Налаштування запису
+Booking Slot Cell,Комірка слота
+Booking Specialist Connection,Підключення календаря спеціаліста
+Booking Specialist Row,Учасник запису
+Booking Time Off,Вихідний спеціаліста
+Booking Translation,Переклад запису
+Enter the public address.,Введіть публічну адресу.
+The address part cannot be changed after the first save.,Частину адреси не можна змінити після першого збереження.
+The date must be between the years {first} and {last}.,Дата має бути між {first} і {last} роками.
+The deposit must not be more than the price.,Аванс не може бути більшим за ціну.
+Write bookings to the calendar,Записувати до календаря
+{field} must not be more than {maximum}.,{field} не може бути більше за {maximum}.
+{route} is reserved by the site; choose another public address.,{route} зарезервовано сайтом; оберіть іншу публічну адресу.
+"{specialist} is in the collective service {service}, so it must have one seat per slot.","{specialist} входить до колективної послуги {service}, тому має мати одне місце на слот."
+{url} is not a web address starting with http:// or https://.,"{url} не є веб-адресою, що починається з http:// або https://."

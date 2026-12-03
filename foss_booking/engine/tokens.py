@@ -4,6 +4,7 @@ Only the hash is stored (`Booking.token_hash`); the token itself exists in the e
 never part of a `repr`.
 """
 
+import base64
 import hashlib
 import hmac
 import secrets
@@ -41,3 +42,8 @@ def issue_token():
 	"""Return an `IssuedToken`: send `.token` to the booker, store `.token_hash`."""
 	token = new_token()
 	return IssuedToken(token=token, token_hash=hash_token(token))
+
+
+def new_public_id():
+	"""Return a random 12-character lower-case base32 id, safe to show (the `Booking.public_id`)."""
+	return base64.b32encode(secrets.token_bytes(8)).decode("ascii")[:12].lower()

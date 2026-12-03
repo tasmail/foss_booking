@@ -1,0 +1,63 @@
+{
+ "actions": [],
+ "creation": "2026-12-03 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "connection",
+  "start_utc",
+  "end_utc",
+  "fetched_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "connection",
+   "fieldtype": "Link",
+   "label": "Connection",
+   "options": "Booking Calendar Connection",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "start_utc",
+   "fieldtype": "Datetime",
+   "label": "Start (UTC)",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Naive datetime that is UTC by definition."
+  },
+  {
+   "fieldname": "end_utc",
+   "fieldtype": "Datetime",
+   "label": "End (UTC)",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Naive datetime that is UTC by definition."
+  },
+  {
+   "fieldname": "fetched_at",
+   "fieldtype": "Datetime",
+   "label": "Fetched at"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Online Booking",
+ "name": "Booking Busy Interval",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "Booking Manager",
+   "read": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "hash"
+}

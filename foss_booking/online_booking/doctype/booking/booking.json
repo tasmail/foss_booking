@@ -1,0 +1,589 @@
+{
+ "actions": [],
+ "creation": "2026-12-03 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "identity_section",
+  "public_id",
+  "status",
+  "hold_expires_at",
+  "attention_reason",
+  "token_hash",
+  "what_section",
+  "event_type",
+  "specialist",
+  "seat",
+  "duration_minutes",
+  "location_snapshot",
+  "what_col",
+  "start_utc",
+  "end_utc",
+  "blocked_start_utc",
+  "blocked_end_utc",
+  "start_local",
+  "schedule_zone",
+  "start_utc_offset_minutes",
+  "ics_uid",
+  "ics_sequence",
+  "specialist_rows",
+  "who_section",
+  "booker_name",
+  "booker_email",
+  "booker_phone",
+  "booker_time_zone",
+  "booker_language",
+  "who_col",
+  "contact",
+  "customer_doctype",
+  "customer",
+  "lead_doctype",
+  "lead",
+  "notes",
+  "answers",
+  "booker_email_hash",
+  "erasure_status",
+  "erasure_request",
+  "created_contact",
+  "created_lead",
+  "consent_at",
+  "consent_text_version",
+  "money_section",
+  "price_snapshot",
+  "currency",
+  "payment_status",
+  "payment_reference",
+  "integration_request",
+  "sales_order_doctype",
+  "sales_order",
+  "sales_invoice_doctype",
+  "sales_invoice",
+  "links_section",
+  "event",
+  "external_events",
+  "rescheduled_from",
+  "cancelled_by",
+  "cancel_reason",
+  "source",
+  "created_through"
+ ],
+ "fields": [
+  {
+   "fieldname": "identity_section",
+   "fieldtype": "Section Break",
+   "label": "Identity"
+  },
+  {
+   "fieldname": "public_id",
+   "fieldtype": "Data",
+   "label": "Public id",
+   "read_only": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Pending confirmation\nPending payment\nConfirmed\nNeeds attention\nCancelled\nCompleted\nNo-show\nExpired",
+   "default": "Pending confirmation",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "hold_expires_at",
+   "fieldtype": "Datetime",
+   "label": "Hold expires at",
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "attention_reason",
+   "fieldtype": "Select",
+   "label": "Attention reason",
+   "options": "\ntz_rules\nlate_payment",
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "token_hash",
+   "fieldtype": "Data",
+   "label": "Token hash",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "what_section",
+   "fieldtype": "Section Break",
+   "label": "What"
+  },
+  {
+   "fieldname": "event_type",
+   "fieldtype": "Link",
+   "label": "Service",
+   "options": "Booking Event Type",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "specialist",
+   "fieldtype": "Link",
+   "label": "Specialist",
+   "options": "Booking Specialist",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "seat",
+   "fieldtype": "Int",
+   "label": "Seat",
+   "default": "1",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "duration_minutes",
+   "fieldtype": "Int",
+   "label": "Duration (minutes)",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "location_snapshot",
+   "fieldtype": "Small Text",
+   "label": "Location",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "what_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "start_utc",
+   "fieldtype": "Datetime",
+   "label": "Start (UTC)",
+   "in_list_view": 1,
+   "description": "Naive datetime that is UTC by definition.",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "end_utc",
+   "fieldtype": "Datetime",
+   "label": "End (UTC)",
+   "description": "Naive datetime that is UTC by definition.",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "blocked_start_utc",
+   "fieldtype": "Datetime",
+   "label": "Blocked from (UTC)",
+   "description": "Start including the buffer; UTC.",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "blocked_end_utc",
+   "fieldtype": "Datetime",
+   "label": "Blocked until (UTC)",
+   "description": "End including the buffer; UTC.",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "start_local",
+   "fieldtype": "Datetime",
+   "label": "Start (wall clock)",
+   "description": "The wall-clock start in the time zone of the schedule.",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "schedule_zone",
+   "fieldtype": "Data",
+   "label": "Schedule time zone",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "start_utc_offset_minutes",
+   "fieldtype": "Int",
+   "label": "UTC offset at the start (minutes)",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "ics_uid",
+   "fieldtype": "Data",
+   "label": "Calendar UID",
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "ics_sequence",
+   "fieldtype": "Int",
+   "label": "Calendar sequence",
+   "read_only": 1,
+   "default": "0",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "specialist_rows",
+   "fieldtype": "Table",
+   "label": "Participants",
+   "options": "Booking Specialist Row",
+   "description": "For a collective service: every specialist of the booking.",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "who_section",
+   "fieldtype": "Section Break",
+   "label": "Who"
+  },
+  {
+   "fieldname": "booker_name",
+   "fieldtype": "Data",
+   "label": "Booker name",
+   "in_list_view": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "booker_email",
+   "fieldtype": "Data",
+   "label": "Booker e-mail",
+   "options": "Email",
+   "in_standard_filter": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "booker_phone",
+   "fieldtype": "Data",
+   "label": "Booker phone",
+   "options": "Phone",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "booker_time_zone",
+   "fieldtype": "Data",
+   "label": "Booker time zone",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "booker_language",
+   "fieldtype": "Select",
+   "label": "Booker language",
+   "options": "uk\nru\nen",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "who_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "contact",
+   "fieldtype": "Link",
+   "label": "Contact",
+   "options": "Contact",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "customer_doctype",
+   "fieldtype": "Select",
+   "label": "Customer type",
+   "options": "Customer",
+   "default": "Customer",
+   "hidden": 1,
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Dynamic Link",
+   "label": "Customer",
+   "options": "customer_doctype",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "lead_doctype",
+   "fieldtype": "Select",
+   "label": "Lead type",
+   "options": "Lead",
+   "default": "Lead",
+   "hidden": 1,
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "lead",
+   "fieldtype": "Dynamic Link",
+   "label": "Lead",
+   "options": "lead_doctype",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "answers",
+   "fieldtype": "Table",
+   "label": "Answers",
+   "options": "Booking Answer",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "booker_email_hash",
+   "fieldtype": "Data",
+   "label": "E-mail hash",
+   "hidden": 1,
+   "read_only": 1,
+   "search_index": 1,
+   "no_copy": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "erasure_status",
+   "fieldtype": "Select",
+   "label": "Erasure status",
+   "options": "None\nErasing\nErased",
+   "default": "None",
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "erasure_request",
+   "fieldtype": "Link",
+   "label": "Erasure request",
+   "options": "Booking Data Request",
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "created_contact",
+   "fieldtype": "Check",
+   "label": "Contact created by the app",
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "created_lead",
+   "fieldtype": "Check",
+   "label": "Lead created by the app",
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "consent_at",
+   "fieldtype": "Datetime",
+   "label": "Consent given at",
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "consent_text_version",
+   "fieldtype": "Data",
+   "label": "Consent text version",
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "money_section",
+   "fieldtype": "Section Break",
+   "label": "Money"
+  },
+  {
+   "fieldname": "price_snapshot",
+   "fieldtype": "Currency",
+   "label": "Price",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "payment_status",
+   "fieldtype": "Select",
+   "label": "Payment status",
+   "options": "None\nPending\nPaid\nRefunded\nFailed",
+   "default": "None",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "payment_reference",
+   "fieldtype": "Data",
+   "label": "Payment reference",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "integration_request",
+   "fieldtype": "Link",
+   "label": "Integration request",
+   "options": "Integration Request",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "sales_order_doctype",
+   "fieldtype": "Select",
+   "label": "Sales order type",
+   "options": "Sales Order",
+   "default": "Sales Order",
+   "hidden": 1,
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "sales_order",
+   "fieldtype": "Dynamic Link",
+   "label": "Sales order",
+   "options": "sales_order_doctype",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "sales_invoice_doctype",
+   "fieldtype": "Select",
+   "label": "Sales invoice type",
+   "options": "Sales Invoice",
+   "default": "Sales Invoice",
+   "hidden": 1,
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "sales_invoice",
+   "fieldtype": "Dynamic Link",
+   "label": "Sales invoice",
+   "options": "sales_invoice_doctype",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "links_section",
+   "fieldtype": "Section Break",
+   "label": "Links"
+  },
+  {
+   "fieldname": "event",
+   "fieldtype": "Link",
+   "label": "Event",
+   "options": "Event",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "external_events",
+   "fieldtype": "Table",
+   "label": "External events",
+   "options": "Booking External Event",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "rescheduled_from",
+   "fieldtype": "Link",
+   "label": "Rescheduled from",
+   "options": "Booking",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "cancelled_by",
+   "fieldtype": "Select",
+   "label": "Cancelled by",
+   "options": "\nBooker\nStaff",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "cancel_reason",
+   "fieldtype": "Small Text",
+   "label": "Cancel reason",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "label": "Source",
+   "options": "Page\nEmbed\nStaff",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "created_through",
+   "fieldtype": "Select",
+   "label": "Created through",
+   "options": "Public\nDesk",
+   "permlevel": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Online Booking",
+ "name": "Booking",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "Booking Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "Booking Specialist",
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "Booking Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "Booking Specialist",
+   "permlevel": 1,
+   "read": 1
+  }
+ ],
+ "sort_field": "start_utc",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "booker_name",
+ "search_fields": "booker_name,booker_email,public_id",
+ "track_changes": 1
+}

@@ -8,6 +8,8 @@ try:
 except ModuleNotFoundError:  # Python 3.10
 	import tomli as tomllib
 
+import strings  # tests/strings.py: the collector of the visible strings
+
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "foss_booking"
 SETTINGS = PACKAGE / "online_booking" / "doctype" / "booking_settings" / "booking_settings.json"
@@ -35,17 +37,14 @@ def test_the_module_in_modules_txt_has_its_folder_and_the_settings_doctype():
 def test_the_roles_are_made_once(frappe):
 	from foss_booking import install
 
-	install.after_install()
+	install.ensure_roles()
 	install.ensure_roles()
 
 	assert [row["role_name"] for row in frappe.inserted] == ["Booking Manager", "Booking Specialist"]
 
 
-def test_the_translations_cover_every_label_of_the_skeleton():
-	doctype = json.loads(SETTINGS.read_text())
-	labels = {"Online Booking", "Booking Manager", "Booking Specialist"}
-	for field in doctype["fields"]:
-		labels |= {field["label"], field.get("description", "")} - {""}
+def test_the_translations_cover_every_visible_string_of_the_app():
+	labels = strings.all_strings()
 	for language in ("uk", "ru"):
 		with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
 			translated = {row[0]: row[1] for row in csv.reader(handle)}

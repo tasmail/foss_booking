@@ -1,0 +1,62 @@
+{
+ "actions": [],
+ "creation": "2026-12-03 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "specialist",
+  "cell_start_utc",
+  "seat",
+  "booking"
+ ],
+ "fields": [
+  {
+   "fieldname": "specialist",
+   "fieldtype": "Link",
+   "label": "Specialist",
+   "options": "Booking Specialist",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cell_start_utc",
+   "fieldtype": "Datetime",
+   "label": "Cell start (UTC)",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "seat",
+   "fieldtype": "Int",
+   "label": "Seat",
+   "reqd": 1,
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "booking",
+   "fieldtype": "Link",
+   "label": "Booking",
+   "options": "Booking",
+   "reqd": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Online Booking",
+ "name": "Booking Slot Cell",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "hash"
+}

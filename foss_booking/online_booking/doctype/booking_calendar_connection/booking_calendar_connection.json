@@ -1,0 +1,150 @@
+{
+ "actions": [],
+ "creation": "2026-12-03 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "label",
+  "provider",
+  "specialist",
+  "status",
+  "ics_url",
+  "access_token",
+  "refresh_token",
+  "account_email",
+  "scopes_granted",
+  "write_calendar_id",
+  "last_success",
+  "last_error",
+  "fail_policy",
+  "cache_minutes"
+ ],
+ "fields": [
+  {
+   "fieldname": "label",
+   "fieldtype": "Data",
+   "label": "Label",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "provider",
+   "fieldtype": "Select",
+   "label": "Provider",
+   "options": "ICS feed\nGoogle\nMicrosoft",
+   "default": "ICS feed",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "specialist",
+   "fieldtype": "Link",
+   "label": "Specialist",
+   "options": "Booking Specialist",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Connected\nNeeds attention\nDisabled",
+   "default": "Connected",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "ics_url",
+   "fieldtype": "Password",
+   "label": "Feed address"
+  },
+  {
+   "fieldname": "access_token",
+   "fieldtype": "Password",
+   "label": "Access token"
+  },
+  {
+   "fieldname": "refresh_token",
+   "fieldtype": "Password",
+   "label": "Refresh token"
+  },
+  {
+   "fieldname": "account_email",
+   "fieldtype": "Data",
+   "label": "Account e-mail",
+   "options": "Email"
+  },
+  {
+   "fieldname": "scopes_granted",
+   "fieldtype": "Small Text",
+   "label": "Scopes granted"
+  },
+  {
+   "fieldname": "write_calendar_id",
+   "fieldtype": "Data",
+   "label": "Calendar for new bookings"
+  },
+  {
+   "fieldname": "last_success",
+   "fieldtype": "Datetime",
+   "label": "Last success",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_error",
+   "fieldtype": "Small Text",
+   "label": "Last error",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fail_policy",
+   "fieldtype": "Select",
+   "label": "When the feed fails",
+   "options": "Keep serving with the last data and warn\nHide the specialist",
+   "default": "Keep serving with the last data and warn"
+  },
+  {
+   "fieldname": "cache_minutes",
+   "fieldtype": "Int",
+   "label": "Cache (minutes)",
+   "default": "5"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Online Booking",
+ "name": "Booking Calendar Connection",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "Booking Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "hash",
+ "title_field": "label"
+}

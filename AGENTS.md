@@ -11,7 +11,7 @@ only: ERPNext, `payments`, `wayforpay` and `frappe_guard` are optional and detec
 (`Booking`) is our DocType and the source of truth, stored as UTC instants; the ERPNext `Event` is a mirror.
 
 Built: the skeleton (milestone M0): hooks, the module, `Booking Settings` with `enabled`, the roles `Booking Manager` and
-`Booking Specialist`, uk and ru translation files, CI; the pure engine (milestone M1, `foss_booking/engine/`: slots, DST policy, team modes, ICS, tokens; no `frappe` import). Release 1 = milestones M0 to M5; payments (M6), Google (M7) and
+`Booking Specialist`, uk and ru translation files, CI; the pure engine (milestone M1, `foss_booking/engine/`: slots, DST policy, team modes, ICS, tokens; no `frappe` import). The data model and Desk (milestone M2): all DocTypes of plan 1.2, the pure validation rules (`foss_booking/rules.py`), default e-mail texts in uk, ru and en, roles and Desk permissions, and the read-only "Preview slots" of Booking Settings (`foss_booking/preview_core.py`, `online_booking/preview.py`); there is no public route and no booking logic yet. Release 1 = milestones M0 to M5; payments (M6), Google (M7) and
 Microsoft (M8) are later releases and need their own word. Nothing may be public while `Booking Settings.enabled` is off.
 
 ## How work is done

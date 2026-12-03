@@ -1,0 +1,111 @@
+{
+ "actions": [],
+ "creation": "2026-12-03 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "time_zone",
+  "weekly_section",
+  "weekly",
+  "overrides_section",
+  "overrides",
+  "closed_section",
+  "closed_days"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "time_zone",
+   "fieldtype": "Autocomplete",
+   "label": "Time zone",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "The time zone of the working windows."
+  },
+  {
+   "fieldname": "weekly_section",
+   "fieldtype": "Section Break",
+   "label": "Weekly windows"
+  },
+  {
+   "fieldname": "weekly",
+   "fieldtype": "Table",
+   "label": "Weekly windows",
+   "options": "Booking Schedule Window"
+  },
+  {
+   "fieldname": "overrides_section",
+   "fieldtype": "Section Break",
+   "label": "Dates with other hours"
+  },
+  {
+   "fieldname": "overrides",
+   "fieldtype": "Table",
+   "label": "Dates with other hours",
+   "options": "Booking Schedule Override"
+  },
+  {
+   "fieldname": "closed_section",
+   "fieldtype": "Section Break",
+   "label": "Closed days"
+  },
+  {
+   "fieldname": "closed_days",
+   "fieldtype": "Table",
+   "label": "Closed days",
+   "options": "Booking Closed Day"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Online Booking",
+ "name": "Booking Availability Schedule",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "Booking Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "Booking Specialist",
+   "read": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "field:title",
+ "title_field": "title",
+ "track_changes": 1
+}
