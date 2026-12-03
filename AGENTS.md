@@ -48,3 +48,12 @@ merge of that head only, and a deploy only on the owner's explicit command. Each
   It builds its own fixtures (everything is named `ZZ ...`), runs the scenarios (concurrent processes, injected errors,
   real lock waits, holds, reschedule, seats, the ERPNext link, DST days, Specialist actions, the job) and removes what it made.
   Exit code 1 means a failed check. Never run it on a site with real data: it takes the settings of Booking Settings.
+
+## Verification of a change to the booking core
+
+Every pull request that touches `foss_booking/booking_core/`, the `Booking` or `Booking Slot Cell` DocTypes, or `hooks.py` must have the
+integration tier (`tests/integration/run_all.py`) run on its EXACT head, with all checks passing, and a PR comment that names the head SHA and
+the result (checks passed and failed). Run it on a dev bench as above, or start the manual workflow `integration` (`workflow_dispatch`,
+`.github/workflows/integration.yml`) on that head; it is not a required check. A new commit makes the earlier result stale.
+
+The booking core's lock order is written in the docstring of `booking_core/cells.py`; a change that takes a lock must keep it.

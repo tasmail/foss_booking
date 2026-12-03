@@ -10,7 +10,7 @@ from datetime import timedelta
 import frappe
 
 from foss_booking.booking_core import logic
-from foss_booking.booking_core.errors import MSG_NO_ZONE, BookingError
+from foss_booking.booking_core.errors import MSG_NO_EVENT, MSG_NO_ZONE, BookingError
 from foss_booking.online_booking.preview import (
 	OVERRIDE_FIELDS,
 	_bookings,
@@ -43,6 +43,10 @@ class Context:
 			row.get("buffer_after") or self.event.buffer_after or 0,
 		)
 
+	def daily_limit(self, name):
+		"""The daily limit that applies to a specialist for this service (0 = none)."""
+		return (self.override.get(name) or {}).get("daily_limit") or self.event.daily_limit or 0
+
 	def capacity(self, name):
 		return self.people[name].capacity or 1
 
@@ -61,6 +65,8 @@ def load_context(event_type, low, high, now, exclude=None):
 	settings = frappe.get_cached_doc("Booking Settings")
 	if not settings.business_time_zone:
 		raise BookingError(MSG_NO_ZONE)
+	if not isinstance(event_type, str) or not frappe.db.exists("Booking Event Type", event_type):
+		raise BookingError(MSG_NO_EVENT)
 	event = frappe.get_doc("Booking Event Type", event_type)
 	rows = active_rows(event)
 	names = [row.specialist for row in rows]

@@ -8,6 +8,7 @@ commit that makes a booking Confirmed, `erp.finalize_confirmation` links ERPNext
 """
 
 import json
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 
 import frappe
@@ -29,19 +30,15 @@ from foss_booking.booking_core.loader import last_booked, load_context
 from foss_booking.booking_core.payload import webhook_payload
 from foss_booking.engine import get_slots, hash_token, issue_token, resolve_zone, verify_token
 from foss_booking.engine.tokens import new_public_id
-from foss_booking.engine.tz import UTC, require_utc
+from foss_booking.engine.tz import UTC
 
 RESCHEDULABLE = (logic.PENDING_CONFIRMATION, logic.CONFIRMED, logic.NEEDS_ATTENTION)
 NO_TOKEN_HASH = hash_token("no booking")  # compared when the booking is unknown, so the work is the same
 
 
 def _aware(value=None):
-	"""An aware UTC datetime from an aware datetime, an ISO string, or now."""
-	if value is None:
-		return datetime.now(UTC)
-	if isinstance(value, str):
-		value = datetime.fromisoformat(value.replace("Z", "+00:00"))
-	return require_utc(value, "time")
+	"""An aware UTC datetime from an aware datetime, an ISO string, or now; bad input is a `BookingError`."""
+	return datetime.now(UTC) if value is None else logic.parse_instant(value)
 
 
 def _iso(value):
@@ -113,7 +110,7 @@ def _window(ctx, plan, start):
 
 def _answers(event, given):
 	"""The answer rows (label snapshot and value) of the questions of the service; a required one must be answered."""
-	values = {a.get("question"): (a.get("value") or "").strip() for a in given or []}
+	values = logic.clean_answers(given)
 	rows = []
 	for row in event.questions:
 		question = frappe.get_cached_doc("Booking Question", row.question)
@@ -190,7 +187,6 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 		candidates = [s.id for s in ctx.specialists]
 	else:
 		candidates = _offered(ctx, start, now, chosen)
-		_check_email_limits(settings, booker, db_now)
 	rows = _answers(event, answers)
 	state = logic.initial_state(
 		through,
@@ -201,6 +197,36 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 	)
 	ranked = _ranked(ctx, candidates, chosen)
 	plans = logic.attempt_plans(ctx.mode, ranked, {name: ctx.capacity(name) for name in ranked})
+	need_email = not override and (
+		settings.max_bookings_per_email_per_day or settings.max_open_bookings_per_email
+	)
+	with cells.named_lock(f"fbe:{booker['email_hash'][:48]}") if need_email else nullcontext():
+		if need_email:
+			frappe.db.commit()  # a fresh snapshot: what the last holder of the lock committed is seen
+			_check_email_limits(settings, booker, db_now)
+		return _write(ctx, plans, db_start, db_now, state, booker, rows, source, through, override, start)
+
+
+def _recount_daily(ctx, plan, start, now):
+	"""Under the lock of the specialists' rows: the daily limit again, with what racing requests have committed."""
+	limited = [name for name in sorted({n for n, _ in plan}) if ctx.daily_limit(name)]
+	cells.lock_specialists(limited)
+	for name in limited:
+		low, high = logic.local_day_range(ctx.zones[name], start)
+		(taken,) = frappe.db.sql(
+			"""select count(*) from `tabBooking` b
+			where b.start_utc >= %(low)s and b.start_utc < %(high)s
+			and (b.status = 'Confirmed' or (b.status in %(holds)s
+				and (b.hold_expires_at is null or b.hold_expires_at >= %(now)s)))
+			and (b.specialist = %(name)s or exists (select 1 from `tabBooking Specialist Row` r
+				where r.parent = b.name and r.specialist = %(name)s))""",
+			{"low": low, "high": high, "now": now, "holds": logic.HOLDS, "name": name},
+		)[0]
+		if taken >= ctx.daily_limit(name):
+			raise SlotTaken
+
+
+def _write(ctx, plans, db_start, db_now, state, booker, rows, source, through, override, start):
 	stepped = None
 	for plan in plans:
 		win = _window(ctx, plan, db_start)
@@ -211,6 +237,8 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 			stepped = step
 		try:
 			with cells.unit_of_work():  # STEP B
+				if not override:
+					_recount_daily(ctx, plan, start, db_now)
 				doc, token = _insert_booking(ctx, plan, win, state, booker, rows, source, through)
 		except SlotTaken:
 			continue  # the next seat, the next candidate; nothing of this attempt remains
@@ -278,7 +306,9 @@ def participants(name):
 
 def _locked(name):
 	"""The Booking, locked (`select ... for update`): every change starts here."""
-	return frappe.get_doc("Booking", name, for_update=True)
+	doc = frappe.get_doc("Booking", name, for_update=True)
+	doc.flags.via_core = True  # the core may change what a Desk user may not edit (Booking.validate)
+	return doc
 
 
 def _result(doc, changed=True):
@@ -484,6 +514,8 @@ def _reschedule(name, start, by, override, now):
 		doc = _locked(name)
 		if doc.status not in RESCHEDULABLE:
 			raise BookingError(MSG_NOT_CHANGEABLE, current=doc.status)
+		if doc.status in logic.HOLDS and doc.hold_expires_at and get_datetime(doc.hold_expires_at) < db_now:
+			raise HoldEnded  # the hold is over: the expiry job would expire it, so it cannot be moved
 		_cutoff(doc, "reschedule_cutoff_hours", by, db_now)
 		cells.delete_cells([name])
 		for plan, win in zip(plans, wins, strict=True):

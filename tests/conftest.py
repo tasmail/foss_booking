@@ -46,6 +46,9 @@ class _Document:
 	def append(self, table, row):
 		self.__dict__.setdefault(table, []).append(Row(row))
 
+	def get_doc_before_save(self):
+		return self.__dict__.get("_before")
+
 	def is_new(self):
 		return bool(self.__dict__.get("_new"))
 

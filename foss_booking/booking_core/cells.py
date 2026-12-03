@@ -1,5 +1,13 @@
 """The cell table and the hold protocol (plan 2.3). The ONLY module that writes `Booking Slot Cell` rows.
 
+Lock order of every path (one global order, so no two paths wait on each other in opposite order):
+1. the named lock of the booker's e-mail hash (`named_lock`, connection level; only `book`, only when a per-address
+   limit is set, taken before any row lock and released in `finally`);
+2. `Booking Specialist` rows in `name` order (`lock_specialists`, only `book` and only when a daily limit applies);
+3. `Booking` rows in `name` order (hold protocol H2, `lock_bookings`, or the Booking being changed);
+4. cells (the unique key), always inserted in (cell start, specialist, seat) order.
+Step A (expire the over-due holds) is a transaction of its own that is committed before step B starts.
+
 Every function runs inside the caller's transaction unless it says otherwise; `unit_of_work` is the transaction
 wrapper (short lock wait, commit, explicit rollback, error classes). Needs a site: covered by `tests/integration`.
 """
@@ -100,6 +108,28 @@ def unit_of_work(seconds=LOCK_WAIT_SECONDS):
 			if kind == logic.TIMEOUT:
 				raise Busy from exc
 			raise
+
+
+@contextmanager
+def named_lock(name, seconds=LOCK_WAIT_SECONDS):
+	"""A MariaDB named lock (`GET_LOCK`, held by the connection, not by the transaction) for the whole block; `Busy`
+	when it is not free in `seconds`. Always released in `finally`: the connection is reused by later requests."""
+	got = frappe.db.sql("select get_lock(%s, %s)", (name, int(seconds)))[0][0]
+	if not got:
+		raise Busy
+	try:
+		yield
+	finally:
+		frappe.db.sql("select release_lock(%s)", (name,))
+
+
+def lock_specialists(names):
+	"""Lock Booking Specialist rows in `name` order, so bookings of one specialist are counted one at a time."""
+	if names:
+		frappe.db.sql(
+			"select name from `tabBooking Specialist` where name in %(names)s order by name for update",
+			{"names": tuple(sorted(set(names)))},
+		)
 
 
 def retry_deadlock(function, *args, **kwargs):

@@ -73,7 +73,7 @@ def cancel(name, reason=None):
 	"""Cancel a booking: a manager, or a specialist of that booking."""
 	_own(name)
 	with rule_errors():
-		return service.cancel_booking(name, by="Staff", reason=reason or "")
+		return service.cancel_booking(name, by="Staff", reason=logic.cap(reason, logic.MAX_REASON))
 
 
 @frappe.whitelist(methods=["POST"])

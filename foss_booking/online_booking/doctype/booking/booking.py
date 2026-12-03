@@ -2,7 +2,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from foss_booking.booking_core.errors import MSG_VIA_CORE
+from foss_booking.booking_core import logic
+from foss_booking.booking_core.errors import MSG_CORE_ONLY, MSG_VIA_CORE
 from foss_booking.engine.tokens import new_public_id
 from foss_booking.rules import check_booking_times, parse_datetime
 from foss_booking.utils import rule_errors
@@ -25,6 +26,20 @@ class Booking(Document):
 	def autoname(self):
 		self.name = f"BKG-{self.public_id}"
 
+	def check_core_only(self):
+		"""Status, times, specialist, seat and participants decide the cells, so they change only through the core
+		(`flags.via_core`), never by editing the document in the Desk or through the API."""
+		before = self.get_doc_before_save()
+		if self.is_new() or self.flags.via_core or before is None:
+			return
+
+		def values(doc):
+			rows = [(r.specialist, r.seat or 1) for r in doc.get("specialist_rows") or []]
+			return {**{f: doc.get(f) for f in logic.PROTECTED_FIELDS}, "specialist_rows": rows}
+
+		if logic.protected_changes(values(before), values(self)):
+			frappe.throw(_(MSG_CORE_ONLY))
+
 	def validate(self):
 		with rule_errors():
 			check_booking_times(
@@ -36,3 +51,4 @@ class Booking(Document):
 				self.status,
 				self.duration_minutes,
 			)
+		self.check_core_only()

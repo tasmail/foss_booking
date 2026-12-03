@@ -7,7 +7,7 @@ Run from the `sites` folder of a bench that has the app installed on a throw-awa
 Scenarios (letters follow the milestone text): a concurrent duplicate, b forced IntegrityError, deadlock and timeout
 injection, c real lock wait timeout, d round robin collision retry, e collective against single bookings, f hold
 expiry and `activate_booking`, g cancel and reschedule, h seats, i ERPNext link, j DST day; and k free slots fed from
-the database, l staff action and Specialist actions, m limits, tokens, webhook, approval, n schema and job. The
+the database, l staff action and Specialist actions, m limits, tokens, webhook, approval, n schema and job, o guards and hostile input, p limits under parallel requests. The
 fixtures are named `ZZ ...` and removed at the end. Exit code 1 when a check fails.
 """
 
@@ -1332,6 +1332,281 @@ def scenario_n():
 	R.check("n sanity: service is importable", service is not None)
 
 
+# --- o: guards, hostile input, lapsed holds, off-grid cells, stale mirror ----------------------------------------
+
+
+def scenario_o():
+	from foss_booking.booking_core import erp, jobs, service
+	from foss_booking.booking_core.errors import BookingError, HoldEnded
+
+	day = local_slot(12, 10, weekday=1)
+	# a Desk edit cannot make a booking invalid: the three probes of the review, then seat and time
+	one = book("single", day, "o1", "clara")
+	doc = frappe.get_doc("Booking", one["name"])
+	doc.status = "Cancelled"
+	R.raises("o Confirmed -> Cancelled by editing is refused", frappe.ValidationError, doc.save)
+	frappe.db.rollback()
+	R.check(
+		"o ... and the cells are still there",
+		len(cells_of(one["name"])) == 6 and status(one["name"]) == "Confirmed",
+	)
+	doc = frappe.get_doc("Booking", one["name"])
+	doc.seat = 2
+	R.raises("o a seat edit is refused", frappe.ValidationError, doc.save)
+	frappe.db.rollback()
+	doc = frappe.get_doc("Booking", one["name"])
+	doc.start_utc = start_cell(day + timedelta(hours=2))
+	doc.end_utc = start_cell(day + timedelta(hours=3))
+	R.raises("o a time edit is refused", frappe.ValidationError, doc.save)
+	frappe.db.rollback()
+	doc = frappe.get_doc("Booking", one["name"])
+	doc.notes = "edited by hand"
+	doc.save()
+	R.check(
+		"o a harmless edit (notes) passes",
+		frappe.db.get_value("Booking", one["name"], "notes") == "edited by hand",
+	)
+	service.cancel_booking(one["name"])
+	doc = frappe.get_doc("Booking", one["name"])
+	doc.status = "Confirmed"
+	R.raises("o Cancelled -> Confirmed by editing is refused", frappe.ValidationError, doc.save)
+	frappe.db.rollback()
+	set_settings(confirm_by_email=1)
+	later = datetime.now(UTC) + timedelta(minutes=20)
+	hold = book("single", day + timedelta(hours=1), "o2", "clara")
+	jobs.expire_holds(now=later)
+	doc = frappe.get_doc("Booking", hold["name"])
+	doc.status = "Confirmed"
+	R.raises("o Expired (no cells) -> Confirmed by editing is refused", frappe.ValidationError, doc.save)
+	frappe.db.rollback()
+	R.check("o no Confirmed booking without cells exists", orphan_cells() == (0, 0), orphan_cells())
+
+	# a reschedule of a hold that is over
+	live = book("single", day + timedelta(hours=2), "o3", "clara")
+	R.raises(
+		"o a lapsed hold cannot be rescheduled",
+		HoldEnded,
+		service.reschedule_booking,
+		live["name"],
+		day + timedelta(hours=3),
+		now=later,
+	)
+	R.check(
+		"o ... and keeps its time",
+		len(cells_of(live["name"])) == 6
+		and min(cells_of(live["name"])) == start_cell(day + timedelta(hours=2)),
+	)
+	R.check(
+		"o a live hold can be moved",
+		service.reschedule_booking(live["name"], day + timedelta(hours=3))["status"]
+		== "Pending confirmation",
+	)
+	set_settings(confirm_by_email=0)
+
+	# hostile input is a clean BookingError
+	good = booker("o4")
+	slot = day + timedelta(hours=4)
+	for label, args in (
+		("a garbage start", {"start": "garbage", "booker": good}),
+		("a naive start", {"start": datetime(2027, 1, 1, 10), "booker": good}),
+		("the year 9999", {"start": "9999-12-31T23:59:59+00:00", "booker": good}),
+		("the year 1", {"start": "0001-01-01T00:00:00+00:00", "booker": good}),
+		("answers as text", {"start": slot, "booker": good, "answers": "yes"}),
+		("answers [1]", {"start": slot, "booker": good, "answers": [1]}),
+		("a non-text answer", {"start": slot, "booker": good, "answers": [{"question": "q", "value": 5}]}),
+		("a phone like 'ext 5'", {"start": slot, "booker": {**good, "phone": "ext 5"}}),
+		("a booker that is a list", {"start": slot, "booker": ["x"]}),
+		("an unknown service", {"start": slot, "booker": good, "event": "no-such-service"}),
+		("a service that is not text", {"start": slot, "booker": good, "event": 5}),
+	):
+		R.raises(
+			f"o {label} is a BookingError",
+			BookingError,
+			service.book,
+			args.get("event", N["single"]),
+			args["start"],
+			args["booker"],
+			specialist=N["anna"],
+			answers=args.get("answers"),
+		)
+	R.raises(
+		"o free slots of an unknown service: BookingError",
+		BookingError,
+		service.get_free_slots,
+		"nope",
+		iso(slot),
+		iso(slot),
+	)
+	R.raises(
+		"o free slots of a garbage range: BookingError",
+		BookingError,
+		service.get_free_slots,
+		N["single"],
+		"x",
+		iso(slot),
+	)
+	R.check(
+		"o nothing was written by the refused calls",
+		count("Booking", event_type=N["single"], booker_email=["like", "zz-o4%"]) == 0,
+	)
+	odd = {**good, "time_zone": "../../x", "notes": "n" * 5_000_000, "name": "N" * 500, "language": "xx"}
+	made = service.book(N["single"], slot, odd, specialist=N["anna"])
+	stored = frappe.db.get_value(
+		"Booking", made["name"], ["booker_time_zone", "notes", "booker_name", "booker_language"], as_dict=True
+	)
+	R.check(
+		"o an odd zone is dropped, long text is cut, an unknown language is not stored",
+		stored.booker_time_zone in ("", None)
+		and len(stored.notes) == 2000
+		and len(stored.booker_name) == 140
+		and stored.booker_language != "xx",
+		(stored.booker_time_zone,),
+	)
+	from foss_booking.booking_core import actions
+
+	R.check(
+		"o a 100 KB cancel reason is cut",
+		actions.cancel(made["name"], "r" * 100_000)["status"] == "Cancelled"
+		and len(frappe.db.get_value("Booking", made["name"], "cancel_reason")) == 500,
+	)
+
+	# an off-grid time blocks the whole cells it touches
+	off = local_slot(9, 10, 3, weekday=3)
+	odd_booking = service.book(
+		N["single"], off, booker("o5"), specialist=N["clara"], through="Desk", source="Staff", override=True
+	)
+	found = sorted(cells_of(odd_booking["name"]))
+	R.check(
+		"o a 30-minute booking at 10:03 blocks 7 cells, the last one at 10:30",
+		len(found) == 7 and found[-1] == start_cell(off) + timedelta(minutes=27),
+		len(found),
+	)
+
+	# a mirror is never kept or made for a cancelled booking
+	if erp.erpnext_installed():
+		events = count("Event")
+		mirror = book("single", day + timedelta(hours=5), "o6", "anna")
+		service.cancel_booking(mirror["name"])
+		erp.sync_mirror(mirror["name"])
+		erp.finalize_confirmation(mirror["name"])
+		R.check(
+			"o a late mirror run for a cancelled booking makes no Event",
+			count("Event") == events and not frappe.db.get_value("Booking", mirror["name"], "event"),
+		)
+
+
+# --- p: limits and locks under parallel requests -----------------------------------------------------------------
+
+
+def scenario_p():
+	def outcome(results):
+		wins = sum(1 for o in results if o["ok"])
+		bad = [o for o in results if not o["ok"] and o["status"] not in (400, 409, 503)]
+		return wins, bad
+
+	spread = [30 * i for i in range(WORKERS)]
+	frappe.db.sql("delete from `tabBooking Slot Cell`")
+	frappe.db.sql("delete from `tabBooking`")
+	frappe.db.commit()
+	frappe.db.set_value("Booking Event Type", N["single"], "daily_limit", 1)
+	frappe.db.commit()
+	targets = [{"event_type": N["single"], "specialist": N["anna"]}]
+	start = iso(local_slot(11, 9, weekday=3))
+	results = run_workers(
+		SITE,
+		SITES,
+		WORKERS,
+		[{"id": 0, "kind": "book", "start": start, "spread": spread, "targets": targets}],
+	)[0]
+	wins, bad = outcome(results)
+	R.check(
+		"p daily limit 1, 8 processes, 8 different times: exactly 1 booking",
+		wins == 1 and not bad and count("Booking", event_type=N["single"]) == 1,
+		(wins, [o.get("kind") for o in bad]),
+	)
+	frappe.db.set_value("Booking Event Type", N["single"], "daily_limit", 0)
+	frappe.db.commit()
+	frappe.db.sql("delete from `tabBooking Slot Cell`")
+	frappe.db.sql("delete from `tabBooking`")
+	frappe.db.commit()
+
+	set_settings(max_bookings_per_email_per_day=1, max_open_bookings_per_email=0)
+	start = iso(local_slot(11, 9, weekday=4))
+	results = run_workers(
+		SITE,
+		SITES,
+		WORKERS,
+		[{"id": 0, "kind": "book", "start": start, "spread": spread, "targets": targets, "email": "limit"}],
+	)[0]
+	wins, bad = outcome(results)
+	R.check(
+		"p e-mail limit 1 per day, 8 processes, one address: exactly 1 booking",
+		wins == 1 and not bad,
+		(wins, [o.get("kind") for o in bad]),
+	)
+	frappe.db.sql("delete from `tabBooking Slot Cell`")
+	frappe.db.sql("delete from `tabBooking`")
+	frappe.db.commit()
+	set_settings(max_bookings_per_email_per_day=0, max_open_bookings_per_email=1)
+	start = iso(local_slot(10, 9, weekday=3))
+	results = run_workers(
+		SITE,
+		SITES,
+		WORKERS,
+		[{"id": 0, "kind": "book", "start": start, "spread": spread, "targets": targets, "email": "open"}],
+	)[0]
+	wins, bad = outcome(results)
+	R.check(
+		"p open-bookings limit 1, 8 processes, one address: exactly 1 booking",
+		wins == 1 and not bad,
+		(wins, [o.get("kind") for o in bad]),
+	)
+	R.check(
+		"p the named lock is free again",
+		frappe.db.sql(
+			"select is_free_lock(%s)", ("fbe:" + __import__("hashlib").sha256(b"x").hexdigest()[:48],)
+		)[0][0]
+		== 1,
+	)
+	frappe.db.sql("delete from `tabBooking Slot Cell`")
+	frappe.db.sql("delete from `tabBooking`")
+	frappe.db.commit()
+
+	# the storm: 16 processes, both kinds of lock active, 4 contested slots per round
+	set_settings(max_bookings_per_email_per_day=1000, max_open_bookings_per_email=1000)
+	frappe.db.set_value("Booking Event Type", N["single"], "daily_limit", 100)
+	frappe.db.commit()
+	jobs = [
+		{
+			"id": r,
+			"kind": "book",
+			"start": iso(local_slot(5, 9, weekday=1 + r)),
+			"spread": [30 * (i % 4) for i in range(16)],
+			"targets": targets,
+		}
+		for r in range(4)
+	]
+	results = run_workers(SITE, SITES, 16, jobs)
+	every = [o for outcomes in results.values() for o in outcomes]
+	hard = [o for o in every if not o["ok"] and o["status"] not in (409, 503)]
+	R.check(
+		"p storm of 16 processes: no error other than 409 or 503", not hard, [o.get("kind") for o in hard][:3]
+	)
+	R.check(
+		"p ... one winner per contested slot",
+		all(sum(1 for o in results[r] if o["ok"]) == 4 for r in range(4)),
+		summary(results)[0],
+	)
+	R.check(
+		"p ... no deadlock escaped, no 503 needed",
+		sum(1 for o in every if o.get("status") == 503) == 0,
+		summary(results)[0],
+	)
+	R.check("p ... no orphans", orphan_cells() == (0, 0))
+	frappe.db.set_value("Booking Event Type", N["single"], "daily_limit", 0)
+	set_settings(max_bookings_per_email_per_day=0, max_open_bookings_per_email=0)
+
+
 SCENARIOS = {
 	"a": scenario_a,
 	"b": scenario_b,
@@ -1347,6 +1622,8 @@ SCENARIOS = {
 	"l": scenario_l,
 	"m": scenario_m,
 	"n": scenario_n,
+	"o": scenario_o,
+	"p": scenario_p,
 }
 
 

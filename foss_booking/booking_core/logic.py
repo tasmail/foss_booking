@@ -5,20 +5,23 @@ the database stores); the engine's aware datetimes are converted by `to_db` and 
 import hashlib
 import hmac
 import re
-from datetime import timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 
 from foss_booking.booking_core.errors import (
+	MSG_ANSWERS,
 	MSG_CUTOFF,
 	MSG_EMAIL,
 	MSG_EMAIL_DAY_LIMIT,
 	MSG_EMAIL_OPEN_LIMIT,
 	MSG_NAME,
+	MSG_PHONE,
+	MSG_TIME,
 	MSG_TRANSITION,
 	BookingError,
 )
 from foss_booking.engine.slots import pick_specialist
-from foss_booking.engine.tz import load_zone
-from foss_booking.rules import CELL
+from foss_booking.engine.tz import first_instant, load_zone, local_date, next_day_start
+from foss_booking.rules import CELL, LANGUAGES, parse_datetime
 
 UTC = timezone.utc
 PENDING_CONFIRMATION, PENDING_PAYMENT, CONFIRMED = "Pending confirmation", "Pending payment", "Confirmed"
@@ -52,6 +55,18 @@ MAX_ROWS = 10_000  # the chunk size of `frappe.db.bulk_insert`: one booking must
 COLLECTIVE_MODE = "collective"  # the engine's mode names (`rules.ENGINE_MODES`)
 DUPLICATE, DEADLOCK, TIMEOUT = "duplicate", "deadlock", "timeout"
 ERRNO = {1062: DUPLICATE, 1213: DEADLOCK, 1205: TIMEOUT}
+MAX_NAME, MAX_NOTES, MAX_ANSWER, MAX_REASON, MAX_ZONE = 140, 2000, 2000, 500, 64  # caps of the text input
+MIN_YEAR, MAX_YEAR = 2000, 2100  # the dates the core accepts
+PROTECTED_FIELDS = (
+	"status",
+	"start_utc",
+	"end_utc",
+	"blocked_start_utc",
+	"blocked_end_utc",
+	"specialist",
+	"seat",
+)
+_PHONE = re.compile(r"[0-9 +_,.*#()-]{1,20}")  # what Frappe's own phone check accepts
 _EMAIL = re.compile(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+")
 
 
@@ -186,7 +201,7 @@ def classify_db_error(exc):
 
 def normalise_email(value):
 	"""The lower-cased, trimmed address; `BookingError` when it is not an address."""
-	text = (value or "").strip().lower()
+	text = value.strip().lower() if isinstance(value, str) else ""
 	if len(text) > 140 or not _EMAIL.fullmatch(text):
 		raise BookingError(MSG_EMAIL)
 	return text
@@ -197,19 +212,95 @@ def email_hash(email, salt):
 	return hmac.new(salt.encode("utf-8"), normalise_email(email).encode("utf-8"), hashlib.sha256).hexdigest()
 
 
+def cap(value, limit):
+	"""A trimmed text of at most `limit` characters; anything that is not a str is empty."""
+	return value.strip()[:limit] if isinstance(value, str) else ""
+
+
+def parse_instant(value):
+	"""An aware UTC datetime from an aware datetime or an ISO 8601 text; `BookingError` for anything else (garbage, a
+	naive time, a year outside `MIN_YEAR` .. `MAX_YEAR`)."""
+	try:
+		if isinstance(value, str):
+			value = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+		if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+			raise ValueError(value)
+		value = value.astimezone(UTC)
+	except (ValueError, OverflowError, TypeError) as exc:
+		raise BookingError(MSG_TIME) from exc
+	if not MIN_YEAR <= value.year <= MAX_YEAR:
+		raise BookingError(MSG_TIME)
+	return value
+
+
 def check_booker(booker):
-	"""Return the booker's data cleaned: `name`, normalised `email`, `phone`, `time_zone`, `language`."""
-	name = (booker.get("name") or "").strip()
+	"""Return the booker's data cleaned and capped: `name`, normalised `email`, `phone`, `time_zone` (a valid IANA
+	name or empty), `language` (one of ours or empty), `notes`. Anything unusable is a `BookingError`."""
+	if not isinstance(booker, dict):
+		raise BookingError(MSG_NAME)
+	name = cap(booker.get("name"), MAX_NAME)
 	if not name:
 		raise BookingError(MSG_NAME)
+	phone = cap(booker.get("phone"), 100)
+	if phone and not _PHONE.fullmatch(phone):
+		raise BookingError(MSG_PHONE)
+	zone = cap(booker.get("time_zone"), MAX_ZONE)
+	try:
+		load_zone(zone)
+	except ValueError:
+		zone = ""
+	language = booker.get("language")
 	return {
-		"name": name[:140],
+		"name": name,
 		"email": normalise_email(booker.get("email")),
-		"phone": (booker.get("phone") or "").strip()[:140],
-		"time_zone": (booker.get("time_zone") or "").strip(),
-		"language": booker.get("language") or "",
-		"notes": (booker.get("notes") or "").strip(),
+		"phone": phone,
+		"time_zone": zone,
+		"language": language if language in LANGUAGES else "",
+		"notes": cap(booker.get("notes"), MAX_NOTES),
 	}
+
+
+def clean_answers(given):
+	"""`{question name: answer text}` of the answers a booker sent (a list of `{"question", "value"}`); a wrong shape
+	is a `BookingError`, a long answer is cut."""
+	if given is None:
+		return {}
+	if not isinstance(given, (list, tuple)):
+		raise BookingError(MSG_ANSWERS)
+	result = {}
+	for item in given:
+		if not isinstance(item, dict) or not isinstance(item.get("question"), str):
+			raise BookingError(MSG_ANSWERS)
+		value = item.get("value")
+		if value is not None and not isinstance(value, str):
+			raise BookingError(MSG_ANSWERS)
+		result[item["question"]] = cap(value, MAX_ANSWER)
+	return result
+
+
+def local_day_range(zone_name, start):
+	"""`(low, high)` naive UTC of the local calendar day of the aware instant `start` in the zone: what the daily
+	limit counts per specialist."""
+	zone = load_zone(zone_name)
+	day = local_date(zone, start)
+	return to_db(first_instant(zone, datetime.combine(day, time(0, 0)))), to_db(next_day_start(zone, day))
+
+
+def protected_changes(before, after):
+	"""The names of the protected fields (status, times, specialist, seat, participant rows) whose value differs.
+	Both arguments are dicts of the field values; `specialist_rows` is a list of `(specialist, seat)`; a time may be
+	a datetime or its text."""
+
+	def norm(name, value):
+		if name.endswith("_utc") and value:
+			return parse_datetime(value)
+		return value if value != "" else None
+
+	return [
+		name
+		for name in (*PROTECTED_FIELDS, "specialist_rows")
+		if norm(name, before.get(name)) != norm(name, after.get(name))
+	]
 
 
 def check_email_limits(today, open_now, max_per_day, max_open):
@@ -317,6 +408,7 @@ __all__ = [
 	"blocked_range",
 	"booking_values",
 	"can_transition",
+	"cap",
 	"cell_name",
 	"cell_rows",
 	"cell_starts",
@@ -325,12 +417,16 @@ __all__ = [
 	"check_email_limits",
 	"check_transition",
 	"classify_db_error",
+	"clean_answers",
 	"email_hash",
 	"from_db",
 	"holds_cells",
 	"initial_state",
+	"local_day_range",
 	"local_intent",
 	"normalise_email",
+	"parse_instant",
+	"protected_changes",
 	"rank_candidates",
 	"to_db",
 	"too_late_to_change",

@@ -218,10 +218,16 @@ def worker_main(index, site, sites_path, barrier, jobs, queue):
 		try:
 			if job["kind"] == "book":
 				target = job["targets"][index % len(job["targets"])]
+				start = job["start"]
+				if job.get("spread"):  # every worker asks for its own time, `spread` minutes apart
+					start = iso(
+						datetime.fromisoformat(start.replace("Z", "+00:00"))
+						+ timedelta(minutes=job["spread"][index])
+					)
 				result = service.book(
 					target["event_type"],
-					job["start"],
-					booker(f"w{index}r{job['id']}"),
+					start,
+					booker(job.get("email") or f"w{index}r{job['id']}"),
 					specialist=target.get("specialist"),
 				)
 				outcome = {"ok": True, "name": result["name"]}

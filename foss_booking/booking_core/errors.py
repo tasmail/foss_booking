@@ -19,6 +19,14 @@ MSG_NO_APPROVAL = "This booking is not waiting for approval."
 MSG_NOT_PERMITTED = "You may act only on bookings of your own."
 MSG_NO_SPECIALIST = "Choose a specialist."
 MSG_NO_ZONE = "Choose the business time zone first."
+MSG_PHONE = "Enter a valid phone number."
+MSG_TIME = "Enter a valid date and time."
+MSG_ANSWERS = "The answers are not valid."
+MSG_NO_EVENT = "This service does not exist."
+MSG_CORE_ONLY = (
+	"A booking is changed with the buttons Approve, Cancel booking, Mark as completed and Mark as no-show; "
+	"its status, time, specialist and seat cannot be edited."
+)
 MSG_VIA_CORE = "Create a booking with the New booking button of the booking list."
 
 

@@ -128,7 +128,11 @@ def _sync_event(doc):
 
 
 def _link(name):
-	doc = frappe.get_doc("Booking", name)
+	doc = frappe.get_doc("Booking", name, for_update=True)
+	if (
+		doc.status != logic.CONFIRMED
+	):  # cancelled (or moved on) while this ran: no mirror, and drop a stale one
+		return _drop(name) if doc.event else None
 	changes = {"erp_link_failed": 0}
 	contact, customer = find_party(doc.booker_email)
 	if contact and not doc.contact:
@@ -151,9 +155,11 @@ def finalize_confirmation(name):
 
 
 def _move(name):
-	doc = frappe.get_doc("Booking", name)
-	if doc.status == logic.CONFIRMED or doc.event:
+	doc = frappe.get_doc("Booking", name, for_update=True)  # the status is read under the lock
+	if doc.status == logic.CONFIRMED:
 		frappe.db.set_value("Booking", name, "event", _sync_event(doc), update_modified=False)
+	elif doc.event:
+		_drop(name)
 
 
 def sync_mirror(name):

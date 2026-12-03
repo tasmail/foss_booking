@@ -420,3 +420,183 @@ def test_the_string_coverage_scan_reads_the_booking_core():
 	assert "Only a Booking Manager can do this." in found  # a `_()` call of actions.py
 	assert "New booking" in found and "Cancel booking" in found  # the Desk buttons (JavaScript)
 	assert "ERPNext link failed" in found  # a field label of Booking
+
+
+# --- hostile input -----------------------------------------------------------------------------------------------
+
+
+def booker(**extra):
+	return {"name": "Anna", "email": "a@b.co", **extra}
+
+
+@pytest.mark.parametrize("value", [None, 5, [], "", "   ", b"x"])
+def test_a_name_that_is_not_text_is_a_booking_error(value):
+	with pytest.raises(BookingError):
+		logic.check_booker(booker(name=value))
+
+
+@pytest.mark.parametrize("value", [None, 5, ["a@b.co"], {"a": 1}])
+def test_an_email_that_is_not_text_is_a_booking_error(value):
+	with pytest.raises(BookingError):
+		logic.check_booker(booker(email=value))
+
+
+@pytest.mark.parametrize("bad", [None, "x", ["name"], 7])
+def test_a_booker_that_is_not_a_mapping_is_a_booking_error(bad):
+	with pytest.raises(BookingError):
+		logic.check_booker(bad)
+
+
+def test_the_phone_is_checked_like_the_frappe_phone_field():
+	from foss_booking.booking_core.errors import MSG_PHONE
+
+	assert logic.check_booker(booker(phone=" +380 (44) 123-45-67 "))["phone"] == "+380 (44) 123-45-67"
+	assert logic.check_booker(booker(phone=None))["phone"] == ""
+	for bad in ("ext 5", "1" * 21, "<script>", 12345):
+		if bad == 12345:
+			assert logic.check_booker(booker(phone=bad))["phone"] == ""  # not text: dropped
+			continue
+		with pytest.raises(BookingError) as caught:
+			logic.check_booker(booker(phone=bad))
+		assert caught.value.template == MSG_PHONE
+
+
+def test_long_text_is_cut_and_the_zone_and_language_are_validated():
+	cleaned = logic.check_booker(
+		booker(name="n" * 500, notes="x" * 5_000_000, time_zone="Europe/Kyiv", language="ru")
+	)
+	assert len(cleaned["name"]) == logic.MAX_NAME and len(cleaned["notes"]) == logic.MAX_NOTES
+	assert cleaned["time_zone"] == "Europe/Kyiv" and cleaned["language"] == "ru"
+	for zone in ("../../x", "z" * 500, "Mars/Base", None, 7, ""):
+		assert logic.check_booker(booker(time_zone=zone))["time_zone"] == ""
+	assert logic.check_booker(booker(language="xx"))["language"] == ""
+	assert logic.check_booker(booker(language=["uk"]))["language"] == ""
+
+
+@pytest.mark.parametrize(
+	"value",
+	[
+		"garbage",
+		"",
+		"2027-03-01T09:00:00",  # naive
+		datetime(2027, 3, 1, 9),  # naive
+		None,
+		12345,
+		"9999-12-31T23:59:59+00:00",
+		"0001-01-01T00:00:00+00:00",
+		"2027-13-45T00:00:00Z",
+		datetime(1999, 12, 31, 23, 59, tzinfo=UTC),
+		datetime(2101, 1, 1, tzinfo=UTC),
+		datetime(1, 1, 1, tzinfo=timezone(timedelta(hours=14))),
+	],
+)
+def test_a_bad_instant_is_a_booking_error(value):
+	from foss_booking.booking_core.errors import MSG_TIME
+
+	with pytest.raises(BookingError) as caught:
+		logic.parse_instant(value)
+	assert caught.value.template == MSG_TIME
+
+
+def test_a_good_instant_is_converted_to_utc():
+	assert logic.parse_instant("2027-03-01T11:00:00+02:00") == datetime(2027, 3, 1, 9, tzinfo=UTC)
+	assert logic.parse_instant(" 2027-03-01T09:00:00Z ") == datetime(2027, 3, 1, 9, tzinfo=UTC)
+	assert logic.parse_instant(datetime(2027, 3, 1, 9, tzinfo=UTC)).tzinfo == UTC
+
+
+@pytest.mark.parametrize(
+	"given",
+	[
+		"answer",
+		"[1]",
+		[1],
+		[None],
+		[{"question": 5, "value": "x"}],
+		[{"question": "q", "value": 5}],
+		{"q": "x"},
+	],
+)
+def test_answers_of_the_wrong_shape_are_a_booking_error(given):
+	from foss_booking.booking_core.errors import MSG_ANSWERS
+
+	with pytest.raises(BookingError) as caught:
+		logic.clean_answers(given)
+	assert caught.value.template == MSG_ANSWERS
+
+
+def test_good_answers_are_collected_and_cut():
+	assert logic.clean_answers(None) == {} and logic.clean_answers([]) == {}
+	got = logic.clean_answers(
+		[{"question": "q1", "value": " yes "}, {"question": "q2"}, {"question": "q3", "value": "v" * 9000}]
+	)
+	assert got["q1"] == "yes" and got["q2"] == "" and len(got["q3"]) == logic.MAX_ANSWER
+
+
+def test_the_local_day_of_the_daily_limit_follows_the_zone_and_dst():
+	low, high = logic.local_day_range("Europe/Kyiv", datetime(2027, 3, 1, 9, tzinfo=UTC))
+	assert (low, high) == (datetime(2027, 2, 28, 22), datetime(2027, 3, 1, 22))
+	low, high = logic.local_day_range(
+		"Europe/Kyiv", datetime(2027, 3, 28, 12, tzinfo=UTC)
+	)  # spring forward: 23 h
+	assert high - low == timedelta(hours=23)
+	low, high = logic.local_day_range(
+		"Europe/Kyiv", datetime(2026, 10, 25, 12, tzinfo=UTC)
+	)  # fall back: 25 h
+	assert high - low == timedelta(hours=25)
+	late = logic.local_day_range(
+		"Asia/Tokyo", datetime(2027, 3, 1, 16, tzinfo=UTC)
+	)  # already the next day there
+	assert late == (datetime(2027, 3, 1, 15), datetime(2027, 3, 2, 15))
+
+
+def test_only_the_protected_fields_count_as_a_change_of_a_booking():
+	before = {"status": "Confirmed", "start_utc": D, "specialist": "a", "seat": 1, "specialist_rows": []}
+	assert logic.protected_changes(before, dict(before)) == []
+	assert logic.protected_changes(before, {**before, "start_utc": str(D)}) == []  # the same time as text
+	assert logic.protected_changes(before, {**before, "seat": None, "notes": "x"}) == ["seat"]
+	assert logic.protected_changes(
+		before, {**before, "status": "Cancelled", "start_utc": D + timedelta(hours=1)}
+	) == [
+		"status",
+		"start_utc",
+	]
+	assert logic.protected_changes(before, {**before, "specialist_rows": [("a", 1)]}) == ["specialist_rows"]
+	assert logic.protected_changes({"end_utc": None}, {"end_utc": ""}) == []
+
+
+# --- the hold protocol (H3) with a fake database -----------------------------------------------------------------
+
+
+@pytest.fixture
+def db(frappe):
+	import types
+
+	calls = []
+	frappe.db.sql = lambda query, values=None: calls.append((" ".join(query.split()), values))
+	frappe.utils = types.SimpleNamespace(now=lambda: "stamp")
+	return calls
+
+
+def test_expire_locked_expires_only_a_hold_that_is_still_over(db):
+	from foss_booking.booking_core import cells
+
+	now = D
+	locked = {
+		"over": ("Pending confirmation", now - timedelta(minutes=1)),
+		"over2": ("Pending payment", now - timedelta(days=1)),
+		"live": ("Pending confirmation", now + timedelta(minutes=1)),  # no longer over: must stay
+		"just": ("Pending confirmation", now),  # over only after the instant
+		"approval": ("Pending confirmation", None),
+		"done": ("Confirmed", now - timedelta(days=1)),
+		"own": ("Pending confirmation", now - timedelta(days=1)),
+	}
+	assert cells.expire_locked(locked, now, skip="own") == ["over", "over2"]
+	assert [c[0].split()[0] for c in db] == ["delete", "update"]
+	assert db[0][1] == {"names": ("over", "over2")} and db[1][1]["names"] == ("over", "over2")
+
+
+def test_expire_locked_with_nothing_over_writes_nothing(db):
+	from foss_booking.booking_core import cells
+
+	assert cells.expire_locked({"a": ("Pending confirmation", D + timedelta(minutes=5))}, D) == []
+	assert cells.expire_locked({}, D) == [] and db == []
