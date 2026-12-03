@@ -58,6 +58,7 @@ def settings(**extra):
 	values = {
 		"enabled": 0,
 		"business_time_zone": "Europe/Kyiv",
+		"public_route": "book",
 		"languages_offered": rows({"language": "uk"}, {"language": "ru"}, {"language": "en"}),
 		"default_language": "uk",
 		"slot_step_minutes": 30,
@@ -298,3 +299,139 @@ def test_a_user_without_a_specialist_sees_nothing(frappe):
 	assert permissions.schedule_query_conditions("nobody") == "1=0"
 	assert permissions.has_booking_permission(Row({"specialist": "anna"}), user="nobody") is False
 	assert permissions.booking_condition([], str) == "1=0"
+
+
+# --- review fixes ------------------------------------------------------------------------------------------------
+
+
+def test_the_slug_of_a_saved_record_cannot_be_edited(frappe):
+	for folder, cls in (
+		("booking_specialist", "BookingSpecialist"),
+		("booking_event_type", "BookingEventType"),
+	):
+		doc = make(
+			folder, cls, title="Anna", slug="boris", name="anna", schedule="Weekdays", duration_minutes=30
+		)
+		with pytest.raises(frappe.ValidationError):
+			utils.prepare_slug(doc)
+		same = make(folder, cls, title="Anna", slug="anna", name="anna")
+		utils.prepare_slug(same)
+	bad = make("booking_specialist", "BookingSpecialist", title="Anna", slug="Bad Slug!", name="anna")
+	with pytest.raises(frappe.ValidationError):
+		utils.prepare_slug(bad)
+	refused(frappe, specialist(slug="boris", name="anna"))
+	refused(frappe, event_type(frappe, slug="boris", name="consultation"))
+
+
+@pytest.mark.parametrize(
+	"body",
+	[
+		"{{ frappe.db.sql('select 1') }}",
+		"{% if 1 %}x{% endif %}",
+		"{{ booker_name|upper }}",
+		"{# x #}",
+		"{{ unknown }}",
+	],
+)
+def test_an_email_text_with_jinja_is_refused_by_the_settings(frappe, body):
+	row = {"kind": "reminder", "language": "uk", "subject": "S", "body": body}
+	refused(frappe, settings(email_texts=rows(row)))
+	refused(frappe, settings(email_texts=rows({**row, "subject": body, "body": "ok {{ booker_name }}"})))
+	settings(email_texts=rows({**row, "body": "Hi {{ booker_name }}"})).validate()
+
+
+@pytest.mark.parametrize(
+	"change",
+	[
+		{"public_route": "desk"},
+		{"public_route": "Bad Route"},
+		{"public_route": ""},
+		{"terms_url": "javascript:alert(1)"},
+		{"privacy_url": "ftp://x.org"},
+		{"horizon_days": 10**12},
+		{"min_notice_minutes": 10**9},
+		{"cancel_cutoff_hours": -1},
+		{"reminder_offsets": rows({"minutes_before": 10**9})},
+		{"retention_months": 10**9},
+		{"embed_allowed_origins": rows({"origin": "https://a.com\n"})},
+	],
+)
+def test_more_invalid_settings_are_refused(frappe, change):
+	refused(frappe, settings(**change))
+
+
+def test_the_error_field_names_are_translated(frappe):
+	frappe.translated["Minutes before the start"] = "Хвилин до початку"
+	message = refused(frappe, settings(reminder_offsets=rows({"minutes_before": 10**9})))
+	assert "Хвилин до початку" in message
+
+
+@pytest.mark.parametrize(
+	"change",
+	[
+		{"min_notice_minutes": -5},
+		{"horizon_days": -1},
+		{"daily_limit": -1},
+		{"cancel_cutoff_hours": -1},
+		{"reschedule_cutoff_hours": -1},
+		{"horizon_days": 10**12},
+		{"price": -1},
+		{"price": 10, "deposit_amount": 11},
+		{"video_link": "javascript:alert(1)"},
+		{"specialists": rows({"specialist": "anna", "min_notice_minutes": -5})},
+		{"specialists": rows({"specialist": "anna", "horizon_days": 10**12})},
+		{"specialists": rows({"specialist": "anna", "daily_limit": -1})},
+	],
+)
+def test_service_numbers_prices_and_links_are_checked(frappe, change):
+	refused(frappe, event_type(frappe, **change))
+
+
+def test_a_service_route_uses_the_public_route_of_the_settings(frappe):
+	frappe.values[("Booking Settings", "Booking Settings", "public_route")] = "appointments"
+	doc = event_type(frappe, price=10, deposit_amount=10, video_link="https://meet.example.com/x")
+	doc.validate()
+	assert doc.route == "appointments/consultation"
+
+
+def test_a_specialist_cannot_get_seats_while_in_a_collective_service(frappe):
+	refused(frappe, specialist(capacity=99999))
+	frappe.rows["Booking Event Type Specialist"] = [Row({"parent": "team"})]
+	frappe.rows["Booking Event Type"] = [Row({"name": "team"})]
+	refused(frappe, specialist(name="anna", capacity=2))
+	specialist(name="anna", capacity=1).validate()
+	frappe.rows["Booking Event Type"] = []
+	specialist(name="anna", capacity=2).validate()  # in no collective service
+	frappe.rows["Booking Event Type Specialist"] = []
+	specialist(name="anna", capacity=2).validate()
+	specialist(_new=True, name="anna", capacity=2).validate()  # a new specialist is in no service yet
+
+
+def test_blank_window_rows_are_refused_before_frappe_fills_the_current_time(frappe):
+	blank = {"weekday": "Monday", "from_time": None, "to_time": None}
+	filled = {"weekday": "Monday", "from_time": "11:52:53.315425", "to_time": "11:52:53.315452"}
+	doc = make("booking_availability_schedule", "BookingAvailabilitySchedule", time_zone="Europe/Kyiv")
+	doc.__init__(time_zone="Europe/Kyiv", weekly=rows(blank))
+	doc.weekly[0].update(filled)  # what `_set_defaults` does before validate
+	refused(frappe, doc, "start and the end time")
+	override = make(
+		"booking_availability_schedule",
+		"BookingAvailabilitySchedule",
+		time_zone="Europe/Kyiv",
+		overrides=rows({"date": "2027-01-04", "unavailable": 0, "from_time": "", "to_time": None}),
+	)
+	override.overrides[0].update({"from_time": "11:52:53.315425", "to_time": "11:52:53.315452"})
+	refused(frappe, override, "start and the end time")
+
+
+def test_a_time_with_seconds_in_a_schedule_is_refused(frappe):
+	refused(frappe, schedule([("Monday", "09:00:30", "17:00:00")]))
+
+
+def test_a_booking_with_a_timed_status_needs_times_and_a_sane_duration(frappe):
+	refused(frappe, make("booking", "Booking", status="Confirmed"))
+	start = datetime(2027, 1, 4, 8)
+	refused(
+		frappe,
+		make("booking", "Booking", start_utc=start, end_utc=start + timedelta(hours=1), duration_minutes=-1),
+	)

@@ -54,7 +54,8 @@
    "fieldtype": "Data",
    "label": "Address part (slug)",
    "unique": 1,
-   "in_list_view": 1
+   "in_list_view": 1,
+   "set_only_once": 1
   },
   {
    "fieldname": "route",

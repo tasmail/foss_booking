@@ -7,7 +7,14 @@ from frappe import _
 
 from foss_booking.engine.tz import first_instant, load_zone, next_day_start
 from foss_booking.preview_core import OVERRIDE_KEYS, preview
-from foss_booking.rules import CUSTOMER_CHOOSES, MSG_DATE, RuleError, check_zone, parse_date
+from foss_booking.rules import (
+	CUSTOMER_CHOOSES,
+	MSG_DATE,
+	RuleError,
+	check_preview_date,
+	check_zone,
+	parse_date,
+)
 from foss_booking.utils import rule_errors
 
 ACTIVE = ("Pending confirmation", "Pending payment", "Confirmed")
@@ -105,6 +112,7 @@ def preview_slots(event_type, date, specialist=None, visitor_zone=None):
 			day = parse_date(date)
 		except ValueError as error:
 			raise RuleError(MSG_DATE, date=date) from error
+		check_preview_date(day)
 	event = frappe.get_doc("Booking Event Type", event_type)
 	rows = [
 		row

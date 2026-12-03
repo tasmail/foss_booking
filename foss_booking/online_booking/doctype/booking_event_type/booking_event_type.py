@@ -1,7 +1,15 @@
 import frappe
 from frappe.model.document import Document
 
-from foss_booking.rules import check_minutes, check_service_rules, check_team
+from foss_booking.rules import (
+	LIMITS,
+	check_limits,
+	check_minutes,
+	check_money,
+	check_service_rules,
+	check_team,
+	check_url,
+)
 from foss_booking.utils import label, prepare_slug, rule_errors
 
 # Rule fields left empty on a new service take the default of Booking Settings (field of the service -> setting).
@@ -22,12 +30,17 @@ class BookingEventType(Document):
 		prepare_slug(self)
 
 	def validate(self):
-		self.route = f"book/{self.slug}"
+		prepare_slug(self)
+		route = frappe.db.get_single_value("Booking Settings", "public_route") or "book"
+		self.route = f"{route}/{self.slug}"
 		if self.is_new():
 			for field, setting in INHERITED.items():
 				if self.get(field) is None:
 					self.set(field, frappe.db.get_single_value("Booking Settings", setting))
 		with rule_errors():
+			check_limits({name: self.get(name) for name in LIMITS}, lambda name: label(self, name))
+			check_money(self.price, self.deposit_amount)
+			check_url(self.video_link)
 			check_service_rules(
 				self.duration_minutes,
 				self.slot_step_minutes,
@@ -41,6 +54,7 @@ class BookingEventType(Document):
 				},
 			)
 			for row in self.specialists:
+				check_limits({name: row.get(name) for name in LIMITS}, lambda name, row=row: label(row, name))
 				for field in ("buffer_before", "buffer_after"):
 					check_minutes(label(row, field), row.get(field), cell=True)
 			check_team(

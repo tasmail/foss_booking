@@ -27,7 +27,7 @@
   {
    "fieldname": "write_bookings",
    "fieldtype": "Check",
-   "label": "Write bookings",
+   "label": "Write bookings to the calendar",
    "in_list_view": 1
   }
  ],

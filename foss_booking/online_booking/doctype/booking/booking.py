@@ -25,4 +25,6 @@ class Booking(Document):
 				_when(self.blocked_start_utc),
 				_when(self.blocked_end_utc),
 				self.seat,
+				self.status,
+				self.duration_minutes,
 			)

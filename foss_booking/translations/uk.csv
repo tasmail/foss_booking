@@ -293,7 +293,6 @@ Weekly windows,Тижневі вікна
 What,Що
 When the feed fails,Якщо стрічка не працює
 Who,Хто
-Write bookings,Записувати записи
 cancelled,Скасування запису
 confirm_link,Посилання для підтвердження пошти
 confirmation,Підтвердження запису
@@ -315,3 +314,39 @@ tz_rules,Змінилися правила часового поясу
 {origin} is not a site address like https://example.com.,{origin} не схоже на адресу сайту на кшталт https://example.com.
 {specialist} is listed more than once.,{specialist} вказано більше одного разу.
 "{zone} is not a valid time zone name, for example Europe/Kyiv.","{zone} не є чинною назвою часового поясу, наприклад Europe/Kyiv."
+A booking with this status needs a start and an end.,Запис із цим статусом потребує початку й кінця.
+"A text may contain only these placeholders in double braces, written like {{{{ name }}}}: {names}.","Текст може містити лише ці підстановки в подвійних дужках, записані як {{{{ name }}}}: {names}."
+"A time must be a whole minute, without seconds.","Час має бути цілою хвилиною, без секунд."
+Booking Answer,Відповідь у записі
+Booking Availability Schedule,Розклад доступності
+Booking Busy Interval,Зайнятий інтервал
+Booking Calendar Connection,Підключення календаря
+Booking Closed Day,Закритий день
+Booking Data Request,Запит даних запису
+Booking Email Text,Текст листа запису
+Booking Embed Origin,Сайт для вбудовування
+Booking Event Type,Послуга запису
+Booking Event Type Question,Запитання послуги
+Booking Event Type Specialist,Спеціаліст послуги
+Booking External Event,Зовнішня подія запису
+Booking Offered Language,Доступна мова запису
+Booking Question,Запитання запису
+Booking Reminder Log,Журнал нагадувань
+Booking Reminder Offset,Час нагадування
+Booking Schedule Override,Інші години дати
+Booking Schedule Window,Вікно розкладу
+Booking Settings,Налаштування запису
+Booking Slot Cell,Комірка слота
+Booking Specialist Connection,Підключення календаря спеціаліста
+Booking Specialist Row,Учасник запису
+Booking Time Off,Вихідний спеціаліста
+Booking Translation,Переклад запису
+Enter the public address.,Введіть публічну адресу.
+The address part cannot be changed after the first save.,Частину адреси не можна змінити після першого збереження.
+The date must be between the years {first} and {last}.,Дата має бути між {first} і {last} роками.
+The deposit must not be more than the price.,Аванс не може бути більшим за ціну.
+Write bookings to the calendar,Записувати до календаря
+{field} must not be more than {maximum}.,{field} не може бути більше за {maximum}.
+{route} is reserved by the site; choose another public address.,{route} зарезервовано сайтом; оберіть іншу публічну адресу.
+"{specialist} is in the collective service {service}, so it must have one seat per slot.","{specialist} входить до колективної послуги {service}, тому має мати одне місце на слот."
+{url} is not a web address starting with http:// or https://.,"{url} не є веб-адресою, що починається з http:// або https://."

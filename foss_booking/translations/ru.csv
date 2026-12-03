@@ -293,7 +293,6 @@ Weekly windows,Недельные окна
 What,Что
 When the feed fails,Если лента не работает
 Who,Кто
-Write bookings,Записывать записи
 cancelled,Отмена записи
 confirm_link,Ссылка для подтверждения почты
 confirmation,Подтверждение записи
@@ -315,3 +314,39 @@ tz_rules,Изменились правила часового пояса
 {origin} is not a site address like https://example.com.,{origin} не похоже на адрес сайта вроде https://example.com.
 {specialist} is listed more than once.,{specialist} указан больше одного раза.
 "{zone} is not a valid time zone name, for example Europe/Kyiv.","{zone} не является действующим названием часового пояса, например Europe/Kyiv."
+A booking with this status needs a start and an end.,Запись с этим статусом требует начала и конца.
+"A text may contain only these placeholders in double braces, written like {{{{ name }}}}: {names}.","Текст может содержать только эти подстановки в двойных скобках, записанные как {{{{ name }}}}: {names}."
+"A time must be a whole minute, without seconds.","Время должно быть целой минутой, без секунд."
+Booking Answer,Ответ в записи
+Booking Availability Schedule,Расписание доступности
+Booking Busy Interval,Занятый интервал
+Booking Calendar Connection,Подключение календаря
+Booking Closed Day,Закрытый день
+Booking Data Request,Запрос данных записи
+Booking Email Text,Текст письма записи
+Booking Embed Origin,Сайт для встраивания
+Booking Event Type,Услуга записи
+Booking Event Type Question,Вопрос услуги
+Booking Event Type Specialist,Специалист услуги
+Booking External Event,Внешнее событие записи
+Booking Offered Language,Доступный язык записи
+Booking Question,Вопрос записи
+Booking Reminder Log,Журнал напоминаний
+Booking Reminder Offset,Время напоминания
+Booking Schedule Override,Другие часы даты
+Booking Schedule Window,Окно расписания
+Booking Settings,Настройки записи
+Booking Slot Cell,Ячейка слота
+Booking Specialist Connection,Подключение календаря специалиста
+Booking Specialist Row,Участник записи
+Booking Time Off,Выходной специалиста
+Booking Translation,Перевод записи
+Enter the public address.,Введите публичный адрес.
+The address part cannot be changed after the first save.,Часть адреса нельзя изменить после первого сохранения.
+The date must be between the years {first} and {last}.,Дата должна быть между {first} и {last} годами.
+The deposit must not be more than the price.,Аванс не может быть больше цены.
+Write bookings to the calendar,Записывать в календарь
+{field} must not be more than {maximum}.,{field} не может быть больше {maximum}.
+{route} is reserved by the site; choose another public address.,{route} зарезервировано сайтом; выберите другой публичный адрес.
+"{specialist} is in the collective service {service}, so it must have one seat per slot.","{specialist} входит в коллективную услугу {service}, поэтому должен иметь одно место на слот."
+{url} is not a web address starting with http:// or https://.,"{url} не является веб-адресом, начинающимся с http:// или https://."

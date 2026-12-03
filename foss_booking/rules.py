@@ -3,15 +3,48 @@
 Every check raises `RuleError` with an English message TEMPLATE (a `MSG_*` constant) and its parameters. The
 controllers translate the template with `_()` and format it, so each message is a translatable source string with an
 entry in `translations/uk.csv` and `translations/ru.csv`.
+
+E-mail texts are data typed by the owner and are NEVER rendered with Jinja (`frappe.render_template`): `check_template`
+refuses everything but the documented `{{ name }}` placeholders when a text is saved, and M3 must render a text only with
+`render_text`, which substitutes plain values (HTML-escaped for an HTML body).
 """
 
 import itertools
 import re
 from datetime import date, datetime, time, timedelta
+from html import escape
 
 from foss_booking.engine.tz import load_zone
 
 CELL = 5  # minutes; the unit of the cell table (plan 2.3)
+MAX_NUMBER = 1_000_000  # the ceiling of any count in the settings; smaller ones below
+MAX_HORIZON_DAYS = 3650
+MAX_REMINDER_MINUTES = 525_600  # a year
+MAX_CAPACITY = 1000
+MAX_CUTOFF_HOURS = 8760
+LIMITS = {  # rule fields of services and settings -> the largest value
+	"min_notice_minutes": 525_600,
+	"horizon_days": 3650,
+	"daily_limit": 1000,
+	"cancel_cutoff_hours": 8760,
+	"reschedule_cutoff_hours": 8760,
+}
+FIRST_YEAR, LAST_YEAR = 2000, 2100
+TIMED_STATUSES = ("Confirmed", "Completed", "No-show")
+PLACEHOLDERS = (
+	"booker_name",
+	"event_title",
+	"start_local",
+	"location",
+	"specialist",
+	"business_name",
+	"manage_link",
+	"confirm_link",
+)
+RESERVED_ROUTES = frozenset(
+	"""admin api app assets cart checkout desk error files login logout me method orders private products
+	public search signup socket.io update-password website""".split()  # noqa: SIM905
+)
 DAY = 24 * 60
 LANGUAGES = ("uk", "ru", "en")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -62,6 +95,25 @@ MSG_BOOKING_ORDER = "A booking must end after it starts."
 MSG_BLOCKED_RANGE = "The blocked time must contain the booking."
 MSG_SEAT = "The seat number must be at least 1."
 MSG_DATE = "{date} is not a date."
+MSG_DATE_RANGE = "The date must be between the years {first} and {last}."
+MSG_TOO_BIG = "{field} must not be more than {maximum}."
+MSG_TIME_MINUTES = "A time must be a whole minute, without seconds."
+MSG_TEMPLATE = (
+	"A text may contain only these placeholders in double braces, written like {{{{ name }}}}: {names}."
+)
+MSG_SLUG_CHANGED = "The address part cannot be changed after the first save."
+MSG_ROUTE_EMPTY = "Enter the public address."
+MSG_ROUTE_RESERVED = "{route} is reserved by the site; choose another public address."
+MSG_URL = "{url} is not a web address starting with http:// or https://."
+MSG_DEPOSIT = "The deposit must not be more than the price."
+MSG_SPECIALIST_COLLECTIVE = (
+	"{specialist} is in the collective service {service}, so it must have one seat per slot."
+)
+MSG_BOOKING_TIMES = "A booking with this status needs a start and an end."
+MSG_REMINDER_LABEL = "Minutes before the start"
+MSG_PRICE_LABEL = "Price"
+MSG_DEPOSIT_LABEL = "Deposit"
+MSG_DURATION_LABEL = "Duration (minutes)"
 
 
 class RuleError(ValueError):
@@ -74,15 +126,18 @@ class RuleError(ValueError):
 
 
 def parse_time(value):
-	"""Return a `datetime.time` from a Frappe Time value (`time`, `timedelta` or `HH:MM[:SS]` text); None for empty."""
+	"""Return a `datetime.time` from a Frappe Time value (`time`, `timedelta` or `HH:MM[:SS]` text) that is a whole
+	minute; None for empty; seconds are an error, never dropped."""
 	if value in (None, ""):
 		return None
-	if isinstance(value, time):
-		return value
 	if isinstance(value, timedelta):
 		seconds = int(value.total_seconds()) % (DAY * 60)
-		return time(seconds // 3600, seconds // 60 % 60)
-	return time.fromisoformat(str(value))
+		value = time(seconds // 3600, seconds // 60 % 60, seconds % 60)
+	elif not isinstance(value, time):
+		value = time.fromisoformat(str(value))
+	if value.second or value.microsecond:
+		raise RuleError(MSG_TIME_MINUTES)
+	return value
 
 
 def parse_date(value):
@@ -95,15 +150,26 @@ def parse_datetime(value):
 	return value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
 
 
-def check_minutes(field, value, positive=False, cell=False):
-	"""Check a number of minutes (or hours, days): not negative, optionally positive and a multiple of `CELL`."""
+def check_minutes(field, value, positive=False, cell=False, maximum=MAX_NUMBER):
+	"""Check a number of minutes (or hours, days): not negative, not above `maximum`, optionally positive and a
+	multiple of `CELL`."""
 	value = value or 0
+	if value > maximum:
+		raise RuleError(MSG_TOO_BIG, field=field, maximum=maximum)
 	if positive and value <= 0:
 		raise RuleError(MSG_POSITIVE, field=field)
 	if value < 0:
 		raise RuleError(MSG_NEGATIVE, field=field)
 	if cell and value % CELL:
 		raise RuleError(MSG_CELL, field=field, cell=CELL)
+
+
+def check_limits(values, label):
+	"""`values` maps field names to numbers: none is negative or above its ceiling in `LIMITS`; `label` gives the
+	translated label of a field for the message."""
+	for name, maximum in LIMITS.items():
+		if values.get(name):
+			check_minutes(label(name), values[name], maximum=maximum)
 
 
 def check_service_rules(duration, step, buffer_before, buffer_after, labels):
@@ -137,6 +203,8 @@ def check_windows(rows, day_label=str):
 	`end <= start` are refused, the engine cannot expand them) and windows of one day do not overlap (touching is fine)."""
 	by_day = {}
 	for day, start, end in rows:
+		if start is None or end is None:
+			raise RuleError(MSG_WINDOW_TIMES, day=day_label(day))
 		by_day.setdefault(day, []).append(_minutes(start, end))
 	for day, windows in by_day.items():
 		windows.sort()
@@ -154,8 +222,6 @@ def check_overrides(rows):
 	for day, off, start, end in rows:
 		if off:
 			unavailable[day] = True
-		elif not (start and end):
-			raise RuleError(MSG_WINDOW_TIMES, day=day)
 		else:
 			windows.append((day, start, end))
 	for day, _start, _end in windows:
@@ -223,30 +289,59 @@ def check_reminders(offsets):
 	offsets = [value or 0 for value in offsets]
 	if any(value <= 0 for value in offsets) or len(set(offsets)) != len(offsets):
 		raise RuleError(MSG_REMINDER)
+	for value in offsets:
+		check_minutes(MSG_REMINDER_LABEL, value, maximum=MAX_REMINDER_MINUTES)
+
+
+_PLACEHOLDER = re.compile(r"\{\{[ \t]*(" + "|".join(PLACEHOLDERS) + r")[ \t]*\}\}")
+
+
+def check_template(text):
+	"""A text may hold only the documented placeholders `{{ name }}` and plain text. Everything else that Jinja
+	would act on (`{%`, `{#`, an attribute, a call, a filter, an unknown name, an unclosed tag) is refused, so a
+	stored text can never run code."""
+	rest = _PLACEHOLDER.sub("", text or "")
+	if any(mark in rest for mark in ("{{", "}}", "{%", "%}", "{#", "#}")):
+		raise RuleError(MSG_TEMPLATE, names=", ".join(PLACEHOLDERS))
+
+
+def render_text(text, values, html=False):
+	"""Fill the placeholders of a text that passed `check_template`; the ONLY way the app renders an e-mail text
+	(M3 must use it, never `frappe.render_template`). Values are inserted as plain text in one pass, so a value is
+	never read as a placeholder; with `html=True` they are HTML-escaped. A known placeholder without a value is empty."""
+
+	def fill(match):
+		value = str(values.get(match.group(1)) or "")
+		return escape(value) if html else value
+
+	return _PLACEHOLDER.sub(fill, text or "")
 
 
 def check_email_texts(rows):
-	"""Rows are `(kind, language)`: a known kind, a known language, each pair once."""
+	"""Rows are `(kind, language, subject, body)`: a known kind, a known language, each pair once, and a subject
+	and a body that obey `check_template`."""
 	seen = set()
-	for kind, language in rows:
+	for kind, language, subject, body in rows:
 		if kind not in KINDS:
 			raise RuleError(MSG_EMAIL_KIND, kind=kind)
 		check_languages([language])
 		if (kind, language) in seen:
 			raise RuleError(MSG_EMAIL_DUPLICATE, kind=kind, language=language)
 		seen.add((kind, language))
+		check_template(subject)
+		check_template(body)
 
 
-_ORIGIN = re.compile(r"^https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$", re.IGNORECASE)
+_ORIGIN = re.compile(r"https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?", re.IGNORECASE)
 
 
 def check_origin(origin):
 	"""A site address of scheme, host and optional port, without a path (it feeds `frame-ancestors`)."""
-	if not _ORIGIN.match(origin or ""):
+	if not _ORIGIN.fullmatch(origin or ""):
 		raise RuleError(MSG_ORIGIN, origin=origin)
 
 
-_SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+_SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 _LETTERS = "а б в г ґ д е є ж з и і ї й к л м н о п р с т у ф х ц ч ш щ ю я э ы ё".split()  # noqa: SIM905
 _LATIN = "a b v h g d e ie zh z y i i i k l m n o p r s t u f kh ts ch sh shch iu ia e y e".split()  # noqa: SIM905
 _CYRILLIC = {**dict(zip(_LETTERS, _LATIN, strict=True)), "ь": "", "ъ": "", "'": "", "’": ""}
@@ -262,15 +357,63 @@ def make_slug(text):
 def check_slug(slug):
 	if not slug:
 		raise RuleError(MSG_SLUG_EMPTY)
-	if not _SLUG.match(slug):
+	if not _SLUG.fullmatch(slug):
 		raise RuleError(MSG_SLUG, slug=slug)
 
 
-def check_booking_times(start, end, blocked_start=None, blocked_end=None, seat=1):
-	"""A booking ends after it starts, its blocked range (with the buffers) contains it, the seat is at least 1."""
+def check_booking_times(start, end, blocked_start=None, blocked_end=None, seat=1, status=None, duration=0):
+	"""A booking ends after it starts, its blocked range (with the buffers) contains it, the seat is at least 1, the
+	duration is not negative, and a confirmed, completed or no-show booking has its times."""
+	if status in TIMED_STATUSES and not (start and end):
+		raise RuleError(MSG_BOOKING_TIMES)
+	check_minutes(MSG_DURATION_LABEL, duration)
 	if start and end and end <= start:
 		raise RuleError(MSG_BOOKING_ORDER)
 	if blocked_start and blocked_end and start and end and (blocked_start > start or blocked_end < end):
 		raise RuleError(MSG_BLOCKED_RANGE)
 	if seat is not None and seat < 1:
 		raise RuleError(MSG_SEAT)
+
+
+def check_slug_unchanged(slug, name):
+	"""The address part names the record, so it never changes after the first save."""
+	if name and slug != name:
+		raise RuleError(MSG_SLUG_CHANGED)
+
+
+def check_route(route):
+	"""The public address is one slug that the site does not use itself."""
+	if not route:
+		raise RuleError(MSG_ROUTE_EMPTY)
+	check_slug(route)
+	if route in RESERVED_ROUTES:
+		raise RuleError(MSG_ROUTE_RESERVED, route=route)
+
+
+_URL = re.compile(r"https?://[^\s/$.?#][^\s]*", re.IGNORECASE)
+
+
+def check_url(url):
+	"""Empty, or a web address with the scheme http or https (never `javascript:` and the like)."""
+	if url and not _URL.fullmatch(url):
+		raise RuleError(MSG_URL, url=url)
+
+
+def check_money(price, deposit):
+	"""A price and a deposit are not negative and the deposit is not more than the price."""
+	check_minutes(MSG_PRICE_LABEL, price)
+	check_minutes(MSG_DEPOSIT_LABEL, deposit)
+	if (deposit or 0) > (price or 0):
+		raise RuleError(MSG_DEPOSIT)
+
+
+def check_specialist_seats(specialist, capacity, collective_services):
+	"""A specialist that is part of a collective service keeps one seat per slot."""
+	if collective_services and (capacity or 1) != 1:
+		raise RuleError(MSG_SPECIALIST_COLLECTIVE, specialist=specialist, service=collective_services[0])
+
+
+def check_preview_date(day):
+	"""A date the engine can handle (its arithmetic overflows at the ends of the calendar)."""
+	if not FIRST_YEAR <= day.year <= LAST_YEAR:
+		raise RuleError(MSG_DATE_RANGE, first=FIRST_YEAR, last=LAST_YEAR)

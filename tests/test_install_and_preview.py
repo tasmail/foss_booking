@@ -214,6 +214,8 @@ def test_preview_refuses_wrong_input(frappe):
 		("consultation", str(DAY), "boris"),
 		("consultation", str(DAY), "anna", "Foo/Bar"),
 		("consultation", "2027-13-45", "anna"),
+		("consultation", "9999-12-31", "anna"),
+		("consultation", "0001-01-01", "anna"),
 	]:
 		with pytest.raises(frappe.ValidationError):
 			glue.preview_slots(*args)

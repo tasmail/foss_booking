@@ -1,19 +1,10 @@
 import re
 
 from foss_booking.default_texts import TEXTS, missing_texts
-from foss_booking.rules import KINDS, LANGUAGES
+from foss_booking.rules import KINDS, LANGUAGES, PLACEHOLDERS, check_template
 
 PLACEHOLDER = re.compile(r"\{\{ ([a-z_]+) \}\}")
-KNOWN = {
-	"booker_name",
-	"event_title",
-	"start_local",
-	"location",
-	"specialist",
-	"business_name",
-	"manage_link",
-	"confirm_link",
-}
+KNOWN = set(PLACEHOLDERS)
 
 
 def test_every_language_has_all_eight_kinds_with_a_subject_and_a_body():
@@ -33,6 +24,13 @@ def test_placeholders_are_known_and_the_links_are_where_they_belong():
 		assert "{{ confirm_link }}" in TEXTS[language]["confirm_link"][1]
 		assert "{{ manage_link }}" in TEXTS[language]["manage_link"][1]
 		assert "{{ manage_link }}" in TEXTS[language]["confirmation"][1]
+
+
+def test_every_default_passes_the_template_check():
+	for language in LANGUAGES:
+		for subject, body in TEXTS[language].values():
+			check_template(subject)
+			check_template(body)
 
 
 def test_texts_carry_no_app_name_zone_abbreviation_or_address():

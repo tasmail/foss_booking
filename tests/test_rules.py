@@ -117,6 +117,8 @@ def test_overrides_are_unavailable_or_windows_never_both():
 		[("2027-01-04", False, t("09:00"), t("11:00")), ("2027-01-04", False, t("10:00"), t("12:00"))],
 	)
 	refused(rules.MSG_WINDOW_ORDER, rules.check_overrides, [("2027-01-04", False, t("22:00"), t("02:00"))])
+	refused(rules.MSG_WINDOW_TIMES, rules.check_overrides, [("2027-01-04", False, None, None)])
+	refused(rules.MSG_WINDOW_TIMES, rules.check_windows, [("Mon", None, None)])
 
 
 def test_zones_are_iana_names():
@@ -179,12 +181,13 @@ def test_reminders_are_positive_and_unique():
 
 
 def test_email_texts_have_a_known_kind_and_language_once():
-	rules.check_email_texts([("reminder", "uk"), ("reminder", "ru"), ("cancelled", "uk")])
-	refused(rules.MSG_EMAIL_KIND, rules.check_email_texts, [("welcome", "uk")])
-	refused(rules.MSG_LANGUAGE, rules.check_email_texts, [("reminder", "de")])
-	error = refused(
-		rules.MSG_EMAIL_DUPLICATE, rules.check_email_texts, [("reminder", "uk"), ("reminder", "uk")]
+	rules.check_email_texts(
+		[("reminder", "uk", "S", "B"), ("reminder", "ru", "S", "B"), ("cancelled", "uk", None, None)]
 	)
+	refused(rules.MSG_EMAIL_KIND, rules.check_email_texts, [("welcome", "uk", "S", "B")])
+	refused(rules.MSG_LANGUAGE, rules.check_email_texts, [("reminder", "de", "S", "B")])
+	duplicate = [("reminder", "uk", "S", "B"), ("reminder", "uk", "S", "B")]
+	error = refused(rules.MSG_EMAIL_DUPLICATE, rules.check_email_texts, duplicate)
 	assert error.params == {"kind": "reminder", "language": "uk"}
 
 
@@ -197,7 +200,16 @@ def test_embed_origins_are_scheme_host_port(origin):
 
 @pytest.mark.parametrize(
 	"origin",
-	["example.com", "https://a.example/path", "javascript:alert(1)", "https://", "", None, "ftp://x.org"],
+	[
+		"example.com",
+		"https://a.example/path",
+		"javascript:alert(1)",
+		"https://",
+		"",
+		None,
+		"ftp://x.org",
+		"https://a.com\n",
+	],
 )
 def test_other_origins_are_refused(origin):
 	refused(rules.MSG_ORIGIN, rules.check_origin, origin)
@@ -215,7 +227,7 @@ def test_slugs_are_checked():
 	rules.check_slug("anna")
 	rules.check_slug("deep-tissue-60")
 	refused(rules.MSG_SLUG_EMPTY, rules.check_slug, "")
-	for slug in ("Anna", "a b", "-a", "a--b", "a-", "a/b"):
+	for slug in ("Anna", "a b", "-a", "a--b", "a-", "a/b", "abc\n"):
 		refused(rules.MSG_SLUG, rules.check_slug, slug)
 
 
@@ -242,3 +254,141 @@ def test_the_engine_modes_match_the_assignments():
 def test_the_error_message_is_the_formatted_template():
 	error = RuleError(rules.MSG_CELL, field="Step", cell=5)
 	assert str(error) == "Step must be a multiple of 5 minutes."
+
+
+PROBES = [
+	"{{ frappe.db.sql('select 1') }}",
+	"{{ booker_name.__class__ }}",
+	"{{ booker_name|upper }}",
+	"{{ booker_name() }}",
+	"{{ unknown }}",
+	"{% if 1 %}x{% endif %}",
+	"{# note #}",
+	"{{ booker_name",
+	"booker_name }}",
+	"{{ 7*7 }}",
+	"{{ manage_link }} {{",
+	"{%",
+	"{{ cycler.__init__.__globals__ }}",
+]
+
+
+@pytest.mark.parametrize("text", PROBES)
+def test_a_text_with_anything_but_the_placeholders_is_refused(text):
+	refused(rules.MSG_TEMPLATE, rules.check_template, text)
+	refused(rules.MSG_TEMPLATE, rules.check_email_texts, [("reminder", "uk", "Subject", text)])
+	refused(rules.MSG_TEMPLATE, rules.check_email_texts, [("reminder", "uk", text, "Body")])
+
+
+def test_plain_text_and_the_documented_placeholders_pass():
+	rules.check_template("")
+	rules.check_template(None)
+	rules.check_template("Hello {{ booker_name }}, {{event_title}} at {{ start_local }}.\n{ single } is text")
+	for name in rules.PLACEHOLDERS:
+		rules.check_template("{{ " + name + " }}")
+
+
+def test_render_text_substitutes_plain_values_in_one_pass():
+	values = {"booker_name": "Anna", "event_title": "{{ manage_link }}", "manage_link": "https://x.test/m"}
+	assert rules.render_text("Hi {{ booker_name }}: {{event_title}}", values) == "Hi Anna: {{ manage_link }}"
+	assert rules.render_text("{{ location }}|{{ unknown }}", values) == "|{{ unknown }}"
+	assert rules.render_text(None, values) == ""
+
+
+def test_render_text_escapes_values_for_an_html_body_only():
+	values = {"booker_name": "<b>A&B</b>"}
+	assert rules.render_text("{{ booker_name }}", values, html=True) == "&lt;b&gt;A&amp;B&lt;/b&gt;"
+	assert rules.render_text("{{ booker_name }}", values) == "<b>A&B</b>"
+
+
+def test_times_must_be_whole_minutes():
+	for value in ("09:00:30", timedelta(hours=9, seconds=5), time(9, 0, 0, 5), "11:52:53.315425"):
+		with pytest.raises(RuleError) as caught:
+			rules.parse_time(value)
+		assert caught.value.template == rules.MSG_TIME_MINUTES
+
+
+def test_counts_have_ceilings():
+	refused(rules.MSG_TOO_BIG, rules.check_minutes, "F", 10**12, maximum=rules.MAX_HORIZON_DAYS)
+	refused(rules.MSG_TOO_BIG, rules.check_minutes, "F", rules.MAX_NUMBER + 1)
+	rules.check_minutes("F", rules.MAX_NUMBER)
+	rules.check_limits({"horizon_days": 3650, "daily_limit": None}, str)
+	for field, value in (("horizon_days", 10**12), ("min_notice_minutes", 10**9), ("daily_limit", 10**4)):
+		refused(rules.MSG_TOO_BIG, rules.check_limits, {field: value}, str)
+	for field in rules.LIMITS:
+		refused(rules.MSG_NEGATIVE, rules.check_limits, {field: -1}, str)
+	refused(rules.MSG_TOO_BIG, rules.check_reminders, [10**9])
+	rules.check_reminders([rules.MAX_REMINDER_MINUTES])
+
+
+def test_money():
+	rules.check_money(None, None)
+	rules.check_money(100, 100)
+	rules.check_money(100, 30)
+	refused(rules.MSG_NEGATIVE, rules.check_money, -1, 0)
+	refused(rules.MSG_NEGATIVE, rules.check_money, 10, -1)
+	refused(rules.MSG_DEPOSIT, rules.check_money, 100, 101)
+	refused(rules.MSG_DEPOSIT, rules.check_money, 0, 5)
+
+
+def test_the_public_address_is_one_free_slug():
+	rules.check_route("book")
+	rules.check_route("appointments")
+	refused(rules.MSG_ROUTE_EMPTY, rules.check_route, "")
+	refused(rules.MSG_SLUG, rules.check_route, "Bad Route")
+	for name in ("desk", "app", "api", "assets", "files", "login", "private"):
+		refused(rules.MSG_ROUTE_RESERVED, rules.check_route, name)
+
+
+def test_urls_are_http_or_https():
+	rules.check_url("")
+	rules.check_url(None)
+	rules.check_url("https://meet.example.com/room?x=1")
+	rules.check_url("http://example.com")
+	for url in (
+		"javascript:alert(1)",
+		"ftp://x.org",
+		"https://",
+		"https://a b.com",
+		"//x.org",
+		"https://a.com\n",
+	):
+		refused(rules.MSG_URL, rules.check_url, url)
+
+
+def test_the_slug_cannot_change_after_the_first_save():
+	rules.check_slug_unchanged("anna", None)
+	rules.check_slug_unchanged("anna", "anna")
+	refused(rules.MSG_SLUG_CHANGED, rules.check_slug_unchanged, "boris", "anna")
+
+
+def test_a_specialist_of_a_collective_service_keeps_one_seat():
+	rules.check_specialist_seats("anna", 3, [])
+	rules.check_specialist_seats("anna", 1, ["team"])
+	rules.check_specialist_seats("anna", None, ["team"])
+	error = refused(rules.MSG_SPECIALIST_COLLECTIVE, rules.check_specialist_seats, "anna", 2, ["team"])
+	assert error.params == {"specialist": "anna", "service": "team"}
+
+
+def test_the_preview_date_stays_inside_a_safe_range():
+	rules.check_preview_date(date(2026, 12, 7))
+	for day in (date(9999, 12, 31), date(1, 1, 1), date(1999, 12, 31), date(2101, 1, 1)):
+		refused(rules.MSG_DATE_RANGE, rules.check_preview_date, day)
+
+
+def test_a_timed_status_needs_times_and_the_duration_is_not_negative():
+	start = datetime(2027, 1, 4, 8)
+	end = start + timedelta(minutes=30)
+	for status in ("Confirmed", "Completed", "No-show"):
+		refused(rules.MSG_BOOKING_TIMES, rules.check_booking_times, None, None, status=status)
+		refused(rules.MSG_BOOKING_TIMES, rules.check_booking_times, start, None, status=status)
+		rules.check_booking_times(start, end, status=status)
+	rules.check_booking_times(None, None, status="Pending confirmation")
+	rules.check_booking_times(start, end, duration=30)
+	refused(rules.MSG_NEGATIVE, rules.check_booking_times, start, end, duration=-5)
+
+
+def test_the_template_message_shows_the_placeholder_syntax():
+	with pytest.raises(RuleError) as caught:
+		rules.check_template("{{ x }}")
+	assert "written like {{ name }}: booker_name," in str(caught.value)

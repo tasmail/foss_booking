@@ -118,8 +118,9 @@ def test_a_specialist_cannot_edit_the_fields_that_decide_ownership():
 	fields = {f["fieldname"]: f for f in load()["Booking Specialist"]["fields"]}
 	for name in ("user", "schedule", "capacity", "active", "slug", "employee"):
 		assert fields[name]["permlevel"] == 1, name
-	levels = [p for p in load()["Booking Specialist"]["permissions"] if p.get("permlevel") == 1]
-	assert {p["role"] for p in levels} == {"Booking Manager", "System Manager"}
+	levels = {p["role"]: p for p in load()["Booking Specialist"]["permissions"] if p.get("permlevel") == 1}
+	assert set(levels) == {"Booking Manager", "System Manager", "Booking Specialist"}
+	assert levels["Booking Specialist"] == {"role": "Booking Specialist", "permlevel": 1, "read": 1}
 
 
 def test_the_manager_has_all_rights_on_the_main_doctypes():
@@ -136,3 +137,17 @@ def test_the_desk_lists_show_the_useful_columns_and_filters():
 	booking = {f["fieldname"]: f for f in metas["Booking"]["fields"]}
 	assert booking["status"].get("in_standard_filter") and booking["specialist"].get("in_standard_filter")
 	assert booking["booker_email_hash"]["hidden"] == 1 and booking["token_hash"]["hidden"] == 1
+
+
+def test_slugs_are_set_only_once_and_the_server_owned_booking_fields_are_manager_only():
+	for name in ("Booking Specialist", "Booking Event Type"):
+		fields = {f["fieldname"]: f for f in load()[name]["fields"]}
+		assert fields["slug"]["set_only_once"] == 1 and fields["slug"]["unique"] == 1
+	booking = load()["Booking"]
+	fields = {f["fieldname"]: f for f in booking["fields"]}
+	for name in ("status", "token_hash", "start_utc", "end_utc", "specialist", "public_id", "price_snapshot"):
+		assert fields[name]["permlevel"] == 1, name
+	assert not fields["notes"].get("permlevel")
+	level1 = {p["role"]: p for p in booking["permissions"] if p.get("permlevel") == 1}
+	assert level1["Booking Specialist"] == {"role": "Booking Specialist", "permlevel": 1, "read": 1}
+	assert level1["Booking Manager"]["write"] == 1

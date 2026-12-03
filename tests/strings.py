@@ -19,6 +19,7 @@ def doctype_strings():
 	found = set()
 	for path in doctype_files():
 		meta = json.loads(path.read_text(encoding="utf-8"))
+		found.add(meta["name"])
 		for field in meta["fields"]:
 			if field.get("hidden"):
 				continue  # never shown (the DocType name that a Dynamic Link points at, internal hashes)
@@ -53,9 +54,9 @@ def python_strings():
 def js_strings():
 	"""The first string argument of every `__("...")` call in the JavaScript files."""
 	found = set()
-	pattern = re.compile(r'__\(\s*"((?:[^"\\]|\\.)*)"')
+	pattern = re.compile(r"""__\(\s*(["'])((?:(?!\1)[^\\]|\\.)*)\1""")
 	for path in sorted(PACKAGE.rglob("*.js")):
-		found |= {m.group(1) for m in pattern.finditer(path.read_text(encoding="utf-8"))}
+		found |= {m.group(2) for m in pattern.finditer(path.read_text(encoding="utf-8"))}
 	return found
 
 

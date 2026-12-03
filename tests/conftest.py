@@ -30,7 +30,8 @@ class _Document:
 
 	meta = Meta()
 
-	def __init__(self, **values):
+	def __init__(self, *args, **values):
+		self.flags = Row()
 		self.__dict__.update(values)
 
 	def __getattr__(self, name):

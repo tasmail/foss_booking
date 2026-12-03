@@ -5,7 +5,7 @@ from contextlib import contextmanager
 import frappe
 from frappe import _
 
-from foss_booking.rules import RuleError, check_slug, make_slug
+from foss_booking.rules import RuleError, check_slug, check_slug_unchanged, make_slug
 
 
 @contextmanager
@@ -14,15 +14,19 @@ def rule_errors():
 	try:
 		yield
 	except RuleError as error:
-		frappe.throw(_(error.template).format(**error.params))
+		params = {key: _(value) if key == "field" else value for key, value in error.params.items()}
+		frappe.throw(_(error.template).format(**params))
 
 
 def prepare_slug(doc):
-	"""Fill an empty `slug` from the title and check it; it names the record, so this runs before naming."""
+	"""Fill an empty `slug` from the title and check it; it names the record, so this runs before naming and again
+	on every save, where it must still equal the name."""
 	with rule_errors():
 		if not doc.slug:
 			doc.slug = make_slug(doc.title)
 		check_slug(doc.slug)
+		if not doc.is_new():
+			check_slug_unchanged(doc.slug, doc.name)
 
 
 def label(doc, fieldname):
