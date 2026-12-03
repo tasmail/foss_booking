@@ -4,18 +4,389 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "enabled"
+  "general_section",
+  "enabled",
+  "business_name",
+  "business_time_zone",
+  "public_route",
+  "general_col",
+  "languages_offered",
+  "default_language",
+  "contact_email",
+  "terms_url",
+  "privacy_url",
+  "consent_text",
+  "translations",
+  "rules_section",
+  "min_notice_minutes",
+  "horizon_days",
+  "daily_limit",
+  "buffer_before",
+  "buffer_after",
+  "rules_col",
+  "slot_step_minutes",
+  "hold_minutes_unpaid",
+  "cancel_cutoff_hours",
+  "reschedule_cutoff_hours",
+  "buffers_may_overlap_time_off",
+  "safety_section",
+  "confirm_by_email",
+  "email_confirmation_hold_minutes",
+  "max_bookings_per_email_per_day",
+  "max_open_bookings_per_email",
+  "use_guard_when_available",
+  "embed_allowed_origins",
+  "notifications_section",
+  "notify_specialist",
+  "reminder_offsets",
+  "email_texts",
+  "calendars_section",
+  "calendar_mode",
+  "payments_section",
+  "payment_gateway_account_doctype",
+  "payment_gateway_account",
+  "currency",
+  "refund_policy_text",
+  "data_section",
+  "retention_months",
+  "mail_body_retention_days",
+  "max_mails_per_recipient_per_day",
+  "data_mail_limit_per_day",
+  "create_lead",
+  "create_invoice_for_paid",
+  "data_col",
+  "paid_bookings_retention",
+  "retention_applies_to_paid",
+  "event_mode_at_erasure",
+  "keep_by_law"
  ],
  "fields": [
   {
-   "default": "0",
-   "description": "While this is off, no public booking page is open.",
+   "fieldname": "general_section",
+   "fieldtype": "Section Break",
+   "label": "General"
+  },
+  {
    "fieldname": "enabled",
    "fieldtype": "Check",
-   "label": "Public booking is on"
+   "label": "Public booking is on",
+   "default": "0",
+   "description": "While this is off, no public booking page is open."
+  },
+  {
+   "fieldname": "business_name",
+   "fieldtype": "Data",
+   "label": "Business name"
+  },
+  {
+   "fieldname": "business_time_zone",
+   "fieldtype": "Autocomplete",
+   "label": "Business time zone",
+   "description": "The time zone of the business, for example Europe/Kyiv."
+  },
+  {
+   "fieldname": "public_route",
+   "fieldtype": "Data",
+   "label": "Public address",
+   "default": "book"
+  },
+  {
+   "fieldname": "general_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "languages_offered",
+   "fieldtype": "Table MultiSelect",
+   "label": "Languages offered",
+   "options": "Booking Offered Language"
+  },
+  {
+   "fieldname": "default_language",
+   "fieldtype": "Select",
+   "label": "Default language",
+   "options": "uk\nru\nen"
+  },
+  {
+   "fieldname": "contact_email",
+   "fieldtype": "Data",
+   "label": "Contact e-mail",
+   "options": "Email",
+   "description": "Replies to the booking e-mails go here."
+  },
+  {
+   "fieldname": "terms_url",
+   "fieldtype": "Data",
+   "label": "Terms page",
+   "options": "URL"
+  },
+  {
+   "fieldname": "privacy_url",
+   "fieldtype": "Data",
+   "label": "Privacy page",
+   "options": "URL"
+  },
+  {
+   "fieldname": "consent_text",
+   "fieldtype": "Small Text",
+   "label": "Consent text"
+  },
+  {
+   "fieldname": "translations",
+   "fieldtype": "Table",
+   "label": "Translations",
+   "options": "Booking Translation"
+  },
+  {
+   "fieldname": "rules_section",
+   "fieldtype": "Section Break",
+   "label": "Default rules of services"
+  },
+  {
+   "fieldname": "min_notice_minutes",
+   "fieldtype": "Int",
+   "label": "Minimum notice (minutes)",
+   "default": "60"
+  },
+  {
+   "fieldname": "horizon_days",
+   "fieldtype": "Int",
+   "label": "Booking horizon (days)",
+   "default": "60",
+   "description": "0 = no limit."
+  },
+  {
+   "fieldname": "daily_limit",
+   "fieldtype": "Int",
+   "label": "Daily limit",
+   "default": "0",
+   "description": "Bookings per specialist per day; 0 = no limit."
+  },
+  {
+   "fieldname": "buffer_before",
+   "fieldtype": "Int",
+   "label": "Buffer before (minutes)",
+   "default": "0"
+  },
+  {
+   "fieldname": "buffer_after",
+   "fieldtype": "Int",
+   "label": "Buffer after (minutes)",
+   "default": "0"
+  },
+  {
+   "fieldname": "rules_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "slot_step_minutes",
+   "fieldtype": "Int",
+   "label": "Slot step (minutes)",
+   "default": "30"
+  },
+  {
+   "fieldname": "hold_minutes_unpaid",
+   "fieldtype": "Int",
+   "label": "Hold of an unpaid booking (minutes)",
+   "default": "15"
+  },
+  {
+   "fieldname": "cancel_cutoff_hours",
+   "fieldtype": "Int",
+   "label": "Cancel up to (hours before the start)",
+   "default": "24"
+  },
+  {
+   "fieldname": "reschedule_cutoff_hours",
+   "fieldtype": "Int",
+   "label": "Reschedule up to (hours before the start)",
+   "default": "24"
+  },
+  {
+   "fieldname": "buffers_may_overlap_time_off",
+   "fieldtype": "Check",
+   "label": "Buffers may overlap time off",
+   "default": "0"
+  },
+  {
+   "fieldname": "safety_section",
+   "fieldtype": "Section Break",
+   "label": "Safety"
+  },
+  {
+   "fieldname": "confirm_by_email",
+   "fieldtype": "Check",
+   "label": "Confirm the booker's e-mail first",
+   "default": "1"
+  },
+  {
+   "fieldname": "email_confirmation_hold_minutes",
+   "fieldtype": "Int",
+   "label": "E-mail confirmation hold (minutes)",
+   "default": "15"
+  },
+  {
+   "fieldname": "max_bookings_per_email_per_day",
+   "fieldtype": "Int",
+   "label": "Bookings per e-mail per day",
+   "default": "5"
+  },
+  {
+   "fieldname": "max_open_bookings_per_email",
+   "fieldtype": "Int",
+   "label": "Open bookings per e-mail",
+   "default": "3"
+  },
+  {
+   "fieldname": "use_guard_when_available",
+   "fieldtype": "Check",
+   "label": "Use the guard when it is installed",
+   "default": "1"
+  },
+  {
+   "fieldname": "embed_allowed_origins",
+   "fieldtype": "Table",
+   "label": "Sites that may embed the booking page",
+   "options": "Booking Embed Origin"
+  },
+  {
+   "fieldname": "notifications_section",
+   "fieldtype": "Section Break",
+   "label": "Notifications"
+  },
+  {
+   "fieldname": "notify_specialist",
+   "fieldtype": "Check",
+   "label": "Notify the specialist",
+   "default": "1"
+  },
+  {
+   "fieldname": "reminder_offsets",
+   "fieldtype": "Table",
+   "label": "Reminders",
+   "options": "Booking Reminder Offset"
+  },
+  {
+   "fieldname": "email_texts",
+   "fieldtype": "Table",
+   "label": "E-mail texts",
+   "options": "Booking Email Text"
+  },
+  {
+   "fieldname": "calendars_section",
+   "fieldtype": "Section Break",
+   "label": "Calendars"
+  },
+  {
+   "fieldname": "calendar_mode",
+   "fieldtype": "Select",
+   "label": "Calendar mode",
+   "options": "ICS only\nPlatform connection",
+   "default": "ICS only"
+  },
+  {
+   "fieldname": "payments_section",
+   "fieldtype": "Section Break",
+   "label": "Payments"
+  },
+  {
+   "fieldname": "payment_gateway_account_doctype",
+   "fieldtype": "Select",
+   "label": "Payment gateway account type",
+   "options": "Payment Gateway Account",
+   "default": "Payment Gateway Account",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_gateway_account",
+   "fieldtype": "Dynamic Link",
+   "label": "Payment gateway account",
+   "options": "payment_gateway_account_doctype"
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency"
+  },
+  {
+   "fieldname": "refund_policy_text",
+   "fieldtype": "Small Text",
+   "label": "Refund policy text"
+  },
+  {
+   "fieldname": "data_section",
+   "fieldtype": "Section Break",
+   "label": "Data"
+  },
+  {
+   "fieldname": "retention_months",
+   "fieldtype": "Int",
+   "label": "Keep bookings (months)",
+   "default": "0",
+   "description": "0 = keep."
+  },
+  {
+   "fieldname": "mail_body_retention_days",
+   "fieldtype": "Int",
+   "label": "Keep e-mail bodies (days)",
+   "default": "30"
+  },
+  {
+   "fieldname": "max_mails_per_recipient_per_day",
+   "fieldtype": "Int",
+   "label": "E-mails per recipient per day",
+   "default": "6"
+  },
+  {
+   "fieldname": "data_mail_limit_per_day",
+   "fieldtype": "Int",
+   "label": "Data request e-mails per address per day",
+   "default": "2"
+  },
+  {
+   "fieldname": "create_lead",
+   "fieldtype": "Check",
+   "label": "Create a Lead for a confirmed booker",
+   "default": "0"
+  },
+  {
+   "fieldname": "create_invoice_for_paid",
+   "fieldtype": "Check",
+   "label": "Create an invoice for a paid booking",
+   "default": "0"
+  },
+  {
+   "fieldname": "data_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "paid_bookings_retention",
+   "fieldtype": "Select",
+   "label": "Paid bookings at erasure",
+   "options": "Keep accounting documents, redact the booking\nDo not erase paid bookings at all",
+   "default": "Keep accounting documents, redact the booking"
+  },
+  {
+   "fieldname": "retention_applies_to_paid",
+   "fieldtype": "Check",
+   "label": "Retention applies to paid bookings",
+   "default": "0"
+  },
+  {
+   "fieldname": "event_mode_at_erasure",
+   "fieldtype": "Select",
+   "label": "Calendar events at erasure",
+   "options": "Delete\nAnonymise",
+   "default": "Delete"
+  },
+  {
+   "fieldname": "keep_by_law",
+   "fieldtype": "Check",
+   "label": "Law requires keeping the financial fields",
+   "default": "1"
   }
  ],
- "issingle": 1,
  "links": [],
  "modified": "2026-12-03 00:00:00.000000",
  "modified_by": "Administrator",
@@ -24,26 +395,27 @@
  "owner": "Administrator",
  "permissions": [
   {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
    "create": 1,
    "email": 1,
    "print": 1,
-   "read": 1,
-   "role": "System Manager",
-   "share": 1,
-   "write": 1
+   "share": 1
   },
   {
+   "role": "Booking Manager",
+   "read": 1,
+   "write": 1,
    "create": 1,
    "email": 1,
    "print": 1,
-   "read": 1,
-   "role": "Booking Manager",
-   "share": 1,
-   "write": 1
+   "share": 1
   }
  ],
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": [],
+ "issingle": 1,
  "track_changes": 1
 }

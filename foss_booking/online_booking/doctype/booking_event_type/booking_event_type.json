@@ -1,0 +1,305 @@
+{
+ "actions": [],
+ "creation": "2026-12-03 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "slug",
+  "route",
+  "is_published",
+  "color",
+  "description",
+  "time_section",
+  "duration_minutes",
+  "slot_step_minutes",
+  "buffer_before",
+  "buffer_after",
+  "time_col",
+  "min_notice_minutes",
+  "horizon_days",
+  "daily_limit",
+  "cancel_cutoff_hours",
+  "reschedule_cutoff_hours",
+  "place_section",
+  "location_type",
+  "location_text",
+  "video_link",
+  "team_section",
+  "assignment",
+  "confirm_mode",
+  "specialists",
+  "questions_section",
+  "questions",
+  "price_section",
+  "price",
+  "currency",
+  "payment_mode",
+  "deposit_amount",
+  "item_doctype",
+  "item",
+  "translations_section",
+  "translations"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "slug",
+   "fieldtype": "Data",
+   "label": "Address part (slug)",
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "route",
+   "fieldtype": "Data",
+   "label": "Route",
+   "read_only": 1
+  },
+  {
+   "fieldname": "is_published",
+   "fieldtype": "Check",
+   "label": "Published",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "color",
+   "fieldtype": "Color",
+   "label": "Colour"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  },
+  {
+   "fieldname": "time_section",
+   "fieldtype": "Section Break",
+   "label": "Time"
+  },
+  {
+   "fieldname": "duration_minutes",
+   "fieldtype": "Int",
+   "label": "Duration (minutes)",
+   "reqd": 1,
+   "default": "30",
+   "in_list_view": 1,
+   "description": "A multiple of 5 minutes."
+  },
+  {
+   "fieldname": "slot_step_minutes",
+   "fieldtype": "Int",
+   "label": "Slot step (minutes)",
+   "description": "A multiple of 5 minutes."
+  },
+  {
+   "fieldname": "buffer_before",
+   "fieldtype": "Int",
+   "label": "Buffer before (minutes)",
+   "description": "A multiple of 5 minutes."
+  },
+  {
+   "fieldname": "buffer_after",
+   "fieldtype": "Int",
+   "label": "Buffer after (minutes)",
+   "description": "A multiple of 5 minutes."
+  },
+  {
+   "fieldname": "time_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "min_notice_minutes",
+   "fieldtype": "Int",
+   "label": "Minimum notice (minutes)"
+  },
+  {
+   "fieldname": "horizon_days",
+   "fieldtype": "Int",
+   "label": "Booking horizon (days)",
+   "description": "0 = no limit."
+  },
+  {
+   "fieldname": "daily_limit",
+   "fieldtype": "Int",
+   "label": "Daily limit",
+   "description": "Bookings per specialist per day; 0 = no limit."
+  },
+  {
+   "fieldname": "cancel_cutoff_hours",
+   "fieldtype": "Int",
+   "label": "Cancel up to (hours before the start)"
+  },
+  {
+   "fieldname": "reschedule_cutoff_hours",
+   "fieldtype": "Int",
+   "label": "Reschedule up to (hours before the start)"
+  },
+  {
+   "fieldname": "place_section",
+   "fieldtype": "Section Break",
+   "label": "Place"
+  },
+  {
+   "fieldname": "location_type",
+   "fieldtype": "Select",
+   "label": "Location",
+   "options": "In person\nPhone call\nVideo link\nCustomer's choice",
+   "default": "In person"
+  },
+  {
+   "fieldname": "location_text",
+   "fieldtype": "Small Text",
+   "label": "Address or details"
+  },
+  {
+   "fieldname": "video_link",
+   "fieldtype": "Data",
+   "label": "Video link",
+   "options": "URL"
+  },
+  {
+   "fieldname": "team_section",
+   "fieldtype": "Section Break",
+   "label": "Specialists"
+  },
+  {
+   "fieldname": "assignment",
+   "fieldtype": "Select",
+   "label": "Assignment",
+   "options": "Customer chooses\nRound robin\nCollective",
+   "default": "Customer chooses",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Round robin gives the booking to the least recently booked free specialist; collective needs all of them free at once."
+  },
+  {
+   "fieldname": "confirm_mode",
+   "fieldtype": "Select",
+   "label": "Confirmation",
+   "options": "Automatic\nOwner approves",
+   "default": "Automatic"
+  },
+  {
+   "fieldname": "specialists",
+   "fieldtype": "Table",
+   "label": "Specialists",
+   "options": "Booking Event Type Specialist"
+  },
+  {
+   "fieldname": "questions_section",
+   "fieldtype": "Section Break",
+   "label": "Questions"
+  },
+  {
+   "fieldname": "questions",
+   "fieldtype": "Table",
+   "label": "Questions",
+   "options": "Booking Event Type Question"
+  },
+  {
+   "fieldname": "price_section",
+   "fieldtype": "Section Break",
+   "label": "Price"
+  },
+  {
+   "fieldname": "price",
+   "fieldtype": "Currency",
+   "label": "Price"
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency"
+  },
+  {
+   "fieldname": "payment_mode",
+   "fieldtype": "Select",
+   "label": "Payment",
+   "options": "None\nPay at the place\nFull prepay\nDeposit",
+   "default": "None"
+  },
+  {
+   "fieldname": "deposit_amount",
+   "fieldtype": "Currency",
+   "label": "Deposit"
+  },
+  {
+   "fieldname": "item_doctype",
+   "fieldtype": "Select",
+   "label": "Item type",
+   "options": "Item",
+   "default": "Item",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "item",
+   "fieldtype": "Dynamic Link",
+   "label": "Item",
+   "options": "item_doctype"
+  },
+  {
+   "fieldname": "translations_section",
+   "fieldtype": "Section Break",
+   "label": "Translations"
+  },
+  {
+   "fieldname": "translations",
+   "fieldtype": "Table",
+   "label": "Translations",
+   "options": "Booking Translation"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Online Booking",
+ "name": "Booking Event Type",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "Booking Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "Booking Specialist",
+   "read": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "field:slug",
+ "title_field": "title",
+ "search_fields": "title",
+ "track_changes": 1
+}

@@ -1,0 +1,64 @@
+{
+ "actions": [],
+ "creation": "2026-12-03 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "specialist",
+  "buffer_before",
+  "buffer_after",
+  "min_notice_minutes",
+  "horizon_days",
+  "daily_limit"
+ ],
+ "fields": [
+  {
+   "fieldname": "specialist",
+   "fieldtype": "Link",
+   "label": "Specialist",
+   "options": "Booking Specialist",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "buffer_before",
+   "fieldtype": "Int",
+   "label": "Buffer before (minutes)",
+   "in_list_view": 1,
+   "description": "0 = use the value of the service."
+  },
+  {
+   "fieldname": "buffer_after",
+   "fieldtype": "Int",
+   "label": "Buffer after (minutes)",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "min_notice_minutes",
+   "fieldtype": "Int",
+   "label": "Minimum notice (minutes)"
+  },
+  {
+   "fieldname": "horizon_days",
+   "fieldtype": "Int",
+   "label": "Booking horizon (days)"
+  },
+  {
+   "fieldname": "daily_limit",
+   "fieldtype": "Int",
+   "label": "Daily limit"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Online Booking",
+ "name": "Booking Event Type Specialist",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

@@ -1,0 +1,211 @@
+{
+ "actions": [],
+ "creation": "2026-12-03 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "slug",
+  "active",
+  "kind",
+  "photo",
+  "specialist_col",
+  "user",
+  "employee_doctype",
+  "employee",
+  "schedule",
+  "capacity",
+  "calendars_section",
+  "calendar_connections",
+  "time_off_section",
+  "time_off",
+  "translations_section",
+  "translations"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Name",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "slug",
+   "fieldtype": "Data",
+   "label": "Address part (slug)",
+   "unique": 1,
+   "in_list_view": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "label": "Active",
+   "default": "1",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "label": "Kind",
+   "options": "Person\nResource",
+   "default": "Person",
+   "in_standard_filter": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "photo",
+   "fieldtype": "Attach Image",
+   "label": "Photo"
+  },
+  {
+   "fieldname": "specialist_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "User",
+   "options": "User",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "employee_doctype",
+   "fieldtype": "Select",
+   "label": "Employee type",
+   "options": "Employee",
+   "default": "Employee",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Dynamic Link",
+   "label": "Employee",
+   "options": "employee_doctype",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "schedule",
+   "fieldtype": "Link",
+   "label": "Schedule",
+   "options": "Booking Availability Schedule",
+   "in_list_view": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "capacity",
+   "fieldtype": "Int",
+   "label": "Seats per slot",
+   "default": "1",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "calendars_section",
+   "fieldtype": "Section Break",
+   "label": "Calendars"
+  },
+  {
+   "fieldname": "calendar_connections",
+   "fieldtype": "Table",
+   "label": "Calendar connections",
+   "options": "Booking Specialist Connection",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "time_off_section",
+   "fieldtype": "Section Break",
+   "label": "Time off"
+  },
+  {
+   "fieldname": "time_off",
+   "fieldtype": "Table",
+   "label": "Time off",
+   "options": "Booking Time Off"
+  },
+  {
+   "fieldname": "translations_section",
+   "fieldtype": "Section Break",
+   "label": "Translations"
+  },
+  {
+   "fieldname": "translations",
+   "fieldtype": "Table",
+   "label": "Translations",
+   "options": "Booking Translation"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Online Booking",
+ "name": "Booking Specialist",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "Booking Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "Booking Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "Booking Specialist",
+   "read": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "field:slug",
+ "title_field": "title",
+ "search_fields": "title",
+ "track_changes": 1
+}

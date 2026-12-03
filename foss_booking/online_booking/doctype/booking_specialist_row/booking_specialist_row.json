@@ -1,0 +1,47 @@
+{
+ "actions": [],
+ "creation": "2026-12-03 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "specialist",
+  "seat",
+  "event"
+ ],
+ "fields": [
+  {
+   "fieldname": "specialist",
+   "fieldtype": "Link",
+   "label": "Specialist",
+   "options": "Booking Specialist",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "seat",
+   "fieldtype": "Int",
+   "label": "Seat",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "event",
+   "fieldtype": "Link",
+   "label": "Event",
+   "options": "Event",
+   "in_list_view": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Online Booking",
+ "name": "Booking Specialist Row",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

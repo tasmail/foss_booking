@@ -10,4 +10,15 @@ app_license = "mit"
 required_apps = ["frappe"]
 
 after_install = ["foss_booking.install.after_install"]
-after_migrate = ["foss_booking.install.ensure_roles"]
+after_migrate = ["foss_booking.install.after_migrate"]
+
+permission_query_conditions = {
+	"Booking": "foss_booking.permissions.booking_query_conditions",
+	"Booking Specialist": "foss_booking.permissions.specialist_query_conditions",
+	"Booking Availability Schedule": "foss_booking.permissions.schedule_query_conditions",
+}
+has_permission = {
+	"Booking": "foss_booking.permissions.has_booking_permission",
+	"Booking Specialist": "foss_booking.permissions.has_specialist_permission",
+	"Booking Availability Schedule": "foss_booking.permissions.has_schedule_permission",
+}

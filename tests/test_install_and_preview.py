@@ -1,0 +1,229 @@
+from datetime import date, datetime, timedelta
+
+import pytest
+from helpers import Row
+
+from foss_booking import install
+from foss_booking.default_texts import TEXTS
+from foss_booking.online_booking import preview as glue
+
+
+def settings_doc(frappe, **extra):
+	from foss_booking.online_booking.doctype.booking_settings.booking_settings import BookingSettings
+
+	doc = BookingSettings(**{"email_texts": [], "languages_offered": [], "reminder_offsets": [], **extra})
+	frappe.docs[("Booking Settings", "Booking Settings")] = doc
+	return doc
+
+
+# --- install -----------------------------------------------------------------------------------------------------
+
+
+def test_first_install_fills_the_defaults_and_keeps_the_site_closed(frappe):
+	doc = settings_doc(frappe)
+	frappe.values[("System Settings", "System Settings", "time_zone")] = "Europe/Kyiv"
+	frappe.local.lang = "uk"
+	install.after_install()
+	assert [row.language for row in doc.languages_offered] == ["uk", "ru", "en"]
+	assert [row.minutes_before for row in doc.reminder_offsets] == [1440, 120]
+	assert doc.default_language == "uk" and doc.business_time_zone == "Europe/Kyiv" and not doc.enabled
+	assert len(doc.email_texts) == 24 and frappe.saved
+	assert [row["role_name"] for row in frappe.inserted] == ["Booking Manager", "Booking Specialist"]
+
+
+def test_the_default_language_is_en_on_a_site_in_another_language_and_an_unset_zone_stays_empty(frappe):
+	doc = settings_doc(frappe)
+	frappe.local.lang = "de"
+	install.ensure_settings()
+	assert doc.default_language == "en" and doc.business_time_zone is None
+
+
+def test_the_installer_never_overwrites_what_the_owner_set(frappe):
+	owner_texts = [Row({"kind": "reminder", "language": "ru", "subject": "Mine", "body": "Mine"})]
+	doc = settings_doc(
+		frappe,
+		email_texts=owner_texts,
+		languages_offered=[Row({"language": "uk"})],
+		reminder_offsets=[Row({"minutes_before": 60})],
+		default_language="ru",
+		business_time_zone="Asia/Tokyo",
+	)
+	frappe.values[("System Settings", "System Settings", "time_zone")] = "Europe/Kyiv"
+	install.after_install()
+	assert [row.language for row in doc.languages_offered] == ["uk"]
+	assert [row.minutes_before for row in doc.reminder_offsets] == [60]
+	assert doc.default_language == "ru" and doc.business_time_zone == "Asia/Tokyo"
+	assert owner_texts[0].subject == "Mine" and len(doc.email_texts) == 24
+
+
+def test_migrate_adds_only_the_missing_texts_and_is_idempotent(frappe):
+	doc = settings_doc(frappe)
+	install.after_migrate()
+	assert len(doc.email_texts) == 24 and len(frappe.saved) == 1
+	doc.email_texts[0].subject = "Edited"
+	install.after_migrate()
+	install.after_migrate()
+	assert len(doc.email_texts) == 24 and len(frappe.saved) == 1 and doc.email_texts[0].subject == "Edited"
+	first = doc.email_texts[1]
+	doc.email_texts.remove(first)
+	install.after_migrate()
+	assert len(doc.email_texts) == 24 and len(frappe.saved) == 2
+	assert (
+		doc.email_texts[-1].subject == TEXTS[first.language][first.kind][0]
+		and doc.email_texts[0].subject == "Edited"
+	)
+
+
+# --- preview slots (the database glue; the logic is in test_preview_core) ----------------------------------------
+
+DAY = date.today() + timedelta(days=10)
+EVERY_DAY = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def world(frappe, assignment="Customer chooses", roles=("Booking Manager",), names=("anna",), capacity=1):
+	frappe.roles[:] = list(roles)
+	frappe.docs[("Booking Settings", "Booking Settings")] = Row(
+		{"business_time_zone": "Europe/Kyiv", "buffers_may_overlap_time_off": 0}
+	)
+	schedule = Row(
+		{
+			"time_zone": "Europe/Kyiv",
+			"weekly": [
+				Row({"weekday": d, "from_time": "09:00:00", "to_time": "12:00:00"}) for d in EVERY_DAY
+			],
+			"overrides": [],
+			"closed_days": [],
+		}
+	)
+	frappe.docs[("Booking Availability Schedule", "Weekdays")] = schedule
+	for name in names:
+		frappe.values[("Booking Specialist", name, "active")] = 1
+		frappe.docs[("Booking Specialist", name)] = Row(
+			{
+				"name": name,
+				"schedule": "Weekdays",
+				"capacity": capacity,
+				"time_off": [],
+				"calendar_connections": [Row({"connection": "ics1", "use_for_busy": 1})],
+			}
+		)
+	frappe.docs[("Booking Event Type", "consultation")] = Row(
+		{
+			"assignment": assignment,
+			"duration_minutes": 30,
+			"slot_step_minutes": 30,
+			"buffer_before": 0,
+			"buffer_after": 0,
+			"min_notice_minutes": 0,
+			"horizon_days": 0,
+			"daily_limit": 0,
+			"specialists": [Row({"specialist": name}) for name in names],
+		}
+	)
+
+
+def test_preview_lists_the_slots_of_the_chosen_specialist(frappe):
+	world(frappe)
+	result = glue.preview_slots("consultation", str(DAY), "anna", "America/New_York")
+	assert (
+		result["zone"] == "Europe/Kyiv"
+		and result["date"] == str(DAY)
+		and result["visitor_zone"] == "America/New_York"
+	)
+	assert [s["start"][11:] for s in result["slots"]] == [
+		"09:00",
+		"09:30",
+		"10:00",
+		"10:30",
+		"11:00",
+		"11:30",
+	]
+	assert result["slots"][0]["start_visitor"].endswith("02:00")
+
+
+def test_preview_removes_booked_and_busy_time_and_ignores_expired_holds(frappe):
+	world(frappe)
+	start = datetime.combine(DAY, datetime.min.time())
+	live = timedelta(hours=1)
+	frappe.rows["Booking"] = [
+		Row(
+			{
+				"name": "B1",
+				"specialist": "anna",
+				"status": "Confirmed",
+				"hold_expires_at": None,
+				"start_utc": start + timedelta(hours=7),
+				"end_utc": start + timedelta(hours=7, minutes=30),
+				"blocked_start_utc": None,
+				"blocked_end_utc": None,
+			}
+		),
+		Row(
+			{
+				"name": "B2",
+				"specialist": "anna",
+				"status": "Pending payment",
+				"hold_expires_at": datetime(2020, 1, 1),
+				"start_utc": start + timedelta(hours=8),
+				"end_utc": start + timedelta(hours=8, minutes=30),
+				"blocked_start_utc": None,
+				"blocked_end_utc": None,
+			}
+		),
+		Row(
+			{
+				"name": "B3",
+				"specialist": "boris",
+				"status": "Pending payment",
+				"hold_expires_at": datetime.now() + live,
+				"start_utc": start + timedelta(hours=8, minutes=30),
+				"end_utc": start + timedelta(hours=9),
+				"blocked_start_utc": None,
+				"blocked_end_utc": None,
+			}
+		),
+	]
+	frappe.rows["Booking Specialist Row"] = [Row({"parent": "B3", "specialist": "anna"})]
+	frappe.rows["Booking Busy Interval"] = [
+		Row({"start_utc": start + timedelta(hours=9), "end_utc": start + timedelta(hours=9, minutes=30)})
+	]
+	result = glue.preview_slots("consultation", str(DAY), "anna")
+	# Kyiv is UTC+2 or +3: 07:00 UTC is 09:00/10:00 local; compare by the instants instead of the local text
+	taken = {start + timedelta(hours=7), start + timedelta(hours=8, minutes=30), start + timedelta(hours=9)}
+	offered = {datetime.fromisoformat(s["start_utc"]).replace(tzinfo=None) for s in result["slots"]}
+	assert not offered & taken and start + timedelta(hours=8) in offered
+
+
+def test_a_team_service_previews_every_specialist_and_ignores_the_chosen_one(frappe):
+	world(frappe, "Collective", names=("anna", "boris"))
+	result = glue.preview_slots("consultation", str(DAY))
+	assert result["slots"] and result["slots"][0]["specialists"] == ["anna", "boris"]
+
+
+def test_inactive_specialists_are_left_out(frappe):
+	world(frappe, "Round robin", names=("anna", "boris"))
+	frappe.values[("Booking Specialist", "boris", "active")] = 0
+	result = glue.preview_slots("consultation", str(DAY))
+	assert result["slots"][0]["specialists"] == ["anna"]
+
+
+def test_preview_refuses_wrong_input(frappe):
+	world(frappe)
+	for args in [
+		("consultation", str(DAY), None),
+		("consultation", str(DAY), "boris"),
+		("consultation", str(DAY), "anna", "Foo/Bar"),
+		("consultation", "2027-13-45", "anna"),
+	]:
+		with pytest.raises(frappe.ValidationError):
+			glue.preview_slots(*args)
+	frappe.docs[("Booking Settings", "Booking Settings")] = Row({"business_time_zone": None})
+	with pytest.raises(frappe.ValidationError):
+		glue.preview_slots("consultation", str(DAY), "anna")
+
+
+@pytest.mark.parametrize("roles", [[], ["Booking Specialist"], ["System Manager"]])
+def test_only_a_booking_manager_may_preview(frappe, roles):
+	world(frappe, roles=roles)
+	with pytest.raises(frappe.PermissionError):
+		glue.preview_slots("consultation", str(DAY), "anna")

@@ -3,3 +3,315 @@ Public booking is on,Публичная запись включена
 "While this is off, no public booking page is open.","Пока выключено, ни одна публичная страница записи не открыта."
 Booking Manager,Менеджер записи
 Booking Specialist,Специалист записи
+0 = keep.,0 = хранить.
+0 = no limit.,0 = без ограничения.
+0 = use the value of the service.,0 = значение услуги.
+A booking must end after it starts.,Запись должна заканчиваться после начала.
+A collective service needs at least two specialists.,Коллективной услуге нужно не менее двух специалистов.
+A multiple of 5 minutes.,Кратно 5 минутам.
+"A reminder must be a positive number of minutes before the start, and each one only once.","Напоминание — это положительное число минут до начала, каждое только один раз."
+A time off must end after it starts.,Выходной должен заканчиваться после начала.
+Access token,Токен доступа
+Account e-mail,Почта учётной записи
+Active,Активен
+Add at least one specialist before the service is published.,"Добавьте хотя бы одного специалиста, прежде чем публиковать услугу."
+Address or details,Адрес или подробности
+Address part (slug),Часть адреса (slug)
+All day,Весь день
+Anonymise,Обезличить
+Answer,Ответ
+Answer type,Тип ответа
+Answers,Ответы
+Assignment,Назначение
+Attention reason,Причина внимания
+Automatic,Автоматически
+Blocked from (UTC),Заблокировано с (UTC)
+Blocked until (UTC),Заблокировано до (UTC)
+Booker,Клиент
+Booker e-mail,Почта клиента
+Booker language,Язык клиента
+Booker name,Имя клиента
+Booker phone,Телефон клиента
+Booker time zone,Часовой пояс клиента
+Booking,Запись
+Booking horizon (days),Горизонт записи (дней)
+Bookings per e-mail per day,Записей на одну почту в сутки
+Bookings per specialist per day; 0 = no limit.,Записей на специалиста в сутки; 0 = без ограничения.
+Buffer after (minutes),Буфер после (минут)
+Buffer before (minutes),Буфер до (минут)
+Buffers may overlap time off,Буферы могут пересекать выходные
+Business name,Название бизнеса
+Business time zone,Часовой пояс бизнеса
+Cache (minutes),Кэш (минут)
+Calendar UID,Идентификатор календаря
+Calendar connections,Подключения календарей
+Calendar events at erasure,События календаря при удалении
+Calendar for new bookings,Календарь для новых записей
+Calendar mode,Режим календаря
+Calendar sequence,Номер версии календаря
+Calendars,Календари
+Cancel reason,Причина отмены
+Cancel up to (hours before the start),Отмена за (часов до начала)
+Cancelled,Отменено
+Cancelled by,Отменил
+Cell start (UTC),Начало ячейки (UTC)
+Check,Флажок
+Choose a schedule for the specialist.,Выберите расписание для специалиста.
+Choose a specialist.,Выберите специалиста.
+Choose at least one language.,Выберите хотя бы один язык.
+Choose the business time zone before the public pages are opened.,"Выберите часовой пояс бизнеса, прежде чем открывать публичные страницы."
+Choose the business time zone first.,Сначала выберите часовой пояс бизнеса.
+Choose the business time zone.,Выберите часовой пояс бизнеса.
+Closed days,Закрытые дни
+Collective,Коллективно
+Colour,Цвет
+Completed,Завершено
+Confirm the booker's e-mail first,Сначала подтверждать почту клиента
+Confirmation,Подтверждение
+Confirmed,Подтверждено
+Connected,Подключено
+Connection,Подключение
+Consent given at,Согласие дано
+Consent text,Текст согласия
+Consent text version,Версия текста согласия
+Contact,Контакт
+Contact created by the app,Контакт создан приложением
+Contact e-mail,Контактная почта
+Covers the whole dates from the first to the last one.,"Охватывает даты полностью, от первой до последней."
+Create a Lead for a confirmed booker,Создавать лид для клиента с подтверждённой записью
+Create an invoice for a paid booking,Создавать счёт для оплаченной записи
+Created through,Создано через
+Currency,Валюта
+Customer,Клиент (контрагент)
+Customer chooses,Выбирает клиент
+Customer's choice,На выбор клиента
+Daily limit,Лимит в сутки
+Data,Текст
+Data request e-mails per address per day,Писем с запросом данных на адрес в сутки
+Date,Дата
+Dates with other hours,Даты с другими часами
+Default language,Язык по умолчанию
+Default rules of services,Правила услуг по умолчанию
+Delete,Удалить
+Deposit,Аванс
+Description,Описание
+Desk,Рабочий стол
+Disabled,Отключено
+Do not erase paid bookings at all,Не удалять оплаченные записи вообще
+Done,Выполнено
+Duration (minutes),Длительность (минут)
+E-mail confirmation hold (minutes),Удержание до подтверждения почты (минут)
+E-mail hash,Хеш почты
+E-mail texts,Тексты писем
+E-mails per recipient per day,Писем одному получателю в сутки
+Email,Почта
+Embed,Встраивание
+Employee,Сотрудник
+End (UTC),Конец (UTC)
+End including the buffer; UTC.,Конец вместе с буфером; UTC.
+Enter the address part (slug); it cannot be made from this title.,Введите часть адреса (slug): из этого названия её не удалось создать.
+Enter the start and the end time for {day}.,Укажите время начала и конца для {day}.
+Erase,Удалить данные
+Erased,Данные удалены
+Erasing,Удаление данных
+Erasure request,Запрос на удаление
+Erasure status,Состояние удаления
+Event,Событие
+Expired,Просрочено
+Expires at,Действует до
+Export,Экспорт
+External events,Внешние события
+External id,Внешний идентификатор
+Failed,Неудачно
+Feed address,Адрес ленты
+Fetched at,Получено
+Field,Поле
+For a collective service: every specialist of the booking.,Для коллективной услуги: все специалисты записи.
+"For example https://example.com, without a path.","Например https://example.com, без пути."
+Friday,Пятница
+From,С
+Full prepay,Полная предоплата
+General,Общие
+Google,Google
+Help text,Подсказка
+Hide the specialist,Скрыть специалиста
+Hold expires at,Удержание действует до
+Hold of an unpaid booking (minutes),Удержание неоплаченной записи (минут)
+ICS feed,Лента ICS
+ICS only,Только ICS
+Identity,Идентификация
+In a collective service every specialist must have one seat per slot; {specialist} has {seats}.,В коллективной услуге у каждого специалиста должно быть одно место на слот; у {specialist} их {seats}.
+In person,Лично
+In the time zone of the schedule.,В часовом поясе расписания.
+Integration request,Запрос интеграции
+Item,Товар или услуга
+"Keep accounting documents, redact the booking","Сохранять учётные документы, обезличить запись"
+Keep bookings (months),Хранить записи (месяцев)
+Keep e-mail bodies (days),Хранить тексты писем (дней)
+Keep serving with the last data and warn,Работать по последним данным и предупредить
+Kind,Вид
+Label,Название
+Language,Язык
+Languages offered,Доступные языки
+Last error,Последняя ошибка
+Last success,Последний успех
+Law requires keeping the financial fields,Закон требует хранить финансовые поля
+Lead,Лид
+Lead created by the app,Лид создан приложением
+Links,Связи
+Location,Место
+Mailed,Письмо отправлено
+Microsoft,Microsoft
+Minimum notice (minutes),Минимальное предупреждение (минут)
+Minutes before the start,Минут до начала
+Monday,Понедельник
+Money,Деньги
+Naive datetime that is UTC by definition.,Дата и время без пояса; по определению это UTC.
+Name,Имя
+Needs attention,Требует внимания
+No free slots on this day.,На этот день свободных слотов нет.
+No-show,Не явился
+Nonce hash,Хеш одноразового кода
+None,Нет
+Notes,Заметки
+Notifications,Уведомления
+Notify the specialist,Уведомлять специалиста
+"One option per line, for the answer type Select.","Один вариант на строку, для типа ответа «Выбор»."
+Only a Booking Manager can preview slots.,Просматривать слоты может только менеджер записи.
+Open bookings per e-mail,Открытых записей на одну почту
+Options,Варианты
+Owner approves,Подтверждает владелец
+Page,Страница
+Paid,Оплачено
+Paid bookings at erasure,Оплаченные записи при удалении
+Participants,Участники
+Pay at the place,Оплата на месте
+Payment,Оплата
+Payment gateway account,Учётная запись платёжного шлюза
+Payment reference,Ссылка на платёж
+Payment status,Состояние оплаты
+Payments,Платежи
+Pending,Ожидает
+Pending confirmation,Ожидает подтверждения
+Pending payment,Ожидает оплаты
+Person,Человек
+Phone,Телефон
+Phone call,Телефонный звонок
+Photo,Фото
+Place,Место проведения
+Platform connection,Подключение через платформу
+Preview slots,Просмотр слотов
+Price,Цена
+Privacy page,Страница конфиденциальности
+Provider,Поставщик
+Public,Публично
+Public address,Публичный адрес
+Public id,Публичный идентификатор
+Published,Опубликовано
+Question,Вопрос
+Question text,Текст вопроса
+Questions,Вопросы
+Reason,Причина
+Refresh token,Токен обновления
+Refund policy text,Текст правил возврата средств
+Refunded,Возвращено
+Reminders,Напоминания
+Replies to the booking e-mails go here.,Ответы на письма о записи приходят сюда.
+Required,Обязательно
+Reschedule up to (hours before the start),Перенос за (часов до начала)
+Rescheduled from,Перенесено с
+Resource,Ресурс
+Retention applies to paid bookings,Срок хранения действует и для оплаченных записей
+Round robin,По очереди
+Round robin gives the booking to the least recently booked free specialist; collective needs all of them free at once.,"«По очереди» отдаёт запись свободному специалисту, которого записывали давнее всех; «Коллективно» требует, чтобы все были свободны одновременно."
+Route,Маршрут
+Running,Выполняется
+Safety,Безопасность
+Sales invoice,Счёт-фактура
+Sales order,Заказ клиента
+Saturday,Суббота
+Schedule,Расписание
+Schedule time zone,Часовой пояс расписания
+Scopes granted,Предоставленные разрешения
+Seat,Место
+Seats per slot,Мест на слот
+Select,Выбор
+Sent at,Отправлено
+Service,Услуга
+Show,Показать
+Site address,Адрес сайта
+Sites that may embed the booking page,"Сайты, которые могут встраивать страницу записи"
+Slot step (minutes),Шаг слотов (минут)
+Small Text,Короткий текст
+Source,Источник
+Specialist,Специалист
+Specialists,Специалисты
+Staff,Сотрудник
+Start (UTC),Начало (UTC)
+Start (wall clock),Начало (местное время)
+Start including the buffer; UTC.,Начало вместе с буфером; UTC.
+Status,Статус
+Subject,Тема
+Sunday,Воскресенье
+Terms page,Страница условий
+Text,Текст
+"The address part {slug} may use only lower-case letters, digits and single hyphens.","Часть адреса {slug} может содержать только строчные латинские буквы, цифры и одинарные дефисы."
+The blocked time must contain the booking.,Заблокированное время должно содержать запись.
+The default language must be one of the offered languages.,Язык по умолчанию должен быть одним из доступных языков.
+The duration and the buffers together must fit in one day.,Длительность и буферы вместе должны помещаться в одни сутки.
+"The field name, for example title or description.","Название поля, например title или description."
+The public booking pages are closed while Public booking is off.,"Публичные страницы записи закрыты, пока «Публичная запись включена» выключено."
+The question as the booker saw it.,"Вопрос так, как его увидел клиент."
+The seat number must be at least 1.,Номер места должен быть не менее 1.
+"The time zone of the business, for example Europe/Kyiv.","Часовой пояс бизнеса, например Europe/Kyiv."
+The time zone of the working windows.,Часовой пояс рабочих окон.
+The wall-clock start in the time zone of the schedule.,Местное время начала в часовом поясе расписания.
+The window {start}-{end} must end after it starts and stay within one day; enter a window that crosses midnight as two windows.,Окно {start}-{end} должно заканчиваться после начала и оставаться в пределах суток; окно через полночь введите как два окна.
+The windows {first} and {second} on {day} overlap.,Окна {first} и {second} в {day} пересекаются.
+There is more than one {kind} text for the language {language}.,Для языка {language} есть несколько текстов вида {kind}.
+Thursday,Четверг
+Time,Время
+Time off,Выходные
+Time zone,Часовой пояс
+Times are in {0},Время указано в поясе {0}
+Title,Название
+To,До
+Translations,Переводы
+Tuesday,Вторник
+UTC offset at the start (minutes),Смещение UTC в начале (минут)
+Unavailable,Недоступно
+Use for busy time,Использовать для занятого времени
+Use the guard when it is installed,"Использовать защиту, если она установлена"
+Used,Использовано
+Used at,Использовано
+User,Пользователь
+Video link,Ссылка на видео
+Visitor time zone,Часовой пояс посетителя
+Wednesday,Среда
+Weekday,День недели
+Weekly windows,Недельные окна
+What,Что
+When the feed fails,Если лента не работает
+Who,Кто
+Write bookings,Записывать записи
+cancelled,Отмена записи
+confirm_link,Ссылка для подтверждения почты
+confirmation,Подтверждение записи
+late_payment,Поздняя оплата
+manage_link,Ссылка для управления записью
+owner_cancelled,Отмена записи (владельцу)
+owner_new,Новая запись (владельцу)
+reminder,Напоминание
+rescheduled,Перенос записи
+tz_rules,Изменились правила часового пояса
+{0} does not offer this service.,{0} не оказывает этой услуги.
+{date} is not a date.,{date} не является датой.
+{day} is marked unavailable and also has working time.,"{day} отмечен недоступным, но имеет и рабочее время."
+{field} must be a multiple of {cell} minutes.,{field} должно быть кратно {cell} минутам.
+{field} must be more than zero.,{field} должно быть больше нуля.
+{field} must not be negative.,{field} не может быть отрицательным.
+{kind} is not a kind of e-mail text.,{kind} не является видом текста письма.
+"{language} is not a language of this app; use uk, ru or en.","{language} не является языком приложения; используйте uk, ru или en."
+{origin} is not a site address like https://example.com.,{origin} не похоже на адрес сайта вроде https://example.com.
+{specialist} is listed more than once.,{specialist} указан больше одного раза.
+"{zone} is not a valid time zone name, for example Europe/Kyiv.","{zone} не является действующим названием часового пояса, например Europe/Kyiv."
