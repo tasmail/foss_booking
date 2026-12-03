@@ -427,9 +427,8 @@ def approve_booking(name):
 				raise BookingError(MSG_NO_APPROVAL)
 			doc = _locked(name)
 			doc.status = logic.CONFIRMED
-			doc.ics_sequence = (
-				doc.ics_sequence or 0
-			) + 1  # the files of the waiting booking become CONFIRMED
+			# the files of the waiting booking (TENTATIVE) become CONFIRMED: a new revision
+			doc.ics_sequence = (doc.ics_sequence or 0) + 1
 			doc.save(ignore_permissions=True)
 			return _result(doc)
 
