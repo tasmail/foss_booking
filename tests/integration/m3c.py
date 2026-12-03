@@ -2582,7 +2582,7 @@ def teardown(since):
 		since,
 	)
 	frappe.db.sql(  # rows an earlier aborted run left without their parent
-		"delete from `tabCommunication Link` where parenttype = 'Communication' and link_title like %s "
+		"delete from `tabCommunication Link` where parenttype = 'Communication' and link_name like %s "
 		"and parent not in (select name from `tabCommunication`)",
 		f"{PREFIX} name%",
 	)
