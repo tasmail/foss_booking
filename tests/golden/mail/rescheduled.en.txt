@@ -1,0 +1,25 @@
+Acme Studio
+
+Your booking is rescheduled
+
+Hello Anna Example,
+
+Your booking is rescheduled.
+
+Service: Consultation
+Specialist: Sam Specialist
+Date and time: Saturday, 27 February 2027, 08:00 (London, UTC+0)
+Time in our zone: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
+Duration: 30 min
+Place: Main street 1
+
+Manage booking: https://example.com/book/manage?id=SAMPLE&t=preview
+Cancel booking: https://example.com/book/manage?id=SAMPLE&t=preview&do=cancel
+Reschedule booking: https://example.com/book/manage?id=SAMPLE&t=preview&do=reschedule
+
+You can cancel up to 24 h before the start and reschedule up to 12 h before the start.
+
+-- 
+hello@example.com
+Open Monday to Friday
+You received this e-mail because a booking was made with this address: Acme Studio.

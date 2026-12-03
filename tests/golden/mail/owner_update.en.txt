@@ -1,0 +1,17 @@
+Acme Studio
+
+Booking confirmed
+
+Customer: Anna Example.
+Specialist: Sam Specialist.
+
+Service: Consultation
+Specialist: Sam Specialist
+Date and time: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
+Duration: 30 min
+Place: Main street 1
+
+-- 
+hello@example.com
+Open Monday to Friday
+This is a notice from the booking system of Acme Studio.

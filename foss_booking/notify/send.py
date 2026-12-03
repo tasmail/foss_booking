@@ -1,19 +1,26 @@
 """Queues the mails of a booking (plan 5). Needs a site: covered by `tests/integration`.
 
-Decision on the calendar file (plan finding 11, settled by a real run on the dev bench, Frappe 15.123): `frappe.sendmail`
-builds the message in `frappe.email.email_body` and its `attachments` list takes `fname`, `fcontent` and
-`content_type`. Given `content_type="text/calendar; method=REQUEST"` the part is `Content-Type: text/calendar;
-method=REQUEST; charset="utf-8"` with `Content-Disposition: attachment; filename="invite.ics"`, inside
-`multipart/mixed` next to the `multipart/alternative` text and HTML bodies. The row appears in `Email Queue` with the
-whole message (the calendar file included) in its `message` column. A true `multipart/alternative` `text/calendar` part
-is NOT possible without patching the core (the alternative container is private to `EMail`, and an attachment `parent`
-cannot be named before the message exists), so this module attaches `invite.ics` (the METHOD is in the file AND in the
-part's header, which is what mail clients read) and does not build a custom MIME message. The page of M4 adds the "Add
-to calendar" link.
+Queueing. The mails are queued through `DesignedBuilder`, a small subclass of Frappe's `QueueBuilder`
+(`frappe.email.doctype.email_queue.email_queue`), and NOT through `frappe.sendmail`: `frappe.sendmail` always wraps the
+message in the standard container (`get_formatted_html`: its own style sheet, a footer, a `<p>`) and derives the text
+part from the HTML, which breaks a designed document with its own plain-text alternative. `DesignedBuilder` overrides
+`email_html_content` and `email_text_content` and reads the private attributes `_message` and `_text_content` of the
+builder, so it is coupled to Frappe internals (checked on Frappe 15.123). Before ANY Frappe upgrade the integration
+scenario `zm` (and `r`) must pass; they read the stored message back and fail when the container returns or the text
+part is derived again.
 
-The mails are queued (`now=False`) AFTER the booking transaction was committed: every function here is called by the
-booking core once the unit of work is over, so a rolled back booking (a clash, HTTP 409) queues nothing. Nothing in
-here may break a booking: `notify` catches every failure, logs it and sets `Booking.mail_failed`.
+The calendar file (plan finding 11, settled by a real run on the dev bench): the `attachments` list of the builder
+takes `fname`, `fcontent` and `content_type`. Given `content_type="text/calendar; method=REQUEST"` the part is
+`Content-Type: text/calendar; method=REQUEST; charset="utf-8"` with `Content-Disposition: attachment;
+filename="invite.ics"`, inside `multipart/mixed` next to the `multipart/alternative` text and HTML bodies. The row
+appears in `Email Queue` with the whole message (the calendar file included) in its `message` column. A true
+`multipart/alternative` `text/calendar` part is NOT possible without patching the core, so this module attaches
+`invite.ics` (the METHOD is in the file AND in the part's header, which is what mail clients read). The page of M4
+adds the "Add to calendar" link.
+
+The mails are queued (`process(send_now=False)`) AFTER the booking transaction was committed: every function here is
+called by the booking core once the unit of work is over, so a rolled back booking (a clash, HTTP 409) queues nothing.
+Nothing in here may break a booking: `notify` catches every failure, logs it and sets `Booking.mail_failed`.
 
 The plain token comes from the caller and lives in memory only: it is written into the mail to THAT booker and into
 nothing else (the staff mails carry no link). Where no token is known (a reminder, an approval) the manage link holds
@@ -28,8 +35,9 @@ from datetime import datetime, timezone
 import frappe
 
 from foss_booking.booking_core import logic
-from foss_booking.notify import content
-from foss_booking.rules import KINDS
+from foss_booking.design import tokens as design
+from foss_booking.notify import content, layout
+from foss_booking.rules import KINDS, LANGUAGES
 
 UTC = timezone.utc
 ICS_NAME = "invite.ics"
@@ -102,31 +110,96 @@ def _within_rate_limit(doc, settings):
 	return not content.limit_exceeded(count, limit)
 
 
-def _sendmail_args():
-	return inspect.signature(frappe.sendmail).parameters
+def _builder_args():
+	from frappe.email.doctype.email_queue.email_queue import QueueBuilder
+
+	return inspect.signature(QueueBuilder.__init__).parameters
 
 
-def _queue(recipient, subject, html, reference, reply_to, ics, live_link):
+def _designed_builder():
+	"""`QueueBuilder` that sends our message as it is. `frappe.sendmail` wraps every message in the standard
+	container (its own style sheet, a footer, a `<p>`) and derives the text part from the HTML; the designed mail is a
+	whole document with its own text alternative, so those two steps are skipped. Everything else is Frappe's."""
+	from frappe.email.doctype.email_queue.email_queue import QueueBuilder
+
+	class DesignedBuilder(QueueBuilder):
+		def email_html_content(self):
+			return self._message
+
+		def email_text_content(self):
+			return self._text_content or ""
+
+	return DesignedBuilder
+
+
+def _queue(recipient, mail, reference, reply_to, ics, live_link):
+	"""Queue one designed mail (`content.Mail`) for one recipient; the Email Queue row is returned, nothing is sent."""
 	extra = {}
-	if live_link and "redact_message_after_send" in _sendmail_args():
+	if live_link and "redact_message_after_send" in _builder_args():
 		extra["redact_message_after_send"] = True
 	attachments = (
 		[{"fname": ICS_NAME, "fcontent": ics[0], "content_type": f"text/calendar; method={ics[1]}"}]
 		if ics
 		else None
 	)
-	return frappe.sendmail(
+	builder = _designed_builder()(
 		recipients=[recipient],
-		subject=subject,
-		message=html,
+		subject=mail.subject,
+		message=mail.html,
+		text_content=mail.text,
 		reply_to=reply_to or None,
 		attachments=attachments,
 		reference_doctype=reference[0],
 		reference_name=reference[1],
 		add_unsubscribe_link=0,
-		delayed=True,
-		now=False,
 		**extra,
+	)
+	return builder.process(send_now=False)
+
+
+def _design(settings, language):
+	"""The design tokens with the owner's brand colour and logo, and the footer line of the language (the text of the
+	default language when this one is empty)."""
+	base = frappe.utils.get_url()
+	tokens = design.apply_brand(
+		design.default_tokens(), settings.brand_colour, settings.logo, settings.business_name, base
+	)
+	texts = {code: settings.get(f"footer_text_{code}") for code in LANGUAGES}
+	return tokens, content.pick_footer(texts, language, settings.default_language)
+
+
+def _context(doc, settings, kind, audience, language, links, names, zones, own_prefix):
+	"""The `layout.MailContext` of a mail: tokens, footer, summary of the booking and the policy of its service."""
+	tokens, footer = _design(settings, language)
+	event = frappe.get_cached_doc("Booking Event Type", doc.event_type)
+	place = doc.location_snapshot or ""
+	video = place if event.location_type == "Video link" else ""
+	start, end = (
+		logic.from_db(frappe.utils.get_datetime(doc.start_utc)),
+		logic.from_db(frappe.utils.get_datetime(doc.end_utc)),
+	)
+	summary = layout.Summary(
+		service=content.clean_line(_translated("Booking Event Type", doc.event_type, "title", language)),
+		specialists=tuple(content.clean_line(name) for name in names),
+		start=start,
+		end=end,
+		booker_zone=zones[0],
+		business_zone=zones[1],
+		duration_minutes=doc.duration_minutes or 0,
+		place=content.clean_line(place, 1000),
+		video_link=content.clean_line(video, 1000),
+	)
+	return layout.MailContext(
+		language=language,
+		business_name=content.clean_line(settings.business_name),
+		contact_email=content.clean_line(settings.contact_email),
+		footer_text=footer,
+		tokens=tokens,
+		summary=summary,
+		links=links,
+		own_prefix=own_prefix,
+		cancel_cutoff_hours=event.cancel_cutoff_hours,
+		reschedule_cutoff_hours=event.reschedule_cutoff_hours,
 	)
 
 
@@ -189,7 +262,7 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 	values = content.text_values(
 		doc.booker_name,
 		_translated("Booking Event Type", doc.event_type, "title", lang),
-		content.format_local(start, zone, business_zone or "UTC"),
+		content.format_local(start, zone, business_zone or "UTC", lang),
 		doc.location_snapshot,
 		", ".join(_translated("Booking Specialist", s, "title", lang) for s, _t, _e in people),
 		settings.business_name,
@@ -198,12 +271,16 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 	)
 	rows = [(r.kind, r.language, r.subject, r.body) for r in settings.email_texts]
 	own_prefix = f"{frappe.utils.get_url().rstrip('/')}/{(settings.public_route or 'book').strip('/')}/"
-	subject, plain, html = content.render_mail(rows, kind, language, values, own_prefix)
-	ics = _calendar_file(doc, settings, kind, audience, people, values, plain, lang, links, start, end)
+	names = [_translated("Booking Specialist", s, "title", lang) for s, _t, _e in people]
+	context = _context(
+		doc, settings, kind, audience, lang, links, names, (zone, business_zone or "UTC"), own_prefix
+	)
+	mail = content.build_mail(rows, kind, language, values, context)
+	ics = _calendar_file(doc, settings, kind, audience, people, values, mail.body, lang, links, start, end)
 	reply_to = settings.contact_email if audience == content.BOOKER else None
 	queued = []
 	for recipient in recipients:
-		row = _queue(recipient, subject, html, ("Booking", doc.name), reply_to, ics, live)
+		row = _queue(recipient, mail, ("Booking", doc.name), reply_to, ics, live)
 		if row:
 			queued.append(row.name)
 	return queued
@@ -249,11 +326,20 @@ def send_data_link(request, address, kind, booker_name, nonce, language):
 	values = content.text_values(booker_name, "", "", "", "", settings.business_name, data_link=link)
 	rows = [(r.kind, r.language, r.subject, r.body) for r in settings.email_texts]
 	own_prefix = f"{frappe.utils.get_url().rstrip('/')}/{route}/"
-	subject, _plain, html = content.render_mail(rows, kind, chain, values, own_prefix)
+	tokens, footer = _design(settings, chain[0])
+	context = layout.MailContext(
+		language=chain[0],
+		business_name=content.clean_line(settings.business_name),
+		contact_email=content.clean_line(settings.contact_email),
+		footer_text=footer,
+		tokens=tokens,
+		links={"data_link": link},
+		own_prefix=own_prefix,
+	)
+	mail = content.build_mail(rows, kind, chain, values, context)
 	row = _queue(
 		address,
-		subject,
-		html,
+		mail,
 		("Booking Data Request", request),
 		settings.contact_email,
 		None,

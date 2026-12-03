@@ -430,3 +430,75 @@ Internal notes of the staff. Never shown to the booker and never exported; erase
 Staff notes,Нотатки персоналу
 The note the booker typed. It is exported to the booker on request and erased with the booking.,"Примітка, яку ввів клієнт. Вивантажується клієнту на його прохання й видаляється разом із записом."
 The text of {kind} must contain the placeholder {placeholder}.,Текст «{kind}» має містити {placeholder}.
+1 to 3 days,Від 1 до 3 днів
+3 to 8 days,Від 3 до 8 днів
+31 days or more,31 день і більше
+8 to 31 days,Від 8 до 31 дня
+A public image: it is shown in the header of every e-mail.,Публічне зображення: воно показується в шапці кожного листа.
+Available (minutes),Доступно (хвилин)
+Average (days),Середнє (днів)
+Booked (minutes),Заброньовано (хвилин)
+Booking Confirmation Slip,Підтвердження запису (талон)
+Booking Day List,Перелік записів дня
+Booking Lead Time,Завчасність запису
+Booking List,Список записів
+Booking confirmation,Підтвердження запису
+Bookings,Записи
+Bookings by Period,Записи за періодами
+Bookings by Service,Записи за послугами
+Bookings by Specialist,Записи за спеціалістами
+Bookings per Day,Записи за днями
+Bookings today,Записи на сьогодні
+Brand colour,Колір бренду
+Cancellations and No-shows,Скасування та неявки
+Choose a range of at most {days} days.,Оберіть період не довший за {days} днів.
+Choose an e-mail kind from the list.,Оберіть вид листа зі списку.
+Choose the business time zone in Booking Settings first.,Спершу оберіть часовий пояс бізнесу в налаштуваннях запису.
+Created ({0}),Створено ({0})
+Date and time,Дата й час
+Day list,Записи на день
+Design,Дизайн
+E-mail kind,Вид листа
+Free (minutes),Вільно (хвилин)
+From date,З дати
+Group by,Групувати за
+Last 30 days,Останні 30 днів
+Late payment,Оплата із запізненням
+Lead time (days),Попередність (днів)
+Less than 1 day,Менше 1 дня
+Load (%),Завантаження (%)
+Load by Specialist,Завантаження спеціалістів
+Logo,Логотип
+Median (days),Медіана (днів)
+Needs Attention,Потребує уваги
+No-show rate (%),Частка неявок (%)
+"No-show rate, 30 days","Частка неявок, 30 днів"
+Only a Booking Manager can preview e-mails.,Переглядати листи може лише менеджер запису.
+Only the first {rows} rows are shown; narrow the filters.,Показано лише перші {rows} рядків; звузьте фільтри.
+Period,Період
+Preview e-mail,Попередній перегляд листа
+Reference,Номер запису
+Reports,Звіти
+Shortcuts,Ярлики
+Start ({0}),Початок ({0})
+The ERPNext link failed,Не вдалося зв’язати з ERPNext
+The e-mail was not sent,Лист не надіслано
+The logo must be a public image: an address starting with https:// or a file of this site.,Логотип має бути публічним зображенням: адреса на https:// або файл цього сайту.
+"The look of the e-mails (and, later, of the public pages). The colour is made readable automatically.",Вигляд листів (а згодом і публічних сторінок). Колір автоматично робиться читабельним.
+The time zone rules changed,Змінилися правила часового поясу
+Time in your zone,Час у вашому поясі
+To date,До дати
+Today,Сьогодні
+Total,Усього
+Upcoming 7 days,Найближчі 7 днів
+Upcoming Day List,Записи на день
+You are not allowed to print this booking.,Вам не дозволено друкувати цей запис.
+You are not allowed to read the booking reports.,Вам не дозволено читати звіти запису.
+{colour} is not a colour like #b3261e.,"{colour} не схоже на колір, наприклад #b3261e."
+Footer text (English),Текст у підвалі листа (англійською)
+Footer text (Russian),Текст у підвалі листа (російською)
+Footer text (Ukrainian),Текст у підвалі листа (українською)
+"Shown at the bottom of every e-mail in that language. If a language is empty, the text of the default language is used.","Показується внизу кожного листа цією мовою. Якщо для мови нічого не вписано, береться текст мови за замовчуванням."
+The logo file is too large; use an image of at most 1 MB.,Файл логотипа завеликий; використайте зображення до 1 МБ.
+"The logo must be a PNG, JPG, GIF or WEBP image; mail programs do not show SVG.","Логотип має бути зображенням PNG, JPG, GIF або WEBP; поштові програми не показують SVG."
+Duration,Тривалість

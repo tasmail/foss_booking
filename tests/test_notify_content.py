@@ -377,13 +377,21 @@ def test_an_address_with_a_line_end_is_refused_by_the_writer():
 
 
 def test_the_start_is_shown_in_the_booker_zone_with_its_name():
-	assert content.format_local(START, "Asia/Tokyo", "Europe/Kyiv") == "2027-03-01 18:00 (Asia/Tokyo)"
-	assert content.format_local(START, "Europe/Kyiv", "UTC") == "2027-03-01 11:00 (Europe/Kyiv)"
+	assert (
+		content.format_local(START, "Asia/Tokyo", "Europe/Kyiv")
+		== "Monday, 1 March 2027, 18:00 (Tokyo, UTC+9)"
+	)
+	assert (
+		content.format_local(START, "Europe/Kyiv", "UTC", "uk")
+		== "понеділок, 1 березня 2027, 11:00 (Kyiv, UTC+2)"
+	)
 
 
 def test_an_unknown_zone_falls_back_to_the_business_zone():
-	assert content.format_local(START, "Mars/Base", "Europe/Kyiv") == "2027-03-01 11:00 (Europe/Kyiv)"
-	assert content.format_local(START, "", "UTC") == "2027-03-01 09:00 (UTC)"
+	assert (
+		content.format_local(START, "Mars/Base", "Europe/Kyiv") == "Monday, 1 March 2027, 11:00 (Kyiv, UTC+2)"
+	)
+	assert content.format_local(START, "", "UTC") == "Monday, 1 March 2027, 09:00 (UTC)"
 
 
 # --- who may receive what ------------------------------------------------------------------------------------------
@@ -520,3 +528,12 @@ def test_the_string_coverage_scan_reads_the_notify_package_and_the_new_labels():
 	found = strings.all_strings()
 	assert "E-mail not sent" in found  # the field of Booking that marks a mail that could not be queued
 	assert "An e-mail of this booking could not be queued; the booking itself is valid." in found
+
+
+def test_a_text_that_frappe_stored_with_entities_is_the_typed_text_and_cannot_make_a_line_end():
+	assert content.clean_line("A &lt;b&gt; &amp; c") == "A <b> & c"
+	assert content.clean_line("a&#13;&#10;Bcc: x&#x0d;&#x0a;b") == "a Bcc: x b"
+	html = content.build_mail(
+		[], "confirmation", ["en"], values(booker_name="&lt;script&gt;x&lt;/script&gt;"), None
+	).html
+	assert "&lt;script&gt;x&lt;/script&gt;" in html and "&amp;lt;" not in html and "<script" not in html

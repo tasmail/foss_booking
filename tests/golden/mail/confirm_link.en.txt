@@ -1,0 +1,21 @@
+Acme Studio
+
+Confirm your e-mail address
+
+Hello Anna Example,
+
+To complete your booking, confirm your address with the button below.
+
+Service: Consultation
+Specialist: Sam Specialist
+Date and time: Saturday, 27 February 2027, 08:00 (London, UTC+0)
+Time in our zone: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
+Duration: 30 min
+Place: Main street 1
+
+Confirm e-mail address: https://example.com/book/confirm?id=SAMPLE&t=preview
+
+-- 
+hello@example.com
+Open Monday to Friday
+You received this e-mail because a booking was made with this address: Acme Studio.

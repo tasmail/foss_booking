@@ -51,6 +51,11 @@ omit = [
 	"foss_booking/patches/backfill_created_utc.py",
 	"foss_booking/notify/reminders.py",
 	"foss_booking/notify/send.py",
+	"foss_booking/reports/data.py",
+	"foss_booking/reports/cards.py",
+	"foss_booking/reports/charts.py",
+	"foss_booking/reports/printing.py",
+	"foss_booking/online_booking/report/*/*.py",
 ]
 
 [tool.coverage.report]

@@ -58,6 +58,18 @@ def _future(names, now):
 	)
 
 
+def _has_refund_todo(name):
+	"""Whether the booking already has the refund ToDo (its description starts with the reserved marker); a staff
+	ToDo about the booking is not one, whoever it is assigned to."""
+	return bool(
+		frappe.db.sql(
+			"""select 1 from `tabToDo` where reference_type = 'Booking' and reference_name = %(name)s
+			and left(ifnull(description, ''), %(size)s) = %(marker)s limit 1""",
+			{"name": name, "size": len(privacy.REFUND_MARKER), "marker": privacy.REFUND_MARKER},
+		)
+	)
+
+
 def _cancel_future(names, now):
 	"""Step 0. A booking that cannot be cancelled (it moved on meanwhile) is simply redacted."""
 	for row in _future(names, now):
@@ -65,16 +77,15 @@ def _cancel_future(names, now):
 			service.cancel_booking(row.name, by="Staff", reason=_("Erasure of the booker's data"))
 		except BookingError:
 			continue
-		if privacy.is_paid(row) and not frappe.db.exists(
-			"ToDo", {"reference_type": "Booking", "reference_name": row.name}
-		):
+		if privacy.is_paid(row) and not _has_refund_todo(row.name):
 			frappe.get_doc(
 				{
 					"doctype": "ToDo",
-					"description": _(privacy.MSG_REFUND).format(booking=row.name),
+					"description": f"{privacy.REFUND_MARKER} "
+					+ _(privacy.MSG_REFUND).format(booking=row.name),
 					"reference_type": "Booking",
 					"reference_name": row.name,
-					"role": "Booking Manager",  # the marker of this ToDo: the erasure keeps it
+					"role": "Booking Manager",  # who sees it; the keeper is the marker in the description
 				}
 			).insert(ignore_permissions=True)
 		frappe.db.commit()
@@ -239,9 +250,12 @@ def erase_bookings(names, request=None, now=None):
 		frappe.db.delete("Communication Link", {"parent": ["in", communications]})
 	for doctype, name_column, type_column in LINKED:
 		frappe.db.delete(doctype, {name_column: ["in", names], type_column: "Booking"})
-	# free-text ToDos of the staff about the booking; the refund ToDo of this module (no personal data) carries the role
-	frappe.db.delete(
-		"ToDo", {"reference_type": "Booking", "reference_name": ["in", names], "role": ["is", "not set"]}
+	# free-text ToDos of the staff about the booking; only the refund ToDo of this module (no personal data), whose
+	# description starts with the reserved marker, is kept - a role on a ToDo does not keep it
+	frappe.db.sql(
+		"""delete from `tabToDo` where reference_type = 'Booking' and reference_name in %(names)s
+		and left(ifnull(description, ''), %(size)s) != %(marker)s""",
+		{"names": tuple(names), "size": len(privacy.REFUND_MARKER), "marker": privacy.REFUND_MARKER},
 	)
 	if frappe.db.table_exists("Webhook Request Log"):
 		frappe.db.delete("Webhook Request Log", {"reference_document": ["in", names]})

@@ -14,7 +14,7 @@ frappe.listview_settings["Booking"] = {
 					{ fieldname: "booker_name", fieldtype: "Data", label: __("Customer name"), reqd: 1 },
 					{ fieldname: "booker_email", fieldtype: "Data", options: "Email", label: __("Customer e-mail"), reqd: 1 },
 					{ fieldname: "booker_phone", fieldtype: "Data", options: "Phone", label: __("Customer phone") },
-					{ fieldname: "notes", fieldtype: "Small Text", label: __("Notes") },
+					{ fieldname: "notes", fieldtype: "Small Text", label: __("Booker note") },
 					{ fieldname: "override", fieldtype: "Check", label: __("Ignore minimum notice and working hours") },
 				],
 				primary_action_label: __("Create booking"),

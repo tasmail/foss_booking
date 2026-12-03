@@ -10,7 +10,7 @@ expiry and `activate_booking`, g cancel and reschedule, h seats, i ERPNext link,
 the database, l staff action and Specialist actions, m limits, tokens, webhook, approval, n schema and job, o guards and hostile input, p limits under parallel requests; and (M3b)
 q every mail kind in the Email Queue with its recipients, language, ICS and token link, r no mail on a clash and a failing
 queue leaves the booking, s reminders exactly once with parallel workers, t purge, hostile names, rate limit, u reminders and purge on a site with an east and a west system zone, v a reschedule that
-changes the specialist and one to the same time; (M3c) w the SSRF matrix and the limits of the feed fetcher on a local HTTPS server, x the feed into the slots, the fail policy, the job, the Desk button and the final re-check of book, y guest requests, links, export and rate limits, z erasure (every table, a crash after each step, the owner's choices), zc two confirms and two jobs at the same moment, za the retention and purge job, zb the tz recheck. The
+changes the specialist and one to the same time; (M3c) w the SSRF matrix and the limits of the feed fetcher on a local HTTPS server, x the feed into the slots, the fail policy, the job, the Desk button and the final re-check of book, y guest requests, links, export and rate limits, z erasure (every table, a crash after each step, the owner's choices), zc two confirms and two jobs at the same moment, za the retention and purge job, zb the tz recheck; (M3d) zm the designed mail in the Email Queue, zn the Preview e-mail action, zr the seven script reports (numbers, permissions, CSV), zx EXPLAIN of the report queries on 50 000 rows, zw the Workspace with its number cards and charts, zp the print formats, zo the carried-over items of the M3c review. The
 fixtures are named `ZZ ...` and removed at the end. Exit code 1 when a check fails.
 """
 
@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 
 import frappe
 import m3c
+import m3d
 from common import (
 	PREFIX,
 	UTC,
@@ -1731,7 +1732,7 @@ def scenario_q():
 	)
 	R.check(
 		"q ... shows the start in the booker's zone",
-		"(Asia/Tokyo)" in m["plain"] and "16:00" in m["plain"],
+		"(Tokyo, UTC+9)" in m["plain"] and "16:00" in m["plain"],
 		m["plain"][:200],
 	)
 	R.check("q ... no calendar file for a confirm link", m["ics"] is None)
@@ -2040,18 +2041,18 @@ def scenario_r():
 		(len(wins), count("Email Queue") - before),
 	)
 	# a failing queue: the booking stays, the flag is set, the error is logged, the caller gets its result
-	import frappe as fw
+	from frappe.email.doctype.email_queue.email_queue import QueueBuilder
 
-	real, errors = fw.sendmail, count("Error Log", reference_doctype="Booking")
+	real, errors = QueueBuilder.process, count("Error Log", reference_doctype="Booking")
 
 	def broken(*args, **kwargs):
 		raise RuntimeError("queue refused")
 
-	fw.sendmail = broken
+	QueueBuilder.process = broken  # the designed mail is queued through the builder (`notify.send._queue`)
 	try:
 		made = service.book(N["mail_single"], local_slot(7, 9), booker("r4"), specialist=N["mail_a"])
 	finally:
-		fw.sendmail = real
+		QueueBuilder.process = real
 	frappe.db.rollback()
 	doc = frappe.get_doc("Booking", made["name"])
 	R.check(
@@ -2308,7 +2309,12 @@ def scenario_t():
 	R.check(
 		"t ... the HTML holds no <script> tag, the text shows it escaped, `{{ x }}` was not evaluated",
 		"<script>" not in bk["html"] and "&lt;script&gt;" in bk["html"] and "{{ x }}" in bk["plain"],
-		bk["html"][:300],
+		(
+			"<script>" in bk["html"],
+			"&lt;script&gt;" in bk["html"],
+			"{{ x }}" in bk["plain"],
+			bk["html"][bk["html"].find("script") - 80 : bk["html"].find("script") + 80],
+		),
 	)
 	R.check(
 		"t ... the ICS has one valid ATTENDEE for the booker and no injected property",
@@ -2544,6 +2550,13 @@ SCENARIOS = {
 	"za": m3c.guarded(m3c.scenario_za),
 	"zb": m3c.guarded(m3c.scenario_zb),
 	"zd": m3c.guarded(m3c.scenario_zd),
+	"zm": m3d.scenario_zm,
+	"zn": m3d.scenario_zn,
+	"zr": m3d.scenario_zr,
+	"zx": m3d.scenario_zx,
+	"zw": m3d.scenario_zw,
+	"zp": m3d.scenario_zp,
+	"zo": m3d.scenario_zo,
 }
 
 
@@ -2556,6 +2569,7 @@ def main(argv):
 	names = make_fixtures()
 	N.update(names)
 	m3c.bind(R, N, SITE, SITES)
+	m3d.bind(R, N)
 	started, since = time.time(), frappe.utils.now()
 	try:
 		for key in only:

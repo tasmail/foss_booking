@@ -1,0 +1,135 @@
+{
+ "charts": [
+  {
+   "chart_name": "Bookings per Day",
+   "label": "Bookings per Day"
+  },
+  {
+   "chart_name": "Bookings by Service",
+   "label": "Bookings by Service"
+  },
+  {
+   "chart_name": "Bookings by Specialist",
+   "label": "Bookings by Specialist"
+  }
+ ],
+ "content": "[{\"id\":\"86ec9f1a62\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Today</b></span>\",\"col\":12}},{\"id\":\"b398d378d6\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Bookings Today\",\"col\":3}},{\"id\":\"30290d3991\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Upcoming 7 Days\",\"col\":3}},{\"id\":\"836dc0ecfb\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Needs Attention Count\",\"col\":3}},{\"id\":\"39adeb1492\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"No-show Rate 30 Days\",\"col\":3}},{\"id\":\"abe365847a\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"57274e221c\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Last 30 days</b></span>\",\"col\":12}},{\"id\":\"d7b7eee683\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Bookings per Day\",\"col\":4}},{\"id\":\"b4b8804ab3\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Bookings by Service\",\"col\":4}},{\"id\":\"df1534c72b\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Bookings by Specialist\",\"col\":4}},{\"id\":\"e45941932f\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"308cd5a83a\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Shortcuts</b></span>\",\"col\":12}},{\"id\":\"e7a1e8a97f\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking\",\"col\":3}},{\"id\":\"0615b81308\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Event Type\",\"col\":3}},{\"id\":\"43e6601ac9\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Specialist\",\"col\":3}},{\"id\":\"54275094a0\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Availability Schedule\",\"col\":3}},{\"id\":\"5201dd960c\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Settings\",\"col\":3}},{\"id\":\"72ace7ec0b\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"4719aaa582\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Reports</b></span>\",\"col\":12}},{\"id\":\"f5feee6b14\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking List\",\"col\":3}},{\"id\":\"53af41ea82\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Bookings by Period\",\"col\":3}},{\"id\":\"3996650d0a\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Load by Specialist\",\"col\":3}},{\"id\":\"fd95600730\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Cancellations and No-shows\",\"col\":3}},{\"id\":\"4cf7536183\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Lead Time\",\"col\":3}},{\"id\":\"7473064202\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Upcoming Day List\",\"col\":3}},{\"id\":\"066ac9bb7c\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Needs Attention\",\"col\":3}}]",
+ "creation": "2026-12-03 12:00:00.000000",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "calendar",
+ "idx": 0,
+ "indicator_color": "",
+ "is_hidden": 0,
+ "label": "Online Booking",
+ "links": [],
+ "modified": "2026-12-03 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Online Booking",
+ "name": "Online Booking",
+ "number_cards": [
+  {
+   "label": "Bookings today",
+   "number_card_name": "Bookings Today"
+  },
+  {
+   "label": "Upcoming 7 days",
+   "number_card_name": "Upcoming 7 Days"
+  },
+  {
+   "label": "Needs attention",
+   "number_card_name": "Needs Attention Count"
+  },
+  {
+   "label": "No-show rate, 30 days",
+   "number_card_name": "No-show Rate 30 Days"
+  }
+ ],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "roles": [
+  {
+   "role": "Booking Manager"
+  },
+  {
+   "role": "Booking Specialist"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "sequence_id": 40.0,
+ "shortcuts": [
+  {
+   "label": "Booking",
+   "link_to": "Booking",
+   "type": "DocType",
+   "doc_view": "List"
+  },
+  {
+   "label": "Booking Event Type",
+   "link_to": "Booking Event Type",
+   "type": "DocType",
+   "doc_view": "List"
+  },
+  {
+   "label": "Booking Specialist",
+   "link_to": "Booking Specialist",
+   "type": "DocType",
+   "doc_view": "List"
+  },
+  {
+   "label": "Booking Availability Schedule",
+   "link_to": "Booking Availability Schedule",
+   "type": "DocType",
+   "doc_view": "List"
+  },
+  {
+   "label": "Booking Settings",
+   "link_to": "Booking Settings",
+   "type": "DocType",
+   "doc_view": ""
+  },
+  {
+   "label": "Booking List",
+   "link_to": "Booking List",
+   "type": "Report"
+  },
+  {
+   "label": "Bookings by Period",
+   "link_to": "Bookings by Period",
+   "type": "Report"
+  },
+  {
+   "label": "Load by Specialist",
+   "link_to": "Load by Specialist",
+   "type": "Report"
+  },
+  {
+   "label": "Cancellations and No-shows",
+   "link_to": "Cancellations and No-shows",
+   "type": "Report"
+  },
+  {
+   "label": "Booking Lead Time",
+   "link_to": "Booking Lead Time",
+   "type": "Report"
+  },
+  {
+   "label": "Upcoming Day List",
+   "link_to": "Upcoming Day List",
+   "type": "Report"
+  },
+  {
+   "label": "Needs Attention",
+   "link_to": "Needs Attention",
+   "type": "Report"
+  }
+ ],
+ "title": "Online Booking"
+}
