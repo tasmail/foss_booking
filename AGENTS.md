@@ -11,7 +11,7 @@ only: ERPNext, `payments`, `wayforpay` and `frappe_guard` are optional and detec
 (`Booking`) is our DocType and the source of truth, stored as UTC instants; the ERPNext `Event` is a mirror.
 
 Built: the skeleton (milestone M0): hooks, the module, `Booking Settings` with `enabled`, the roles `Booking Manager` and
-`Booking Specialist`, uk and ru translation files, CI. Release 1 = milestones M0 to M5; payments (M6), Google (M7) and
+`Booking Specialist`, uk and ru translation files, CI; the pure engine (milestone M1, `foss_booking/engine/`: slots, DST policy, team modes, ICS, tokens; no `frappe` import). Release 1 = milestones M0 to M5; payments (M6), Google (M7) and
 Microsoft (M8) are later releases and need their own word. Nothing may be public while `Booking Settings.enabled` is off.
 
 ## How work is done
@@ -23,7 +23,7 @@ merge of that head only, and a deploy only on the owner's explicit command. Each
 ## Code rules
 
 - Tabs, line length 110 (`ruff format`, `ruff check`), Python 3.10 and up. Comments and strings in code are English.
-- Every customer-visible string is a translatable string with an entry in `translations/uk.csv` and `translations/ru.csv`
+- Every customer-visible string is a translatable string with an entry in `foss_booking/translations/uk.csv` and `foss_booking/translations/ru.csv`
   (a test checks the coverage). Customer texts carry no technical details.
 - No time estimates in any document. No AI attribution or session links anywhere.
 - Never override core DocTypes or whitelisted methods; never store local wall-clock time without its zone (see the plan,
