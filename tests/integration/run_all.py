@@ -2074,7 +2074,7 @@ def scenario_s():
 	set_settings(enabled=1)
 	# service.cancel one of the three; reminder of the 24 h offset for the rest, run by 8 processes at once
 	service.cancel_booking(made[2]["name"], by="Staff")
-	moment = starts[1] - timedelta(minutes=1430)  # the 24 h moments of the first two starts have passed
+	moment = starts[2] - timedelta(minutes=1430)  # the 24 h moments of all three starts have passed
 	results = run_reminder_workers(SITE, SITES, WORKERS, moment)
 	sent = sum(r[1] or 0 for r in results)
 	errors = [r[2] for r in results if r[2]]
@@ -2100,7 +2100,7 @@ def scenario_s():
 		and "&t=" not in rem[0]["text"],
 	)
 	# the 2 h offset comes later for the same bookings
-	results = run_reminder_workers(SITE, SITES, WORKERS, starts[1] - timedelta(minutes=115))
+	results = run_reminder_workers(SITE, SITES, WORKERS, starts[2] - timedelta(minutes=115))
 	pairs = [len(reminders_of(m["name"])) for m in made[:3]]
 	R.check(
 		"s the 2 h reminder: once more per live booking (8 workers), nothing for the cancelled one",
