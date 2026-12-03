@@ -1,0 +1,276 @@
+"""The pure part of the mails (plan 5): which mails follow an event, the language, the texts, the links, the ICS, the
+reminder window, the rate limit and the purge cutoff. Standard library and the engine only, no Frappe.
+
+Texts are rendered ONLY with `rules.render_text` (a single pass of plain substitution; never Jinja). Every value that
+comes from a booker or the owner is reduced to one clean line first (`clean_line`), so no value can break a header or
+an ICS line. The HTML body is made from the finished plain text in ONE function, `to_html`: the whole text is
+HTML-escaped, then only the addresses of this app's own public pages become links and line ends become `<br>`; nothing
+a booker typed reaches the HTML as markup, and a typed web address stays plain text. The layout of the mail lives in
+`to_html` alone (the text kinds and `render_text` stay as they are), so a designed layout (header, button, booking
+summary, footer, plain-text alternative) replaces that one function without touching the callers.
+"""
+
+import re
+from datetime import timedelta
+from html import escape
+from urllib.parse import quote, urlencode
+
+from foss_booking.default_texts import TEXTS
+from foss_booking.engine.ics import Attendee, IcsEvent
+from foss_booking.engine.tz import resolve_zone
+from foss_booking.rules import KINDS, LANGUAGES, render_text
+
+BOOKER, STAFF = "booker", "staff"
+# Who receives each text kind. A reschedule also tells the staff (their calendars move with the new ICS).
+AUDIENCES = {
+	"confirmation": (BOOKER,),
+	"reminder": (BOOKER,),
+	"cancelled": (BOOKER,),
+	"rescheduled": (BOOKER, STAFF),
+	"owner_new": (STAFF,),
+	"owner_cancelled": (STAFF,),
+	"owner_update": (STAFF,),
+	"confirm_link": (BOOKER,),
+	"manage_link": (BOOKER,),
+}
+# The ICS method of a kind; a kind that is not listed carries no calendar file.
+ICS_METHODS = {
+	"confirmation": "REQUEST",
+	"rescheduled": "REQUEST",
+	"owner_new": "REQUEST",
+	"owner_update": "REQUEST",
+	"cancelled": "CANCEL",
+	"owner_cancelled": "CANCEL",
+}
+# The mails that follow an event of a booking, in the order they are queued.
+STAGES = {
+	"hold": (
+		"confirm_link",
+	),  # the booker must confirm the address first: the ONLY mail an unverified address gets
+	"waiting": ("owner_new",),  # the address is confirmed, the owner decides
+	"confirmed": ("confirmation", "owner_new"),
+	"approved": ("confirmation", "owner_update"),  # the owner approved: the staff files change to CONFIRMED
+	"cancelled": ("cancelled", "owner_cancelled"),
+	"rescheduled": ("rescheduled",),
+	"manage": ("manage_link",),  # a new token after a move of a booking that is not confirmed yet
+	"reminder": ("reminder",),
+}
+LINK_LABELS = {  # the cancel and reschedule lines of the ICS description, in the booker's language
+	"uk": ("Скасувати", "Перенести"),
+	"ru": ("Отменить", "Перенести"),
+	"en": ("Cancel", "Reschedule"),
+}
+MAX_LINE = 200
+REMINDER_GRACE_MINUTES = (
+	120  # a reminder is still sent this long after its moment (a missed run); never after the start
+)
+RATE_WINDOW_SECONDS = 24 * 3600
+PURGE_KEEP_STATUSES = ("Sending",)  # an Email Queue row that is being sent is never purged
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f  ]+")
+_URL = re.compile(r"https?://[^\s<]+")
+
+
+# --- language and text -------------------------------------------------------------------------------------------
+
+
+def language_chain(booker_language, offered, default):
+	"""The languages tried in order: the booker's (when it is offered), the default of the settings, English."""
+	chain = []
+	if booker_language in LANGUAGES and (not offered or booker_language in offered):
+		chain.append(booker_language)
+	for language in (default, "en"):
+		if language in LANGUAGES and language not in chain:
+			chain.append(language)
+	return chain
+
+
+def pick_text(rows, kind, chain):
+	"""`(subject, body)` of a kind: for each language of the chain the owner's row (both parts filled), else the
+	shipped default of that language. `rows` are `(kind, language, subject, body)`."""
+	if kind not in KINDS:
+		raise ValueError(f"unknown kind: {kind!r}")
+	edited = {
+		(k, lang): (subject, body)
+		for k, lang, subject, body in rows
+		if (subject or "").strip() and (body or "").strip()
+	}
+	for language in chain:
+		if (kind, language) in edited:
+			return edited[(kind, language)]
+		if kind in TEXTS.get(language, {}):
+			return TEXTS[language][kind]
+	return TEXTS["en"][kind]
+
+
+def clean_line(value, limit=MAX_LINE):
+	"""One plain line: control characters (line ends included) become spaces, runs of white space collapse, the
+	ends are trimmed, the length is capped. Anything can be typed by a booker; a header or an ICS line never breaks."""
+	text = " ".join(_CONTROL.sub(" ", str(value if value is not None else "")).split())
+	return text[:limit].rstrip()
+
+
+def text_values(
+	booker_name,
+	event_title,
+	start_local,
+	location,
+	specialist,
+	business_name,
+	manage_link="",
+	confirm_link="",
+):
+	"""The values of the placeholders of `rules.PLACEHOLDERS`, each one clean line."""
+	return {
+		"booker_name": clean_line(booker_name),
+		"event_title": clean_line(event_title),
+		"start_local": clean_line(start_local),
+		"location": clean_line(location),
+		"specialist": clean_line(specialist),
+		"business_name": clean_line(business_name),
+		"manage_link": clean_line(manage_link, 1000),
+		"confirm_link": clean_line(confirm_link, 1000),
+	}
+
+
+def to_html(plain, own_prefix=None):
+	"""The HTML body of a finished plain text: everything is escaped, the addresses that start with `own_prefix` (the
+	public pages of this app) become links, any other address stays plain text, line ends become `<br>`."""
+	own = escape(own_prefix) if own_prefix else None
+
+	def link(match):
+		url = match.group(0)
+		if not own or not url.startswith(own):
+			return url
+		tail = len(url) - len(url.rstrip(".,;:)"))
+		url, rest = (url[:-tail], url[-tail:]) if tail else (url, "")
+		return f'<a href="{url}">{url}</a>{rest}'
+
+	return _URL.sub(link, escape(plain)).replace("\r\n", "\n").replace("\n", "<br>\n")
+
+
+def render_mail(rows, kind, chain, values, own_prefix=None):
+	"""`(subject, plain body, html body)`. Only `render_text` fills the placeholders; the subject is one clean line."""
+	subject, body = pick_text(rows, kind, chain)
+	plain = render_text(body, values)
+	return clean_line(render_text(subject, values)), plain, to_html(plain, own_prefix)
+
+
+# --- links -------------------------------------------------------------------------------------------------------
+
+
+def build_links(base, route, public_id, token=None):
+	"""The addresses of the public pages (placeholders until M4 builds them): `/<route>/manage?id=..&t=..` and its
+	`do=cancel` and `do=reschedule` forms, and `/<route>/confirm?id=..&t=..`. Without a token (a reminder, a notice
+	to the staff) the manage address carries only the id and `confirm_link` is empty: the page offers a new link."""
+	root = f"{base.rstrip('/')}/{route.strip('/')}"
+	query = {"id": public_id}
+	if token:
+		query["t"] = token
+	manage = f"{root}/manage?{urlencode(query, quote_via=quote)}"
+	if not token:
+		return {"manage_link": manage, "confirm_link": "", "cancel_link": "", "reschedule_link": ""}
+	return {
+		"manage_link": manage,
+		"confirm_link": f"{root}/confirm?{urlencode(query, quote_via=quote)}",
+		"cancel_link": f"{manage}&do=cancel",
+		"reschedule_link": f"{manage}&do=reschedule",
+	}
+
+
+def ics_description(plain, language, links):
+	"""The DESCRIPTION of the invitation: the rendered mail text, and the cancel and reschedule addresses (labelled
+	in the booker's language) when the mail carries a live link."""
+	if not links.get("cancel_link"):
+		return plain
+	cancel, move = LINK_LABELS.get(language, LINK_LABELS["en"])
+	return f"{plain}\n\n{cancel}: {links['cancel_link']}\n{move}: {links['reschedule_link']}"
+
+
+# --- the invitation ----------------------------------------------------------------------------------------------
+
+
+def attendee_list(booker_name, booker_email, specialists):
+	"""One ATTENDEE per participant: the booker (needs action, answers requested) and each specialist that has an
+	address (accepted, no answer). `specialists` are `(name, email)`. An address is listed once."""
+	people = [Attendee(email=booker_email, name=clean_line(booker_name), partstat="NEEDS-ACTION", rsvp=True)]
+	seen = {booker_email.lower()}
+	for name, email in specialists:
+		if email and email.lower() not in seen:
+			seen.add(email.lower())
+			people.append(Attendee(email=email, name=clean_line(name), partstat="ACCEPTED", rsvp=False))
+	return tuple(people)
+
+
+def build_event(
+	kind,
+	*,
+	uid,
+	sequence,
+	start,
+	end,
+	stamp,
+	summary,
+	organizer,
+	location,
+	description,
+	attendees,
+	tentative=False,
+):
+	"""The `IcsEvent` of a kind (`ICS_METHODS`): REQUEST (same UID, the booking's sequence) or CANCEL (same UID, the
+	sequence after the cancellation). `start`, `end`, `stamp` are aware; `organizer` is `(name, email)`.
+	`tentative` marks a booking that waits for the owner (STATUS:TENTATIVE)."""
+	return IcsEvent(
+		uid=uid,
+		sequence=sequence,
+		method=ICS_METHODS[kind],
+		start=start,
+		end=end,
+		stamp=stamp,
+		summary=clean_line(summary),
+		organizer_email=organizer[1],
+		organizer_name=clean_line(organizer[0]),
+		location=clean_line(location, 1000),
+		description=description,
+		attendees=attendees,
+		tentative=tentative,
+	)
+
+
+def format_local(start, zone_name, fallback_zone):
+	"""`2027-03-01 14:00 (Europe/Kyiv)`: the start (aware) in the booker's zone, or the fallback zone when it is unknown."""
+	zone = resolve_zone(zone_name, fallback_zone)
+	return f"{start.astimezone(zone).strftime('%Y-%m-%d %H:%M')} ({zone.key})"
+
+
+# --- rules around the mails --------------------------------------------------------------------------------------
+
+
+def booker_may_receive(kind, status, hold_expires_at):
+	"""An address that has not confirmed (a hold with an expiry, or an Expired booking) gets only the confirm link;
+	a reminder goes only to a Confirmed booking."""
+	if status == "Expired" or (status == "Pending confirmation" and hold_expires_at is not None):
+		return kind == "confirm_link"
+	return kind != "reminder" or status == "Confirmed"
+
+
+def limit_exceeded(count, maximum):
+	"""Whether the `count`-th mail of a day to one address is over `maximum` (0 or less = no limit)."""
+	return bool(maximum) and maximum > 0 and count > maximum
+
+
+def reminder_range(now, offset_minutes, grace_minutes=REMINDER_GRACE_MINUTES):
+	"""`(low, high)`: a booking is due for the reminder `offset_minutes` before its start when `low < start <= high`.
+	Its moment `start - offset` has come (`start <= now + offset`), is not older than the grace (a missed run is
+	caught up) and the start is still ahead. Instants, so a day with a clock change is exact."""
+	high = now + timedelta(minutes=offset_minutes)
+	return max(now, high - timedelta(minutes=grace_minutes)), high
+
+
+def reminder_key(booking, offset_minutes, start):
+	"""The key of a reminder: one per booking, offset and START (a moved booking is reminded for its new time)."""
+	return (booking, int(offset_minutes), start.replace(second=0, microsecond=0))
+
+
+def purge_cutoff(now, days):
+	"""The `modified` time before which a stored mail of ours is purged, or None when `days` is 0 or less (keep)."""
+	return now - timedelta(days=days) if days and days > 0 else None

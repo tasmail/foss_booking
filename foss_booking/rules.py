@@ -55,6 +55,7 @@ KINDS = (
 	"rescheduled",
 	"owner_new",
 	"owner_cancelled",
+	"owner_update",
 	"confirm_link",
 	"manage_link",
 )

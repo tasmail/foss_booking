@@ -1,4 +1,4 @@
-"""Default e-mail texts in Ukrainian, Russian and English, eight kinds each (plan 1.2 and 5). Pure data.
+"""Default e-mail texts in Ukrainian, Russian and English, nine kinds each (plan 1.2 and 5). Pure data.
 
 The owner edits them in Booking Settings; the installer adds only the missing (kind, language) pairs, so an edit is
 never overwritten. Placeholders are Jinja variables filled when the mail is built: `booker_name`, `event_title`,
@@ -44,6 +44,12 @@ TEXTS = {
 			(
 				"Запис скасовано: {{ event_title }}, {{ start_local }}.\nКлієнт: {{ booker_name }}.\n"
 				"Спеціаліст: {{ specialist }}."
+			),
+		),
+		"owner_update": (
+			"Запис підтверджено: {{ event_title }}",
+			(
+				"Запис підтверджено: {{ event_title }}, {{ start_local }}.\nКлієнт: {{ booker_name }}.\nСпеціаліст: {{ specialist }}."
 			),
 		),
 		"confirm_link": (
@@ -92,6 +98,12 @@ TEXTS = {
 				"Специалист: {{ specialist }}."
 			),
 		),
+		"owner_update": (
+			"Запись подтверждена: {{ event_title }}",
+			(
+				"Запись подтверждена: {{ event_title }}, {{ start_local }}.\nКлиент: {{ booker_name }}.\nСпециалист: {{ specialist }}."
+			),
+		),
 		"confirm_link": (
 			"Подтвердите ваш адрес",
 			"Здравствуйте, {{ booker_name }}!\n\nЧтобы завершить запись ({{ event_title }}, "
@@ -136,6 +148,12 @@ TEXTS = {
 			(
 				"Booking cancelled: {{ event_title }}, {{ start_local }}.\nCustomer: {{ booker_name }}.\n"
 				"Specialist: {{ specialist }}."
+			),
+		),
+		"owner_update": (
+			"Booking confirmed: {{ event_title }}",
+			(
+				"Booking confirmed: {{ event_title }}, {{ start_local }}.\nCustomer: {{ booker_name }}.\nSpecialist: {{ specialist }}."
 			),
 		),
 		"confirm_link": (

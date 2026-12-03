@@ -31,6 +31,7 @@ from foss_booking.booking_core.payload import webhook_payload
 from foss_booking.engine import get_slots, hash_token, issue_token, resolve_zone, verify_token
 from foss_booking.engine.tokens import new_public_id
 from foss_booking.engine.tz import UTC
+from foss_booking.notify import send as notify
 
 RESCHEDULABLE = (logic.PENDING_CONFIRMATION, logic.CONFIRMED, logic.NEEDS_ATTENTION)
 NO_TOKEN_HASH = hash_token("no booking")  # compared when the booking is unknown, so the work is the same
@@ -283,6 +284,7 @@ def book(
 	)
 	if result["status"] == logic.CONFIRMED:
 		erp.finalize_confirmation(result["name"])
+	notify.after_book(result)  # after the commit; never raises
 	return result
 
 
@@ -397,7 +399,7 @@ def _activate(name, paid, now):
 		return result
 
 
-def activate_booking(name, paid=False, now=None):
+def activate_booking(name, paid=False, now=None, token=None):
 	"""Confirm a booking, also after its hold ended (plan 2.3), in ONE transaction: expire the foreign over-due holds
 	on its range (H1 - H3), delete its own cells, write them again, then set the status. A clash with a live booking
 	rolls back and takes the failure rule.
@@ -405,10 +407,13 @@ def activate_booking(name, paid=False, now=None):
 	`paid=False` is the e-mail confirmation: a hold status confirms (or waits for the owner's approval), a repeated
 	call is a no-op, an Expired booking is `HoldEnded` ("choose again"). `paid=True` is a payment: it never refuses by
 	status; a free slot gives Confirmed, a taken slot (or a booking cancelled by staff) gives Needs attention with
-	`attention_reason = late_payment` and no cells. Returns `{"name", "status", "changed"}`."""
+	`attention_reason = late_payment` and no cells. Returns `{"name", "status", "changed"}`. `token` is the plain
+	token the booker presented (the link of the mail): it goes into the confirmation mail to him, nowhere else."""
 	result = cells.retry_deadlock(_activate, name, paid, logic.to_db(_aware(now)))
 	if result["changed"] and result["status"] == logic.CONFIRMED:
 		erp.finalize_confirmation(name)
+	if result["changed"]:
+		notify.after_status(name, result["status"], token)
 	return result
 
 
@@ -422,11 +427,14 @@ def approve_booking(name):
 				raise BookingError(MSG_NO_APPROVAL)
 			doc = _locked(name)
 			doc.status = logic.CONFIRMED
+			# the files of the waiting booking (TENTATIVE) become CONFIRMED: a new revision
+			doc.ics_sequence = (doc.ics_sequence or 0) + 1
 			doc.save(ignore_permissions=True)
 			return _result(doc)
 
 	result = cells.retry_deadlock(work)
 	erp.finalize_confirmation(name)
+	notify.after_approve(name)
 	return result
 
 
@@ -444,13 +452,19 @@ def cancel_booking(name, by="Staff", reason="", now=None):
 	"""Cancel a booking: its cells are released in the same transaction, `ics_sequence` + 1, the mirror Event is
 	removed. `by` is "Booker" (the cutoff applies) or "Staff"."""
 	now = logic.to_db(_aware(now))
+	told = []  # the booker had confirmed the address: he and the staff are told
 
 	def work():
+		told.clear()
 		with cells.unit_of_work():
 			cells.lock_bookings([name])
 			doc = _locked(name)
 			logic.check_transition(doc.status, logic.CANCELLED)
 			_cutoff(doc, "cancel_cutoff_hours", by, now)
+			if doc.status in (logic.CONFIRMED, logic.NEEDS_ATTENTION) or (
+				doc.status == logic.PENDING_CONFIRMATION and doc.hold_expires_at is None
+			):
+				told.append(True)
 			cells.delete_cells([name])
 			doc.status, doc.hold_expires_at = logic.CANCELLED, None
 			doc.cancelled_by, doc.cancel_reason = by, reason or ""
@@ -460,6 +474,8 @@ def cancel_booking(name, by="Staff", reason="", now=None):
 
 	result = cells.retry_deadlock(work)
 	erp.drop_mirror(name)
+	if told:
+		notify.after_cancel(name)
 	return result
 
 
@@ -516,6 +532,8 @@ def _reschedule(name, start, by, override, now):
 			raise BookingError(MSG_NOT_CHANGEABLE, current=doc.status)
 		if doc.status in logic.HOLDS and doc.hold_expires_at and get_datetime(doc.hold_expires_at) < db_now:
 			raise HoldEnded  # the hold is over: the expiry job would expire it, so it cannot be moved
+		if get_datetime(doc.start_utc) == db_start:  # the same time: nothing changes, no token, no mail
+			return {**_result(doc, False), "token": None, "left": []}
 		_cutoff(doc, "reschedule_cutoff_hours", by, db_now)
 		cells.delete_cells([name])
 		for plan, win in zip(plans, wins, strict=True):
@@ -546,15 +564,18 @@ def _reschedule(name, start, by, override, now):
 		if doc.status == logic.NEEDS_ATTENTION:  # staff chose a new time
 			doc.status, doc.attention_reason = logic.CONFIRMED, None
 		doc.save(ignore_permissions=True)
-		return {**_result(doc), "token": issued.token}
+		left = [s for s in dict.fromkeys(current) if s not in {n for n, _ in plan}]  # no longer take part
+		return {**_result(doc), "token": issued.token, "left": left}
 
 
 def reschedule_booking(name, new_start, by="Staff", override=False, now=None):
 	"""Move a booking to `new_start`: the SAME Booking (same `ics_uid`), `ics_sequence` + 1, a new token (returned
 	once), the old cells deleted and the new ones inserted in ONE transaction; a clash rolls back and leaves the old
-	time. The same specialist is tried first. Returns `{"name", "status", "changed", "token"}`."""
+	time. The same specialist is tried first. Returns `{"name", "status", "changed", "token", "left"}` (`left`: the
+	specialists that no longer take part). A move to the SAME time changes nothing: `changed` false, no token."""
 	result = cells.retry_deadlock(_reschedule, name, _aware(new_start), by, override, _aware(now))
 	erp.sync_mirror(name)
+	notify.after_reschedule(result)
 	return result
 
 

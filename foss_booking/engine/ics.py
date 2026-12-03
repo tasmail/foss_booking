@@ -41,6 +41,7 @@ class IcsEvent:
 	location: str = ""
 	description: str = ""
 	attendees: tuple = ()
+	tentative: bool = False  # STATUS:TENTATIVE (a booking that waits for the owner); ignored for CANCEL
 
 
 def escape_text(value):
@@ -135,7 +136,8 @@ def write_ics(event):
 		cn = f"CN={_quote_param(person.name)};" if person.name else ""
 		rsvp = "TRUE" if person.rsvp else "FALSE"
 		lines.append(f"ATTENDEE;{cn}PARTSTAT={person.partstat};RSVP={rsvp}:mailto:{person.email}")
-	lines.append("STATUS:CANCELLED" if event.method == "CANCEL" else "STATUS:CONFIRMED")
+	status = "CANCELLED" if event.method == "CANCEL" else "TENTATIVE" if event.tentative else "CONFIRMED"
+	lines.append(f"STATUS:{status}")
 	lines += ["END:VEVENT", "END:VCALENDAR"]
 	return "".join(fold_line(line) + CRLF for line in lines)
 

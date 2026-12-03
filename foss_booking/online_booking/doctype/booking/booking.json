@@ -61,6 +61,8 @@
   "links_section",
   "event",
   "erp_link_failed",
+  "created_utc",
+  "mail_failed",
   "external_events",
   "rescheduled_from",
   "cancelled_by",
@@ -480,6 +482,24 @@
    "no_copy": 1,
    "permlevel": 1,
    "description": "The customer, Lead or calendar entry could not be linked; the booking itself is valid."
+  },
+  {
+   "fieldname": "created_utc",
+   "fieldtype": "Datetime",
+   "label": "Created (UTC)",
+   "read_only": 1,
+   "no_copy": 1,
+   "permlevel": 1,
+   "description": "Naive datetime that is UTC by definition."
+  },
+  {
+   "fieldname": "mail_failed",
+   "fieldtype": "Check",
+   "label": "E-mail not sent",
+   "read_only": 1,
+   "no_copy": 1,
+   "permlevel": 1,
+   "description": "An e-mail of this booking could not be queued; the booking itself is valid."
   },
   {
    "fieldname": "external_events",

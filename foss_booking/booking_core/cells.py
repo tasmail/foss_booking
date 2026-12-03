@@ -70,10 +70,17 @@ def ensure_cell_constraint():
 	return True
 
 
+REMINDER_UNIQUE = "unique_booking_reminder"
+
+
 def ensure_schema():
-	"""The unique key of the cell table and the `(status, start_utc)` index of the jobs; both idempotent."""
+	"""The unique key of the cell table, the `(status, start_utc)` index of the jobs and the unique key of the
+	reminder log (one reminder per booking, offset and start); all idempotent."""
 	ensure_cell_constraint()
 	frappe.db.add_index("Booking", ["status", "start_utc"])
+	frappe.db.add_unique(
+		"Booking Reminder Log", ["booking", "offset_minutes", "start_utc"], constraint_name=REMINDER_UNIQUE
+	)
 
 
 # --- transactions ------------------------------------------------------------------------------------------------
