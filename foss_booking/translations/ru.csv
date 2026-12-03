@@ -388,3 +388,4 @@ This service does not exist.,Такой услуги не существует.
 "A booking is changed with the buttons Approve, Cancel booking, Mark as completed and Mark as no-show; its status, time, specialist and seat cannot be edited.","Запись изменяют кнопками «Подтвердить», «Отменить запись», «Отметить выполненной» и «Отметить неявку»; её статус, время, специалиста и место редактировать нельзя."
 E-mail not sent,Письмо не отправлено
 An e-mail of this booking could not be queued; the booking itself is valid.,Письмо этой записи не удалось поставить в очередь; сама запись действительна.
+Created (UTC),Создано (UTC)

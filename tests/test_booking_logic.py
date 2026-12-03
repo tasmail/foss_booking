@@ -600,3 +600,19 @@ def test_expire_locked_with_nothing_over_writes_nothing(db):
 
 	assert cells.expire_locked({"a": ("Pending confirmation", D + timedelta(minutes=5))}, D) == []
 	assert cells.expire_locked({}, D) == [] and db == []
+
+
+@pytest.mark.parametrize(
+	("zone", "local", "utc"),
+	[
+		("Europe/Kyiv", datetime(2027, 1, 10, 12, 0), datetime(2027, 1, 10, 10, 0)),
+		("Europe/Kyiv", datetime(2027, 7, 10, 12, 0), datetime(2027, 7, 10, 9, 0)),
+		("America/New_York", datetime(2027, 1, 10, 12, 0), datetime(2027, 1, 10, 17, 0)),
+		("America/New_York", datetime(2027, 7, 10, 12, 0), datetime(2027, 7, 10, 16, 0)),
+		("UTC", datetime(2027, 7, 10, 12, 0), datetime(2027, 7, 10, 12, 0)),
+		("Europe/Kyiv", datetime(2027, 3, 28, 3, 30), datetime(2027, 3, 28, 1, 0)),  # inside the spring gap
+	],
+)
+def test_creation_of_the_system_zone_becomes_utc_for_the_backfill(zone, local, utc):
+	assert logic.creation_to_utc(local, zone) == utc
+	assert logic.creation_to_utc(local, zone).tzinfo is None

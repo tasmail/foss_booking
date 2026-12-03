@@ -75,6 +75,13 @@ def to_db(instant):
 	return instant.astimezone(UTC).replace(tzinfo=None)
 
 
+def creation_to_utc(value, zone_name):
+	"""A `creation` of the database (a naive wall-clock time of the system zone `zone_name`) as a naive UTC datetime:
+	the backfill of `Booking.created_utc` for rows made before the field existed. An ambiguous or missing local time
+	takes the first instant."""
+	return first_instant(load_zone(zone_name), value).astimezone(UTC).replace(tzinfo=None)
+
+
 def from_db(value):
 	"""A naive UTC datetime of the database as an aware UTC datetime."""
 	return value.replace(tzinfo=UTC)

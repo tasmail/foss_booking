@@ -39,6 +39,7 @@ omit = [
 	"foss_booking/booking_core/loader.py",
 	"foss_booking/booking_core/service.py",
 	"foss_booking/notify/purge.py",
+	"foss_booking/patches/backfill_created_utc.py",
 	"foss_booking/notify/reminders.py",
 	"foss_booking/notify/send.py",
 ]

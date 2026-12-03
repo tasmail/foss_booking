@@ -46,7 +46,7 @@ def _due(offset, now):
 		left join `tabBooking Reminder Log` l on l.booking = b.name and l.offset_minutes = %(offset)s
 			and l.start_utc = b.start_utc
 		where b.status = 'Confirmed' and b.start_utc > %(low)s and b.start_utc <= %(high)s
-			and b.creation <= date_sub(b.start_utc, interval %(offset)s minute) and l.name is null
+			and b.created_utc <= date_sub(b.start_utc, interval %(offset)s minute) and l.name is null
 		order by b.start_utc limit %(limit)s""",
 		{"offset": offset, "low": low, "high": high, "limit": BATCH},
 	)
@@ -83,8 +83,7 @@ def send_reminders(now=None):
 			if (
 				current and current[0] == logic.CONFIRMED and current[1] == start
 			):  # not cancelled or moved meanwhile
-				send.notify(name, "reminder")
-				queued += 1
+				queued += 1 if send.notify(name, "reminder") else 0
 	if more:
 		frappe.enqueue(
 			"foss_booking.notify.reminders.send_reminders",

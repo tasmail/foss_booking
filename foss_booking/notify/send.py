@@ -47,12 +47,13 @@ def _translated(doctype, name, field, language):
 	return doc.get(field) or ""
 
 
-def _participants(name):
-	"""`[(specialist, title, e-mail of its user or None)]` of the booking, each specialist once."""
+def _participants(name, only=None):
+	"""`[(specialist, title, e-mail of its user or None)]` of the booking, each specialist once; `only` names the
+	specialists to describe instead (those that left after a reschedule)."""
 	from foss_booking.booking_core.service import participants
 
 	found, seen = [], set()
-	for specialist, _seat in participants(name):
+	for specialist, _seat in [(n, 1) for n in only] if only is not None else participants(name):
 		if specialist in seen:
 			continue
 		seen.add(specialist)
@@ -73,9 +74,9 @@ def _organizer(settings):
 	return settings.business_name or "", address or ""
 
 
-def _staff_recipients(settings, people):
+def _staff_recipients(settings, people, owner=True):
 	"""The owner (contact address) and, when the setting is on, every participant that has a user address."""
-	addresses = [settings.contact_email] if settings.contact_email else []
+	addresses = [settings.contact_email] if owner and settings.contact_email else []
 	if settings.notify_specialist:
 		addresses += [email for _name, _title, email in people if email]
 	unique, seen = [], set()
@@ -132,21 +133,23 @@ def _queue(recipient, subject, html, doc, reply_to, ics, live_link):
 # --- one text kind -----------------------------------------------------------------------------------------------
 
 
-def send_for(name, kind, token=None):
+def send_for(name, kind, token=None, left=None):
 	"""Queue the mails of one text kind of a booking (`rules.KINDS`); returns the names of the Email Queue rows.
-	Raises when the queue refuses a mail; the booking core calls `notify`, which never raises."""
+	Raises when the queue refuses a mail; the booking core calls `notify`, which never raises. `left` (specialist
+	names that no longer take part, after a reschedule) limits the mail to those specialists, who are named in it."""
 	if kind not in KINDS:
 		raise ValueError(f"unknown kind: {kind!r}")
 	doc = frappe.get_doc("Booking", name)
 	settings = frappe.get_cached_doc("Booking Settings")
 	queued = []
 	for audience in content.AUDIENCES[kind]:
-		queued += _send_audience(doc, settings, kind, audience, token)
+		if left is None or audience == content.STAFF:
+			queued += _send_audience(doc, settings, kind, audience, token, left)
 	return queued
 
 
-def _send_audience(doc, settings, kind, audience, token):
-	people = _participants(doc.name)
+def _send_audience(doc, settings, kind, audience, token, left=None):
+	people = _participants(doc.name, left)
 	offered = [row.language for row in settings.languages_offered]
 	if audience == content.BOOKER:
 		if doc.erasure_status in ("Erasing", "Erased") or not doc.booker_email:
@@ -156,7 +159,7 @@ def _send_audience(doc, settings, kind, audience, token):
 		recipients = [doc.booker_email]
 		language = content.language_chain(doc.booker_language, offered, settings.default_language)
 	else:
-		recipients = _staff_recipients(settings, people)
+		recipients = _staff_recipients(settings, people, owner=left is None)
 		language = content.language_chain(None, offered, settings.default_language)
 	if not recipients:
 		return []
@@ -191,7 +194,8 @@ def _send_audience(doc, settings, kind, audience, token):
 		links["confirm_link"],
 	)
 	rows = [(r.kind, r.language, r.subject, r.body) for r in settings.email_texts]
-	subject, plain, html = content.render_mail(rows, kind, language, values)
+	own_prefix = f"{frappe.utils.get_url().rstrip('/')}/{(settings.public_route or 'book').strip('/')}/"
+	subject, plain, html = content.render_mail(rows, kind, language, values, own_prefix)
 	ics = _calendar_file(doc, settings, kind, audience, people, values, plain, lang, links, start, end)
 	reply_to = settings.contact_email if audience == content.BOOKER else None
 	queued = []
@@ -223,6 +227,7 @@ def _calendar_file(doc, settings, kind, audience, people, values, plain, lang, l
 		location=values["location"],
 		description=content.ics_description(plain, lang, links),
 		attendees=attendees,
+		tentative=doc.status == logic.PENDING_CONFIRMATION and kind == "owner_new",
 	)
 	from foss_booking.engine.ics import write_ics
 
@@ -234,13 +239,25 @@ def _calendar_file(doc, settings, kind, audience, people, values, plain, lang, l
 
 def notify(name, stage, token=None):
 	"""Queue the mails of a stage (`content.STAGES`) of a booking, each one in its own commit. A failure is logged, sets
-	`Booking.mail_failed` and never reaches the caller: the booking is already committed."""
+	`Booking.mail_failed` and never reaches the caller: the booking is already committed. Returns how many mails
+	were queued (a mail dropped by the rate limit is not counted)."""
+	queued = 0
 	for kind in content.STAGES[stage]:
 		try:
-			send_for(name, kind, token)
+			queued += len(send_for(name, kind, token))
 			frappe.db.commit()
 		except Exception:  # noqa: BLE001 - a mail must never break a booking
 			_failed(name, kind)
+	return queued
+
+
+def notify_left(name, left):
+	"""After a reschedule that changed the specialist: the specialists that left get the cancellation (CANCEL file)."""
+	try:
+		send_for(name, "owner_cancelled", left=left)
+		frappe.db.commit()
+	except Exception:  # noqa: BLE001 - a mail must never break a booking
+		_failed(name, "owner_cancelled")
 
 
 def _failed(name, kind):
@@ -269,7 +286,7 @@ def after_book(result):
 
 
 def after_status(name, status, token=None):
-	"""After `activate_booking` and `approve_booking`: Confirmed, or waiting for the owner's approval."""
+	"""After `activate_booking`: Confirmed, or waiting for the owner's approval."""
 	stage = {logic.CONFIRMED: "confirmed", logic.PENDING_CONFIRMATION: "waiting"}.get(status)
 	if stage:
 		notify(name, stage, token)
@@ -279,8 +296,18 @@ def after_cancel(name):
 	notify(name, "cancelled")
 
 
+def after_approve(name):
+	"""After `approve_booking`: the booker gets the confirmation; the staff were told when the booking was made."""
+	notify(name, "approved")
+
+
 def after_reschedule(result):
-	"""After `reschedule_booking`: the new time (Confirmed), or the new token (the old link died with the move)."""
+	"""After `reschedule_booking`: the new time (Confirmed), or the new token (the old link died with the move); the
+	specialists that left the booking get the cancellation. A move to the same time (`changed` false) sends nothing."""
+	if not result.get("changed", True):
+		return
+	if result.get("left"):
+		notify_left(result["name"], result["left"])
 	if result["status"] == logic.CONFIRMED:
 		stage = "rescheduled"
 	elif result["status"] == logic.PENDING_CONFIRMATION:

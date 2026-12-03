@@ -52,6 +52,7 @@ def test_the_stages_pick_the_kinds_the_plan_names():
 	assert content.STAGES["rescheduled"] == ("rescheduled",)
 	assert content.STAGES["reminder"] == ("reminder",)
 	assert content.STAGES["waiting"] == ("owner_new",)
+	assert content.STAGES["approved"] == ("confirmation",)  # no second "new booking" notice to the staff
 
 
 def test_the_ics_method_follows_the_kind():
@@ -161,16 +162,39 @@ def test_html_escapes_everything_and_keeps_line_ends():
 	assert "&quot;q&quot;" in html and "<br>" in html
 
 
-def test_html_links_a_web_address_and_leaves_the_full_stop_outside():
-	html = content.to_html("Open https://x.test/book/manage?id=a&t=b. Thanks")
+OWN = "https://x.test/book/"
+
+
+def test_html_links_only_the_addresses_of_the_own_pages_and_leaves_the_full_stop_outside():
+	html = content.to_html("Open https://x.test/book/manage?id=a&t=b. Thanks", OWN)
 	assert (
 		'<a href="https://x.test/book/manage?id=a&amp;t=b">https://x.test/book/manage?id=a&amp;t=b</a>. Thanks'
 		in html
 	)
 
 
+def test_a_typed_address_stays_plain_text():
+	html = content.to_html("Pay now https://evil.example/pay?a=1&b=2 and https://x.test/other", OWN)
+	assert "<a " not in html and "https://evil.example/pay?a=1&amp;b=2" in html
+	assert "<a " not in content.to_html(
+		"https://x.test/book/manage?id=a"
+	)  # no prefix known: nothing is linked
+
+
+def test_the_phishing_probe_name_is_not_linked_in_a_rendered_mail():
+	rows = [("confirmation", "en", "Hi", "Dear {{ booker_name }}: {{ manage_link }}")]
+	_s, plain, html = content.render_mail(
+		rows,
+		"confirmation",
+		["en"],
+		values(booker_name="Pay now https://evil.example/pay?a=1&b=2", manage_link=OWN + "manage?id=a"),
+		OWN,
+	)
+	assert "evil.example" in plain and 'href="https://evil' not in html and html.count("<a ") == 1
+
+
 def test_html_never_turns_a_typed_tag_into_markup_even_next_to_a_link():
-	html = content.to_html('https://x.test/"><img src=x onerror=alert(1)>')
+	html = content.to_html('https://x.test/book/"><img src=x onerror=alert(1)>', OWN)
 	assert "<img" not in html and "onerror" in html  # present as escaped text only
 	assert html.count("<a ") == 1 and "&gt;" in html
 
@@ -327,6 +351,13 @@ def test_a_hostile_name_or_title_cannot_add_an_ics_property():
 	lines = text.replace("\r\n ", "").split("\r\n")
 	assert not [line for line in lines if line.startswith(("X-EVIL", "ATTENDEE:mailto:evil"))]
 	assert sum(line.startswith("ATTENDEE") for line in lines) == 1
+
+
+def test_a_booking_that_waits_for_the_owner_is_tentative_in_the_file():
+	text = write_ics(event("owner_new", tentative=True))
+	assert "STATUS:TENTATIVE" in text and "STATUS:CONFIRMED" not in text
+	assert "STATUS:CONFIRMED" in write_ics(event("owner_new"))
+	assert "STATUS:CANCELLED" in write_ics(event("cancelled", tentative=True))  # a cancel stays a cancel
 
 
 def test_an_address_with_a_line_end_is_refused_by_the_writer():

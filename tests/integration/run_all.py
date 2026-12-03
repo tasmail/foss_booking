@@ -9,7 +9,8 @@ injection, c real lock wait timeout, d round robin collision retry, e collective
 expiry and `activate_booking`, g cancel and reschedule, h seats, i ERPNext link, j DST day; and k free slots fed from
 the database, l staff action and Specialist actions, m limits, tokens, webhook, approval, n schema and job, o guards and hostile input, p limits under parallel requests; and (M3b)
 q every mail kind in the Email Queue with its recipients, language, ICS and token link, r no mail on a clash and a failing
-queue leaves the booking, s reminders exactly once with parallel workers, t purge, hostile names, rate limit. The
+queue leaves the booking, s reminders exactly once with parallel workers, t purge, hostile names, rate limit, u reminders and purge on a site with an east and a west system zone, v a reschedule that
+changes the specialist and one to the same time. The
 fixtures are named `ZZ ...` and removed at the end. Exit code 1 when a check fails.
 """
 
@@ -40,6 +41,7 @@ from common import (
 	local_slot,
 	make_fixtures,
 	orphan_cells,
+	queue_count,
 	read_mails,
 	run_reminder_workers,
 	run_workers,
@@ -1663,6 +1665,19 @@ def mail_fixtures():
 		specialists=[{"specialist": N["mail_b"]}],
 		**base,
 	).name
+	N["mail_single_b"] = insert(
+		"Booking Event Type",
+		title=f"{PREFIX} mail single b",
+		specialists=[{"specialist": N["mail_b"]}],
+		**base,
+	).name
+	N["mail_rr"] = insert(
+		"Booking Event Type",
+		title=f"{PREFIX} mail rr",
+		assignment="Round robin",
+		specialists=[{"specialist": N["mail_a"]}, {"specialist": N["mail_b"]}],
+		**base,
+	).name
 	frappe.db.commit()
 	return N
 
@@ -1891,9 +1906,21 @@ def scenario_q():
 		and all(m["subject"].startswith("Новий запис") for m in mails),
 		[m["to"] for m in mails],
 	)
+	R.check(
+		"q ... the file that waits for the owner is TENTATIVE, not CONFIRMED",
+		all("STATUS:TENTATIVE" in m["ics_text"] and "STATUS:CONFIRMED" not in m["ics_text"] for m in mails),
+	)
 	service.approve_booking(wait["name"])
 	mails = read_mails(wait["name"])[2:]
 	bk = to_booker(mails, f"{PREFIX.lower()}-q6@example.com")
+	everything = read_mails(wait["name"])
+	R.check(
+		"q approved: every address got exactly ONE mail (no second notice to the staff); only the booker is new",
+		len(mails) == 1
+		and sorted(m["to"][0] for m in everything)
+		== sorted([OWNER, MAIL_B, f"{PREFIX.lower()}-q6@example.com"]),
+		[m["to"] for m in everything],
+	)
 	R.check(
 		"q approved: the booker is told; no token is known, the link holds only the id",
 		len(bk) == 1
@@ -2138,6 +2165,33 @@ def scenario_s():
 		count("Booking Reminder Log", booking=near["name"], offset_minutes=1440) == 0
 		and count("Booking Reminder Log", booking=near["name"], offset_minutes=120) == 1,
 	)
+	# the grace cap: a reminder whose moment is 150 minutes old is not sent, one that is 110 minutes old is
+	capped = local_slot(9, 15)
+	cap = service.book(N["mail_single"], capped, booker("s8"), specialist=N["mail_a"])
+	late = reminders.send_reminders(now=capped - timedelta(minutes=1440 - 150))
+	R.check(
+		"s past the grace (the moment is 150 minutes old): no 24 h reminder",
+		late == 0 and count("Booking Reminder Log", booking=cap["name"]) == 0,
+		late,
+	)
+	R.check(
+		"s ... inside the grace (110 minutes old): the 24 h reminder",
+		reminders.send_reminders(now=capped - timedelta(minutes=1440 - 110)) == 1,
+	)
+	# a reminder that the per-address limit drops is not counted as sent
+	set_settings(max_mails_per_recipient_per_day=1)
+	limited = local_slot(9, 16)
+	one = service.book(N["mail_single"], limited, booker("s7"), specialist=N["mail_a"])
+	dropped = reminders.send_reminders(now=limited - timedelta(minutes=1430))
+	set_settings(max_mails_per_recipient_per_day=0)
+	cache = frappe.cache()
+	digest = frappe.db.get_value("Booking", one["name"], "booker_email_hash")
+	cache.delete(cache.make_key(f"foss_booking:mails:{digest}"))
+	R.check(
+		"s a reminder dropped by the per-address limit is not counted and no mail exists",
+		dropped == 0 and len(reminders_of(one["name"])) == 0,
+		dropped,
+	)
 	frappe.db.delete("Booking Reminder Offset")
 	settings = frappe.get_doc("Booking Settings")
 	for minutes in (1440, 120):
@@ -2284,6 +2338,137 @@ def scenario_t():
 	)
 
 
+def set_system_zone(zone):
+	frappe.db.set_single_value("System Settings", "time_zone", zone)
+	frappe.db.commit()
+	frappe.clear_cache()
+	frappe.local.system_settings = None
+
+
+def scenario_u():
+	"""Reminders and the purge on a site whose SYSTEM time zone is east (Europe/Kyiv) or west (America/New_York) of UTC."""
+	from foss_booking.booking_core import logic, service
+	from foss_booking.notify import purge, reminders
+
+	mail_fixtures()
+	mail_settings(mail_body_retention_days=30)
+	original = frappe.db.get_single_value("System Settings", "time_zone")
+	try:
+		for i, zone in enumerate(("Europe/Kyiv", "America/New_York")):
+			set_system_zone(zone)
+			now = datetime.now(UTC)
+			extra = {"specialist": N["mail_b"], "override": True, "source": "Staff", "through": "Desk"}
+			late = service.book(
+				N["mail_single_b"], now + timedelta(minutes=60 + 45 * i), booker(f"u{i}a"), **extra
+			)
+			good = service.book(
+				N["mail_single_b"], now + timedelta(minutes=180 + 45 * i), booker(f"u{i}b"), **extra
+			)
+			created = frappe.db.get_value("Booking", late["name"], "created_utc")
+			R.check(
+				f"u {zone}: created_utc is the UTC instant of the insert",
+				abs((created - now.replace(tzinfo=None)).total_seconds()) < 120,
+				(created, now),
+			)
+			for made in (late, good):
+				start = logic.from_db(
+					frappe.utils.get_datetime(frappe.db.get_value("Booking", made["name"], "start_utc"))
+				)
+				reminders.send_reminders(now=start - timedelta(minutes=110))
+			R.check(
+				f"u {zone}: made 60 minutes before the start, the 2 h reminder is NOT due",
+				count("Booking Reminder Log", booking=late["name"]) == 0,
+			)
+			R.check(
+				f"u {zone}: made 3 hours before the start, the 2 h reminder IS sent (once)",
+				count("Booking Reminder Log", booking=good["name"], offset_minutes=120) == 1
+				and len(reminders_of(good["name"])) == 1,
+			)
+			stamp = frappe.utils.now_datetime()
+			rows = {}
+			for key, shift in (
+				("keep", timedelta(days=-30, hours=1)),
+				("gone", timedelta(days=-30, hours=-1)),
+			):
+				rows[key] = frappe.sendmail(
+					recipients=[f"{PREFIX.lower()}-u{i}{key}@example.com"],
+					subject="ZZ",
+					message="x",
+					reference_doctype="Booking",
+					reference_name=f"{PREFIX}-u-{key}",
+					now=False,
+				).name
+				frappe.db.set_value(
+					"Email Queue", rows[key], "modified", stamp + shift, update_modified=False
+				)
+			frappe.db.commit()
+			removed = purge.purge_mail_bodies()
+			R.check(
+				f"u {zone}: the purge keeps a mail 1 h inside the retention and removes one 1 h outside it",
+				removed == 1
+				and frappe.db.exists("Email Queue", rows["keep"])
+				and not frappe.db.exists("Email Queue", rows["gone"]),
+				removed,
+			)
+	finally:
+		set_system_zone(original)
+	R.check(
+		"u the system zone is restored",
+		frappe.db.get_single_value("System Settings", "time_zone") == original,
+	)
+
+
+def scenario_v():
+	from foss_booking.booking_core import service
+
+	mail_fixtures()
+	mail_settings()
+	rr = service.book(N["mail_rr"], local_slot(0, 11), booker("v1"), specialist=None)
+	name = rr["name"]
+	old = frappe.db.get_value("Booking", name, "specialist")
+	old_user, new_user = (MAIL_A, MAIL_B) if old == N["mail_a"] else (MAIL_B, MAIL_A)
+	blocker = N["mail_single"] if old == N["mail_a"] else N["mail_single_b"]
+	target = local_slot(1, 11)
+	service.book(blocker, target, booker("v2"), specialist=old)  # the old specialist is busy then
+	before = len(read_mails(name))
+	moved = service.reschedule_booking(name, target, by="Staff")
+	doc = frappe.get_doc("Booking", name)
+	R.check(
+		"v round robin: the move gave the booking to the other specialist",
+		doc.specialist != old and moved["left"] == [old],
+		(doc.specialist, moved["left"]),
+	)
+	after = read_mails(name)[before:]
+	gone = [m for m in after if m["to"] == [old_user]]
+	R.check(
+		"v the previous specialist gets ONE mail: a CANCEL file, the booking's UID, the new sequence",
+		len(gone) == 1
+		and gone[0]["subject"].startswith("Запис скасовано")
+		and gone[0]["ics"].method == "CANCEL"
+		and gone[0]["ics"].uid == doc.ics_uid
+		and gone[0]["ics"].sequence == 1,
+		[(m["to"], m["subject"]) for m in after],
+	)
+	R.check(
+		"v the booker, the owner and the new specialist get the new time (REQUEST), once each",
+		sorted(m["to"][0] for m in after if m["ics"] and m["ics"].method == "REQUEST")
+		== sorted([f"{PREFIX.lower()}-v1@example.com", OWNER, new_user]),
+		[(m["to"], m["subject"]) for m in after],
+	)
+	queued, sequence, token_hash = queue_count(), doc.ics_sequence, doc.token_hash
+	again = service.reschedule_booking(name, target, by="Staff")
+	doc.reload()
+	R.check(
+		"v a move to the same time is a no-op: nothing changed, no token, no mail, sequence and token kept",
+		again["changed"] is False
+		and again["token"] is None
+		and doc.ics_sequence == sequence
+		and doc.token_hash == token_hash
+		and queue_count() == queued,
+		again,
+	)
+
+
 SCENARIOS = {
 	"a": scenario_a,
 	"b": scenario_b,
@@ -2305,6 +2490,8 @@ SCENARIOS = {
 	"r": scenario_r,
 	"s": scenario_s,
 	"t": scenario_t,
+	"u": scenario_u,
+	"v": scenario_v,
 }
 
 

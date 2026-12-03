@@ -5,11 +5,8 @@ last change (0 = keep). Mails that were sent are already redacted by Frappe when
 covered by `tests/integration`.
 """
 
-from datetime import datetime
-
 import frappe
 
-from foss_booking.engine.tz import UTC
 from foss_booking.notify import content
 
 BATCH = 500
@@ -19,8 +16,9 @@ def purge_mail_bodies(now=None):
 	"""Delete the old mails of bookings; returns how many `Email Queue` rows were deleted. `now` is a naive or aware
 	datetime (tests). A full batch queues the next run."""
 	days = frappe.get_cached_doc("Booking Settings").mail_body_retention_days
+	# `modified` is a wall-clock time of the SYSTEM zone: compare with the system "now", never with UTC
 	cutoff = content.purge_cutoff(
-		frappe.utils.get_datetime(now) if now else datetime.now(UTC).replace(tzinfo=None), days
+		frappe.utils.get_datetime(now) if now else frappe.utils.now_datetime(), days
 	)
 	if cutoff is None:
 		return 0

@@ -432,7 +432,7 @@ def approve_booking(name):
 
 	result = cells.retry_deadlock(work)
 	erp.finalize_confirmation(name)
-	notify.after_status(name, logic.CONFIRMED)
+	notify.after_approve(name)
 	return result
 
 
@@ -530,6 +530,8 @@ def _reschedule(name, start, by, override, now):
 			raise BookingError(MSG_NOT_CHANGEABLE, current=doc.status)
 		if doc.status in logic.HOLDS and doc.hold_expires_at and get_datetime(doc.hold_expires_at) < db_now:
 			raise HoldEnded  # the hold is over: the expiry job would expire it, so it cannot be moved
+		if get_datetime(doc.start_utc) == db_start:  # the same time: nothing changes, no token, no mail
+			return {**_result(doc, False), "token": None, "left": []}
 		_cutoff(doc, "reschedule_cutoff_hours", by, db_now)
 		cells.delete_cells([name])
 		for plan, win in zip(plans, wins, strict=True):
@@ -560,13 +562,15 @@ def _reschedule(name, start, by, override, now):
 		if doc.status == logic.NEEDS_ATTENTION:  # staff chose a new time
 			doc.status, doc.attention_reason = logic.CONFIRMED, None
 		doc.save(ignore_permissions=True)
-		return {**_result(doc), "token": issued.token}
+		left = [s for s in dict.fromkeys(current) if s not in {n for n, _ in plan}]  # no longer take part
+		return {**_result(doc), "token": issued.token, "left": left}
 
 
 def reschedule_booking(name, new_start, by="Staff", override=False, now=None):
 	"""Move a booking to `new_start`: the SAME Booking (same `ics_uid`), `ics_sequence` + 1, a new token (returned
 	once), the old cells deleted and the new ones inserted in ONE transaction; a clash rolls back and leaves the old
-	time. The same specialist is tried first. Returns `{"name", "status", "changed", "token"}`."""
+	time. The same specialist is tried first. Returns `{"name", "status", "changed", "token", "left"}` (`left`: the
+	specialists that no longer take part). A move to the SAME time changes nothing: `changed` false, no token."""
 	result = cells.retry_deadlock(_reschedule, name, _aware(new_start), by, override, _aware(now))
 	erp.sync_mirror(name)
 	notify.after_reschedule(result)

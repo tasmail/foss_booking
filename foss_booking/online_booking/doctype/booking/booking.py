@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -22,6 +24,9 @@ class Booking(Document):
 		"""A booking exists only with its cells: only the booking core inserts one (plan 2.3)."""
 		if not self.flags.via_core:
 			frappe.throw(_(MSG_VIA_CORE))
+		self.created_utc = logic.to_db(
+			datetime.now(logic.UTC)
+		)  # `creation` is in the system zone; this is UTC
 
 	def autoname(self):
 		self.name = f"BKG-{self.public_id}"

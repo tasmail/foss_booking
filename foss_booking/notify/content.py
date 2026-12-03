@@ -3,8 +3,11 @@ reminder window, the rate limit and the purge cutoff. Standard library and the e
 
 Texts are rendered ONLY with `rules.render_text` (a single pass of plain substitution; never Jinja). Every value that
 comes from a booker or the owner is reduced to one clean line first (`clean_line`), so no value can break a header or
-an ICS line. The HTML body is made from the finished plain text: the whole text is HTML-escaped, then the web
-addresses become links and line ends become `<br>`; nothing a booker typed reaches the HTML as markup.
+an ICS line. The HTML body is made from the finished plain text in ONE function, `to_html`: the whole text is
+HTML-escaped, then only the addresses of this app's own public pages become links and line ends become `<br>`; nothing
+a booker typed reaches the HTML as markup, and a typed web address stays plain text. The layout of the mail lives in
+`to_html` alone (the text kinds and `render_text` stay as they are), so a designed layout (header, button, booking
+summary, footer, plain-text alternative) replaces that one function without touching the callers.
 """
 
 import re
@@ -44,6 +47,7 @@ STAGES = {
 	),  # the booker must confirm the address first: the ONLY mail an unverified address gets
 	"waiting": ("owner_new",),  # the address is confirmed, the owner decides
 	"confirmed": ("confirmation", "owner_new"),
+	"approved": ("confirmation",),  # the owner approved: the staff already got `owner_new` while it waited
 	"cancelled": ("cancelled", "owner_cancelled"),
 	"rescheduled": ("rescheduled",),
 	"manage": ("manage_link",),  # a new token after a move of a booking that is not confirmed yet
@@ -126,11 +130,15 @@ def text_values(
 	}
 
 
-def to_html(plain):
-	"""The HTML body of a finished plain text: everything is escaped, web addresses become links, line ends `<br>`."""
+def to_html(plain, own_prefix=None):
+	"""The HTML body of a finished plain text: everything is escaped, the addresses that start with `own_prefix` (the
+	public pages of this app) become links, any other address stays plain text, line ends become `<br>`."""
+	own = escape(own_prefix) if own_prefix else None
 
 	def link(match):
 		url = match.group(0)
+		if not own or not url.startswith(own):
+			return url
 		tail = len(url) - len(url.rstrip(".,;:)"))
 		url, rest = (url[:-tail], url[-tail:]) if tail else (url, "")
 		return f'<a href="{url}">{url}</a>{rest}'
@@ -138,11 +146,11 @@ def to_html(plain):
 	return _URL.sub(link, escape(plain)).replace("\r\n", "\n").replace("\n", "<br>\n")
 
 
-def render_mail(rows, kind, chain, values):
+def render_mail(rows, kind, chain, values, own_prefix=None):
 	"""`(subject, plain body, html body)`. Only `render_text` fills the placeholders; the subject is one clean line."""
 	subject, body = pick_text(rows, kind, chain)
 	plain = render_text(body, values)
-	return clean_line(render_text(subject, values)), plain, to_html(plain)
+	return clean_line(render_text(subject, values)), plain, to_html(plain, own_prefix)
 
 
 # --- links -------------------------------------------------------------------------------------------------------
@@ -192,10 +200,23 @@ def attendee_list(booker_name, booker_email, specialists):
 
 
 def build_event(
-	kind, *, uid, sequence, start, end, stamp, summary, organizer, location, description, attendees
+	kind,
+	*,
+	uid,
+	sequence,
+	start,
+	end,
+	stamp,
+	summary,
+	organizer,
+	location,
+	description,
+	attendees,
+	tentative=False,
 ):
 	"""The `IcsEvent` of a kind (`ICS_METHODS`): REQUEST (same UID, the booking's sequence) or CANCEL (same UID, the
-	sequence after the cancellation). `start`, `end`, `stamp` are aware; `organizer` is `(name, email)`."""
+	sequence after the cancellation). `start`, `end`, `stamp` are aware; `organizer` is `(name, email)`.
+	`tentative` marks a booking that waits for the owner (STATUS:TENTATIVE)."""
 	return IcsEvent(
 		uid=uid,
 		sequence=sequence,
@@ -209,6 +230,7 @@ def build_event(
 		location=clean_line(location, 1000),
 		description=description,
 		attendees=attendees,
+		tentative=tentative,
 	)
 
 
