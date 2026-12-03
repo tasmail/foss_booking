@@ -2370,6 +2370,16 @@ def scenario_u():
 				abs((created - now.replace(tzinfo=None)).total_seconds()) < 120,
 				(created, now),
 			)
+			from foss_booking.patches import backfill_created_utc
+
+			frappe.db.set_value("Booking", late["name"], "created_utc", None, update_modified=False)
+			backfill_created_utc.execute()
+			filled = frappe.db.get_value("Booking", late["name"], "created_utc")
+			R.check(
+				f"u {zone}: the backfill patch rebuilds created_utc from creation (system zone)",
+				filled is not None and abs((filled - created).total_seconds()) < 5,
+				(filled, created),
+			)
 			for made in (late, good):
 				start = logic.from_db(
 					frappe.utils.get_datetime(frappe.db.get_value("Booking", made["name"], "start_utc"))
