@@ -153,6 +153,7 @@ def scenario_w():
 		("https://[::1]", "https://[::1]/feed", "blocked_address"),
 		("https://[::ffff:127.0.0.1]", "https://[::ffff:127.0.0.1]/feed", "blocked_address"),
 		("https://[fe80::1]", "https://[fe80::1]/feed", "blocked_address"),
+		("https://[::ffff:8.8.8.8] (mapped public)", "https://[::ffff:8.8.8.8]/feed", "blocked_address"),
 		("https://10.0.0.5", "https://10.0.0.5/feed", "blocked_address"),
 		("credentials in the URL", "https://user:pw@feed.test/feed", "credentials"),
 		("a port other than 443", "https://feed.test:8443/feed", "bad_port"),
@@ -1555,6 +1556,15 @@ def scenario_z():
 			and not row.erasure_request,
 			row,
 		)
+	sent_left = frappe.db.count(
+		"Email Queue",
+		{"reference_doctype": "Booking", "reference_name": ["in", list(target.values())], "status": "Sent"},
+	)
+	R.check(
+		"z the mails that were already sent are deleted at once (Email Queue, Sent: 0 left)",
+		sent_left == 0,
+		sent_left,
+	)
 	R.check(
 		"z the answers of the bookings are blank",
 		frappe.db.count("Booking Answer", {"parent": ["in", list(target.values())], "value": ["!=", ""]})
