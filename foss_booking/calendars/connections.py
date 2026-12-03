@@ -18,6 +18,7 @@ from frappe.utils.password import get_decrypted_password
 from foss_booking.booking_core import logic
 from foss_booking.calendars import busy, fetch, schedule
 from foss_booking.calendars.netguard import MSG_SKIPPED, FeedError, message_for
+from foss_booking.calendars.provider import provider_for
 from foss_booking.engine.tz import UTC, load_zone
 
 DOCTYPE = "Booking Calendar Connection"
@@ -196,7 +197,7 @@ def unavailable(windows, now=None):
 	for specialist, (start, end) in windows.items():
 		for conn in live_connections(specialist):
 			if not schedule.recently_tried(logic.to_db(now), conn.last_attempt):
-				refresh(conn.name, fetch.SHORT, now)
+				provider_for(ICS).recheck(conn.name)  # the provider interface: a fetch with the short limits
 			status = frappe.db.get_value(DOCTYPE, conn.name, "status")
 			if conn.fail_policy == HIDE and status != CONNECTED:
 				blocked.add(specialist)
