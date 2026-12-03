@@ -2429,7 +2429,7 @@ def scenario_za():
 		len(alerts) == 1 and alerts[0]["to"] == [OWNER],
 		[m["to"] for m in alerts],
 	)
-	frappe.db.set_value("Booking", stuck_booking, "erasure_status", "Erased")
+	frappe.db.set_value("Booking", stuck_booking, {"erasure_status": "Erased", "erasure_request": None})
 	frappe.db.commit()
 	jobs.purge_old_data(now)
 	R.check(
@@ -2576,6 +2576,16 @@ def teardown(since):
 		since,
 	)
 	frappe.db.sql("delete from `tabToDo` where reference_type = 'Booking' and creation >= %s", since)
+	frappe.db.sql(
+		"delete from `tabCommunication Link` where parent in (select name from `tabCommunication` "
+		"where reference_doctype = 'Booking' and creation >= %s)",
+		since,
+	)
+	frappe.db.sql(  # rows an earlier aborted run left without their parent
+		"delete from `tabCommunication Link` where parenttype = 'Communication' and link_title like %s "
+		"and parent not in (select name from `tabCommunication`)",
+		f"{PREFIX} name%",
+	)
 	frappe.db.sql(
 		"delete from `tabCommunication` where reference_doctype = 'Booking' and creation >= %s", since
 	)

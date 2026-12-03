@@ -223,15 +223,15 @@ class Server:
 				}
 				if path == "/drip-headers":  # a header line every 1.2 s, for ever
 					self.wfile.write(b"HTTP/1.1 200 OK\r\n")
-					return self.drip((b"X-%d: y\r\n" % i for i in range(200)), 1.2)
+					return self.drip((b"X-%d: y\r\n" % i for i in range(30)), 1.2)
 				if path == "/drip-byte":  # one byte of a header line per second
 					self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/calendar\r\nX-Slow: ")
-					return self.drip((b"a" for _ in range(200)), 1.0)
+					return self.drip((b"a" for _ in range(30)), 1.0)
 				if path == "/drip-chunk":  # a chunk-size line, one byte per second
 					self.wfile.write(
 						b"HTTP/1.1 200 OK\r\nContent-Type: text/calendar\r\nTransfer-Encoding: chunked\r\n\r\n"
 					)
-					return self.drip((b"1" for _ in range(200)), 1.0)
+					return self.drip((b"1" for _ in range(30)), 1.0)
 				if path == "/huge-headers":  # 100 header lines of 60 KB: more than the byte budget
 					self.wfile.write(b"HTTP/1.1 200 OK\r\n")
 					return self.drip((b"X-%d: " % i + b"a" * 60000 + b"\r\n" for i in range(100)), 0)

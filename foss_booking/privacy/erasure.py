@@ -230,6 +230,13 @@ def erase_bookings(names, request=None, now=None):
 			pluck="name",
 		),
 	)
+	communications = frappe.get_all(
+		"Communication",
+		filters={"reference_doctype": "Booking", "reference_name": ["in", names]},
+		pluck="name",
+	)
+	if communications:  # the rows of the child table are not deleted with their parent by a plain delete
+		frappe.db.delete("Communication Link", {"parent": ["in", communications]})
 	for doctype, name_column, type_column in LINKED:
 		frappe.db.delete(doctype, {name_column: ["in", names], type_column: "Booking"})
 	# free-text ToDos of the staff about the booking; the refund ToDo of this module (no personal data) carries the role
