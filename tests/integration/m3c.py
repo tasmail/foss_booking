@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import frappe
 from common import PREFIX, UTC, booker, connect, insert, local_slot, read_mails, set_settings
-from m3c_server import TEST_IP, Server, calendar, vevent
+from m3c_server import IDN, TEST_IP, Server, calendar, vevent
 
 R = None
 N = None
@@ -28,7 +28,13 @@ KYIV = "Europe/Kyiv"
 SECRET = "SECRETKEY_ZZ_8841"
 FEED_URL = f"https://feed.test/feed?key={SECRET}"
 SERVER = None
-RESOLVER_TABLE = {"feed.test": [TEST_IP], "rebind.test": [TEST_IP], "private.test": ["10.0.0.5"]}
+RESOLVER_TABLE = {
+	"feed.test": [TEST_IP],
+	"rebind.test": [TEST_IP],
+	"private.test": ["10.0.0.5"],
+	"nx.test": "NXDOMAIN",
+	IDN: [TEST_IP],
+}
 BIG_WAIT = 12
 SITE_ARGS = (None, None)
 
@@ -67,6 +73,10 @@ def injected(table=None, connector=None):
 	def resolver(host, port):
 		calls.append(host)
 		answer = answers[host]
+		if answer == "NXDOMAIN":  # a name server that says: no such name
+			from foss_booking.calendars.netguard import FeedError
+
+			raise FeedError("dns")
 		if answer and isinstance(
 			answer[0], list
 		):  # one answer per call of that name: a name that changes its answer
@@ -153,6 +163,8 @@ def scenario_w():
 		("https://[::1]", "https://[::1]/feed", "blocked_address"),
 		("https://[::ffff:127.0.0.1]", "https://[::ffff:127.0.0.1]/feed", "blocked_address"),
 		("https://[fe80::1]", "https://[fe80::1]/feed", "blocked_address"),
+		("https://[fec0::1] (site-local)", "https://[fec0::1]/feed", "blocked_address"),
+		("https://192.88.99.1 (6to4 relay)", "https://192.88.99.1/feed", "blocked_address"),
 		("https://[::ffff:8.8.8.8] (mapped public)", "https://[::ffff:8.8.8.8]/feed", "blocked_address"),
 		("https://10.0.0.5", "https://10.0.0.5/feed", "blocked_address"),
 		("credentials in the URL", "https://user:pw@feed.test/feed", "credentials"),
@@ -260,6 +272,31 @@ def scenario_w():
 		out == "timeout" and seconds < 3 + 1.5,
 		(out, round(seconds, 2)),
 	)
+	for path, label in (
+		("/drip-headers", "a header line every 1.2 s"),
+		("/drip-byte", "one header byte per second"),
+		("/drip-chunk", "a chunk-size line, one byte per second"),
+	):
+		out, seconds, _ = attempt(f"https://feed.test{path}", Limits(total=4.0, read=2.0))
+		R.check(
+			f"w the total deadline holds in the header and chunk phase: {label} ends at about 4 s",
+			out == "timeout" and 3.5 <= seconds < 6.5,
+			(out, round(seconds, 2)),
+		)
+	out, seconds, _ = attempt("https://feed.test/huge-headers")
+	R.check(
+		"w 100 header lines of 60 KB exceed the byte budget and are refused fast",
+		out == "too_large" and seconds < 5,
+		(out, round(seconds, 2)),
+	)
+	out, _, resolver = attempt("https://пошта.укр/feed")
+	R.check(
+		"w an IDN host is fetched by its punycode name (TLS name, Host, resolver)",
+		out == srv.state["feed"] and resolver.calls == [IDN],
+		resolver.calls,
+	)
+	out, _, _ = attempt("https://a..b/feed")
+	R.check("w a bad IDN host is refused cleanly (bad_url)", out == "bad_url", out)
 	srv.state["mode"] = "stall"
 	out, seconds, _ = attempt(feed, Limits(total=10.0, read=1.0))
 	R.check(
@@ -351,14 +388,16 @@ def feed_fixtures():
 	frappe.db.commit()
 
 
-def new_connection(label, policy="Keep serving with the last data and warn", cache=5, link=True, **extra):
+def new_connection(
+	label, policy="Keep serving with the last data and warn", cache=5, link=True, url=FEED_URL, **extra
+):
 	feed_fixtures()
 	conn = insert(
 		"Booking Calendar Connection",
 		label=f"{PREFIX} {label}",
 		provider="ICS feed",
 		specialist=N["feed_spec"],
-		ics_url=FEED_URL,
+		ics_url=url,
 		fail_policy=policy,
 		cache_minutes=cache,
 		**extra,
@@ -644,6 +683,39 @@ def scenario_x():
 		R.check("x nothing left due: the job is one cheap query", jobs.refresh_calendars() == 0)
 		del disabled, unused
 
+		# an IDN host, and a failing name looks the same as a refused address
+		idn = new_connection("x idn", link=False, url=f"https://пошта.укр/feed?key={SECRET}")
+		srv.state["feed"] = feed_day(week, 14)
+		R.check(
+			"x an IDN feed address is saved and fetched by its punycode name: status Connected",
+			connections.refresh(idn) is None
+			and frappe.db.get_value("Booking Calendar Connection", idn, "status") == "Connected",
+		)
+		R.raises(
+			"x a bad IDN address is refused when it is saved (a validation message, not a crash)",
+			frappe.ValidationError,
+			new_connection,
+			"x badidn",
+			link=False,
+			url="https://a..b/feed",
+		)
+		nx = new_connection("x nx", link=False, url="https://nx.test/feed")
+		priv = new_connection("x private", link=False, url="https://private.test/feed")
+		texts = {}
+		for key, name in (("nx", nx), ("private", priv)):
+			connections.refresh(name)
+			texts[key] = (
+				frappe.db.get_value("Booking Calendar Connection", name, "last_error"),
+				actions.test_connection(name)["message"],
+			)
+		R.check(
+			"x a name that does not resolve and a name that resolves to a private address give the SAME status and the SAME Test connection text (no DNS probe)",
+			texts["nx"] == texts["private"]
+			and texts["nx"][0] == texts["nx"][1]
+			and "could not be reached" in texts["nx"][0],
+			texts,
+		)
+
 		# one worker at a time per connection
 		import multiprocessing as mp
 
@@ -821,6 +893,7 @@ def reset_counters():
 	"""The per-address counters (24 h) of earlier runs and steps, and the IP counters of Frappe's limiter."""
 	cache = frappe.cache()
 	cache.delete_keys("foss_booking:data:*")
+	cache.delete_keys("foss_booking:erase_alert:*")
 	cache.delete_keys("*rl:foss_booking.privacy.api*")
 
 
@@ -835,6 +908,7 @@ def priv_settings(**extra):
 			"max_open_bookings_per_email": 0,
 			"max_mails_per_recipient_per_day": 0,
 			"data_mail_limit_per_day": 2,
+			"create_lead": 1,
 			"retention_months": 0,
 			"retention_applies_to_paid": 0,
 			"paid_bookings_retention": "Keep accounting documents, redact the booking",
@@ -845,6 +919,13 @@ def priv_settings(**extra):
 			**extra,
 		}
 	)
+
+
+def phone_of(tag):
+	"""A phone number of its own per booker, so a scan for it finds this booker only."""
+	import zlib
+
+	return f"+3805{zlib.crc32(tag.encode()) % 10_000_000:07d}"
 
 
 def email_of(tag):
@@ -868,7 +949,7 @@ def make_booking(tag, week, slot, event="priv_single", with_answer=True, **field
 		{
 			"name": f"{PREFIX} name {tag}",
 			"email": email_of(tag),
-			"phone": "+380501112233",
+			"phone": phone_of(tag),
 			"notes": f"note of {tag}",
 			"time_zone": KYIV,
 			"language": "uk",
@@ -983,6 +1064,53 @@ SCAN = {
 	"File": ("file_name",),
 	"Error Log": ("error", "method"),
 }
+
+
+class block_net:
+	"""Any name lookup that is not the database, Redis or this machine is an outbound connection attempt (an exchange-rate
+	lookup of ERPNext, for one): it fails the test and is counted."""
+
+	LOCAL = ("localhost", "mariadb", "127.0.0.1", "::1")
+
+	def __enter__(self):
+		import socket
+
+		self.real, self.blocked = socket.getaddrinfo, []
+
+		def guarded(host, *args, **kwargs):
+			if host in self.LOCAL or str(host).startswith("redis") or not host:
+				return self.real(host, *args, **kwargs)
+			self.blocked.append(str(host))
+			raise OSError("outbound lookup blocked by the test")
+
+		socket.getaddrinfo = guarded
+		return self
+
+	def __exit__(self, *exc):
+		import socket
+
+		socket.getaddrinfo = self.real
+
+
+def scan_all(tag):
+	"""`{table: rows}` of EVERY text column of the database that still holds the booker's name, e-mail or phone."""
+	terms = (f"%{PREFIX} name {tag}%", f"%{email_of(tag)}%", f"%{phone_of(tag)}%")
+	columns = {}
+	for table, column in frappe.db.sql(
+		"select table_name, column_name from information_schema.columns where table_schema = database() "
+		"and data_type in ('char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext', 'json')"
+	):
+		columns.setdefault(table, []).append(column)
+	found = {}
+	for table, names in columns.items():
+		joined = "concat_ws(' ', " + ", ".join(f"`{c}`" for c in names) + ")"
+		(count,) = frappe.db.sql(
+			f"select count(*) from `{table}` where {joined} like %s or {joined} like %s or {joined} like %s",
+			terms,
+		)[0:1]
+		if count[0]:
+			found[table] = count[0]
+	return found
 
 
 def leftovers(tag):
@@ -1358,8 +1486,9 @@ def scenario_y():
 
 def build_target(tag, week, first=0, paid=True):
 	"""A booker's data in every place the erasure must reach: a past paid booking, a past free one (with its Event mirror),
-	a future confirmed one (with a Lead this app made), a future paid one and a future hold. Uses the slots
-	`first` to `first + 4` of the week."""
+	a future confirmed one, a future paid one and a future hold. Every booking is made by `service.book` with
+	`create_lead` on, so the first one makes the Lead and the Contact (`created_lead`, `created_contact`) and the others
+	link to them, as on a real site. Uses the slots `first` to `first + 4` of the week."""
 	names = {}
 	names["past_paid"] = make_booking(
 		tag,
@@ -1387,10 +1516,6 @@ def build_target(tag, week, first=0, paid=True):
 			"hold_expires_at": datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
 		},
 		update_modified=False,
-	)
-	lead = insert("Lead", first_name=f"{PREFIX} name {tag}", email_id=email_of(tag))
-	frappe.db.set_value(
-		"Booking", names["future"], {"lead": lead.name, "created_lead": 1}, update_modified=False
 	)
 	frappe.db.commit()
 	for name in names.values():
@@ -1677,6 +1802,15 @@ def scenario_z():
 		counts["mails"] >= 1 and leftovers("erasetarget") == {},
 		(counts, leftovers("erasetarget")),
 	)
+	R.check(
+		"z a scan of EVERY text column of the database finds nothing of the booker's name, e-mail or phone",
+		scan_all("erasetarget") == {},
+		scan_all("erasetarget"),
+	)
+	lead_rows = frappe.db.count("Lead", {"email_id": email_of("erasetarget")}) + frappe.db.count(
+		"Contact Email", {"email_id": email_of("erasetarget")}
+	)
+	R.check("z the Lead and the Contact the app made are gone", lead_rows == 0, lead_rows)
 
 	# a crash after a step: the end state equals an uninterrupted run
 	for number, point in enumerate(("_redact_event", "_delete_docs", "_redact_payment", "_delete_mail")):
@@ -1858,6 +1992,207 @@ def scenario_zc():
 		left,
 	)
 	del erasure
+
+
+# --- zd: the Lead and the Contact of the app, staff notes, the on/off oracle, the text check ----------------------------
+
+
+def guarded(function):
+	"""Run a scenario with every outbound name lookup blocked; the scenario fails if one was attempted."""
+
+	def run():
+		with block_net() as net:
+			function()
+		R.check(
+			f"{function.__name__}: no outbound lookup was attempted (no exchange rate, no DNS)",
+			not net.blocked,
+			net.blocked,
+		)
+
+	run.__name__ = function.__name__
+	return run
+
+
+def erase_and_sweep(tag, names):
+	"""The whole guest flow for a booker, the mail flush by hand and the purge job; returns the redacted count."""
+	from foss_booking.privacy import erasure, jobs
+
+	request, _nonce, _answer, _calls = erase_flow(tag)
+	count = erasure.erase_booker(request)
+	frappe.db.commit()
+	send_all(names)
+	jobs.purge_old_data()
+	return request, count
+
+
+def lead_state(tag):
+	return {
+		"leads": frappe.db.count("Lead", {"email_id": email_of(tag)}),
+		"contacts": frappe.db.count("Contact Email", {"email_id": email_of(tag)}),
+	}
+
+
+def scenario_zd():
+	from foss_booking.booking_core import service
+	from foss_booking.privacy import api, jobs
+
+	priv_fixtures()
+	priv_settings(data_mail_limit_per_day=0)
+	reset_counters()
+	week = 2
+
+	one = {"b": make_booking("leadone", week, 0)}
+	row = frappe.db.get_value(
+		"Booking", one["b"], ["lead", "contact", "created_lead", "created_contact"], as_dict=True
+	)
+	R.check(
+		"zd fixture: service.book with create_lead made a Lead and a Contact and linked both",
+		row.lead and row.contact and row.created_lead and row.created_contact,
+		row,
+	)
+	request, count = erase_and_sweep("leadone", one)
+	R.check(
+		"zd ONE booking whose Lead and Contact the app made: the erasure ends Done (no LinkExistsError)",
+		count == 1
+		and frappe.db.get_value("Booking Data Request", request, "status") == "Done"
+		and frappe.db.get_value("Booking", one["b"], "erasure_status") == "Erased",
+		count,
+	)
+	R.check(
+		"zd ... the Lead and the Contact are gone, the booking links to nothing, nothing of the booker is left in any column",
+		lead_state("leadone") == {"leads": 0, "contacts": 0}
+		and not frappe.db.get_value("Booking", one["b"], "lead")
+		and scan_all("leadone") == {},
+		(lead_state("leadone"), scan_all("leadone")),
+	)
+
+	two = {"a": make_booking("leadtwo", week, 1), "b": make_booking("leadtwo", week, 2)}
+	request, count = erase_and_sweep("leadtwo", two)
+	R.check(
+		"zd TWO bookings of one booker (one Lead, linked by both): both erased, the Lead gone",
+		count == 2 and lead_state("leadtwo") == {"leads": 0, "contacts": 0} and scan_all("leadtwo") == {},
+		(count, lead_state("leadtwo")),
+	)
+
+	moved = {"b": make_booking("leadmove", week, 3)}
+	service.reschedule_booking(moved["b"], local_slot(week, 15, weekday=3), by="Staff")
+	request, count = erase_and_sweep("leadmove", moved)
+	R.check(
+		"zd a booking AFTER a reschedule: the erasure works the same",
+		count == 1 and lead_state("leadmove") == {"leads": 0, "contacts": 0} and scan_all("leadmove") == {},
+		(count, lead_state("leadmove")),
+	)
+
+	old = {"b": make_booking("leadold", week, 4)}
+	age(old["b"], 400)
+	priv_settings(retention_months=6, data_mail_limit_per_day=0)
+	counts = jobs.purge_old_data()
+	frappe.db.commit()
+	send_all(old)
+	jobs.purge_old_data()
+	R.check(
+		"zd purge_old_data of an aged booking with a Lead of the app: erased, Lead and Contact gone, nothing left",
+		counts["erased"] >= 1
+		and frappe.db.get_value("Booking", old["b"], "erasure_status") == "Erased"
+		and lead_state("leadold") == {"leads": 0, "contacts": 0}
+		and scan_all("leadold") == {},
+		(counts, lead_state("leadold"), scan_all("leadold")),
+	)
+	priv_settings(data_mail_limit_per_day=0)
+
+	priv_settings(paid_bookings_retention="Do not erase paid bookings at all", data_mail_limit_per_day=0)
+	kept = {
+		"paid": make_booking("leadkeep", week, 5, payment_status="Paid", price_snapshot=10, currency="UAH"),
+		"free": make_booking("leadkeep", week, 6),
+	}
+	request, count = erase_and_sweep("leadkeep", kept)
+	paid_row = frappe.db.get_value(
+		"Booking", kept["paid"], ["lead", "erasure_status", "booker_email"], as_dict=True
+	)
+	R.check(
+		"zd a paid booking kept whole still links the Lead: the Lead is KEPT, the free booking is erased, the request is Done",
+		count == 1
+		and lead_state("leadkeep")["leads"] == 1
+		and paid_row.lead
+		and paid_row.erasure_status == "None"
+		and paid_row.booker_email == email_of("leadkeep")
+		and frappe.db.get_value("Booking Data Request", request, "status") == "Done"
+		and not frappe.db.get_value("Booking", kept["free"], "lead"),
+		(count, lead_state("leadkeep"), paid_row),
+	)
+	priv_settings(data_mail_limit_per_day=0)
+
+	# staff notes: never exported, erased; a specialist writes them, not the booker's note
+	note = {"b": make_booking("staffnote", week, 7)}
+	frappe.db.set_value(
+		"Booking", note["b"], {"staff_notes": "INTERNAL-REMARK-77", "notes": "booker said hello"}
+	)
+	frappe.db.commit()
+	request, nonce = flow("Export", "staffnote")
+	export = api.download_my_data(nonce, "uk")
+	frappe.db.commit()
+	text = json.dumps(export, ensure_ascii=False)
+	R.check(
+		"zd the export holds the booker's note and NEVER the staff notes",
+		"booker said hello" in text and "INTERNAL-REMARK-77" not in text and "staff_notes" not in text,
+		text[:200],
+	)
+	spec_email = f"{PREFIX.lower()}-spec-m3c@example.com"
+	insert(
+		"User",
+		email=spec_email,
+		first_name=f"{PREFIX} spec",
+		send_welcome_email=0,
+		roles=[{"role": "Booking Specialist"}],
+	)
+	frappe.db.set_value("Booking Specialist", N["priv_anna"], "user", spec_email)
+	frappe.db.commit()
+	frappe.set_user(spec_email)
+	try:
+		doc = frappe.get_doc("Booking", note["b"])
+		doc.staff_notes, doc.notes = "written by the specialist", "tampered booker note"
+		doc.save()
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.set_value("Booking Specialist", N["priv_anna"], "user", None)
+		frappe.db.commit()
+	after = frappe.db.get_value("Booking", note["b"], ["staff_notes", "notes"], as_dict=True)
+	R.check(
+		"zd a Booking Specialist can write staff_notes but not the booker's note (permlevel 1)",
+		after.staff_notes == "written by the specialist" and after.notes == "booker said hello",
+		after,
+	)
+	request, count = erase_and_sweep("staffnote", note)
+	R.check(
+		"zd the erasure clears both notes",
+		frappe.db.get_value("Booking", note["b"], ["staff_notes", "notes"]) == ("", ""),
+		count,
+	)
+
+	# no on/off oracle, and the text check of the data mails
+	priv_settings(enabled=0)
+	off = validation_text(api.request_my_data, "not-an-address", None, None, "uk")
+	priv_settings(enabled=1)
+	on = validation_text(api.request_my_data, "not-an-address", None, None, "uk")
+	R.check(
+		"zd an invalid address gives the same error whether the app is on or off (no on/off oracle)",
+		off is not None and off == on,
+		(off, on),
+	)
+	settings = frappe.get_doc("Booking Settings")
+	for row in settings.email_texts:
+		if row.kind == "export_link" and row.language == "uk":
+			row.body = "Hello, no link here"
+	frappe.local.lang = "uk"
+	message = validation_text(settings.save)
+	frappe.db.rollback()
+	frappe.clear_cache(doctype="Booking Settings")
+	R.check(
+		"zd a data mail text without {{ data_link }} cannot be saved (translated message)",
+		message is not None and "{{ data_link }}" in message and "має містити" in message,
+		message,
+	)
+	frappe.local.lang = "en"
 
 
 # --- za: the retention job ---------------------------------------------------------------------------------------
@@ -2044,6 +2379,62 @@ def scenario_za():
 		"za an idle run is cheap (a handful of indexed queries)",
 		(time.perf_counter() - idle_started) / 5 < 0.5,
 		round((time.perf_counter() - idle_started) / 5, 3),
+	)
+
+	# a Pending request has no expiry and stays; a confirmed erasure that is not finished stays, is retried and flagged
+	from foss_booking.privacy import erasure
+
+	pending = insert("Booking Data Request", kind="Export", status="Pending")
+	frappe.db.sql(
+		"update `tabBooking Data Request` set creation = %s where name = %s",
+		(frappe.utils.add_to_date(frappe.utils.now_datetime(), days=-30), pending.name),
+	)
+	stuck = insert(
+		"Booking Data Request",
+		kind="Erase",
+		status="Used",
+		used_at=db_now - timedelta(days=2),
+		expires_at=db_now - timedelta(days=9),
+	)
+	frappe.db.commit()
+	stuck_booking = make_booking("stuck", 4, 14)
+	frappe.db.set_value(
+		"Booking", stuck_booking, {"erasure_status": "Erasing", "erasure_request": stuck.name}
+	)
+	frappe.db.commit()
+	jobs.purge_old_data(now)
+	R.check(
+		"za the purge keeps a Pending request without an expiry and a confirmed erasure whose booking is still Erasing",
+		frappe.db.exists("Booking Data Request", pending.name)
+		and frappe.db.exists("Booking Data Request", stuck.name),
+	)
+	frappe.db.sql(
+		"update `tabBooking Data Request` set modified = %s where name = %s",
+		(frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=-2), stuck.name),
+	)
+	frappe.db.commit()
+	reset_counters()
+	real_erase, erasure.erase_booker = (
+		erasure.erase_booker,
+		lambda *a, **k: 0,
+	)  # an erasure that never finishes
+	try:
+		jobs.process_data_requests(now)
+		jobs.process_data_requests(now)
+	finally:
+		erasure.erase_booker = real_erase
+	alerts = [m for m in read_mails(stuck_booking) if m["subject"].startswith("Запис потребує уваги")]
+	R.check(
+		"za a confirmed erasure still not done after a day is retried by the sweep and the owner is mailed ONCE a day",
+		len(alerts) == 1 and alerts[0]["to"] == [OWNER],
+		[m["to"] for m in alerts],
+	)
+	frappe.db.set_value("Booking", stuck_booking, "erasure_status", "Erased")
+	frappe.db.commit()
+	jobs.purge_old_data(now)
+	R.check(
+		"za once its bookings are no longer Erasing the old request is deleted",
+		not frappe.db.exists("Booking Data Request", stuck.name),
 	)
 	del before_queue
 

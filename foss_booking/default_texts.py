@@ -78,8 +78,9 @@ TEXTS = {
 			"Запис потребує уваги: {{ event_title }}",
 			(
 				"Запис потребує уваги: {{ event_title }}, {{ start_local }}.\nКлієнт: {{ booker_name }}.\n"
-				"Спеціаліст: {{ specialist }}.\nПравила часового поясу змінилися, тож час запису міг "
-				"зсунутися. Перевірте запис у списку та домовтеся з клієнтом."
+				"Спеціаліст: {{ specialist }}.\nЗапис потребує вашої уваги: наприклад, правила часового поясу "
+				"змінилися і час запису міг зсунутися, або видалення даних клієнта не завершилося. "
+				"Перевірте запис у списку."
 			),
 		),
 	},
@@ -151,8 +152,9 @@ TEXTS = {
 			"Запись требует внимания: {{ event_title }}",
 			(
 				"Запись требует внимания: {{ event_title }}, {{ start_local }}.\nКлиент: {{ booker_name }}.\n"
-				"Специалист: {{ specialist }}.\nПравила часового пояса изменились, поэтому время записи могло "
-				"сдвинуться. Проверьте запись в списке и договоритесь с клиентом."
+				"Специалист: {{ specialist }}.\nЗапись требует вашего внимания: например, правила часового пояса "
+				"изменились и время записи могло сдвинуться, или удаление данных клиента не завершилось. "
+				"Проверьте запись в списке."
 			),
 		),
 	},
@@ -224,8 +226,9 @@ TEXTS = {
 			"Booking needs attention: {{ event_title }}",
 			(
 				"Booking needs attention: {{ event_title }}, {{ start_local }}.\nCustomer: {{ booker_name }}.\n"
-				"Specialist: {{ specialist }}.\nThe time zone rules changed, so the time of this booking may have "
-				"moved. Check the booking in the list and agree a time with the customer."
+				"Specialist: {{ specialist }}.\nThis booking needs your attention: for example the time zone "
+				"rules changed and its time may have moved, or the erasure of the customer's data did not "
+				"finish. Check the booking in the list."
 			),
 		),
 	},

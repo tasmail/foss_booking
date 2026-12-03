@@ -62,9 +62,11 @@ def record_request(kind, email=None, public_id=None, token=None, lang=None):
 	frappe.local.lang = _language(lang)
 	answer = {"message": _(logic.MSG_REQUEST_SENT)}
 	settings = frappe.get_cached_doc("Booking Settings")
+	identity, extra = _identity(
+		email, public_id, token
+	)  # before the switch: the same error for a bad address on or off
 	if not settings.enabled:
 		return answer
-	identity, extra = _identity(email, public_id, token)
 	cache = frappe.cache()
 	key = cache.make_key(logic.limit_key(kind, identity))
 	count = cache.incr(key)

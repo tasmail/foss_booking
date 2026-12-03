@@ -6,7 +6,7 @@ and `localhost.` all resolve to loopback): it is resolved, and every resolved ad
 """
 
 import ipaddress
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 MAX_URL = 2000
 HTTPS_PORT = 443
@@ -29,6 +29,15 @@ _TRANSITION = tuple(
 		"2002::/16",  # 6to4
 		"2001::/32",  # Teredo
 		"100::/64",  # discard-only
+	)
+)
+
+
+_EXTRA_BLOCKED = tuple(
+	ipaddress.ip_network(net)
+	for net in (
+		"fec0::/10",  # deprecated site-local IPv6 (not private for every Python version)
+		"192.88.99.0/24",  # the old 6to4 relay anycast block
 	)
 )
 
@@ -62,6 +71,8 @@ def blocked_reason(address):
 		return LOOPBACK
 	if ip.is_link_local:
 		return LINK_LOCAL
+	if any(ip in net for net in _EXTRA_BLOCKED):
+		return RESERVED
 	if ip.is_multicast:
 		return MULTICAST
 	if ip.is_reserved:
@@ -98,6 +109,10 @@ def check_url(url):
 		raise FeedError("bad_port")
 	host = host.rstrip(".").lower()
 	try:
+		host = host.encode("idna").decode("ascii")  # an internationalised name travels as punycode
+	except UnicodeError as exc:
+		raise FeedError("bad_url") from exc
+	try:
 		ipaddress.ip_address(host)
 	except ValueError:
 		pass  # a name: its answers are checked after the resolution
@@ -107,7 +122,7 @@ def check_url(url):
 	target = parts.path or "/"
 	if parts.query:
 		target += "?" + parts.query
-	return host, target
+	return host, quote(target, safe="/?&=%:@+$,;~!*'()[]-._")
 
 
 def check_addresses(addresses):
@@ -153,6 +168,12 @@ MESSAGES = {
 	"too_big": MSG_TOO_BIG,
 	"no_url": MSG_NO_URL,
 }
+
+
+def public_code(code):
+	"""The code that is SHOWN to the owner: a name that does not resolve and one that resolves to a refused address look
+	the same, so the status is no probe of the internal network."""
+	return "connect" if code in ("dns", "blocked_address") else code
 
 
 def message_for(code):

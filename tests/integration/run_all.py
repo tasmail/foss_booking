@@ -2538,11 +2538,12 @@ SCENARIOS = {
 	"v": scenario_v,
 	"w": m3c.scenario_w,
 	"x": m3c.scenario_x,
-	"y": m3c.scenario_y,
-	"z": m3c.scenario_z,
-	"zc": m3c.scenario_zc,
-	"za": m3c.scenario_za,
-	"zb": m3c.scenario_zb,
+	"y": m3c.guarded(m3c.scenario_y),
+	"z": m3c.guarded(m3c.scenario_z),
+	"zc": m3c.guarded(m3c.scenario_zc),
+	"za": m3c.guarded(m3c.scenario_za),
+	"zb": m3c.guarded(m3c.scenario_zb),
+	"zd": m3c.guarded(m3c.scenario_zd),
 }
 
 

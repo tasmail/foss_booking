@@ -31,6 +31,9 @@ BLOCKED = {
 	"64:ff9b::7f00:1": "transition",
 	"2002:7f00:1::1": "transition",
 	"2001:0:4136:e378:8000:63bf:3fff:fdd2": "transition",
+	"fec0::1": "reserved",
+	"febf::1": "link_local",
+	"192.88.99.1": "reserved",
 	"100.64.0.1": "not_global",
 	"not an address": "not_global",
 }
@@ -126,3 +129,19 @@ def test_every_code_has_a_text_and_no_text_names_an_address():
 	):
 		assert netguard.message_for(code).strip()
 	assert netguard.message_for("unknown code") == netguard.MSG_UNEXPECTED
+
+
+def test_an_internationalised_host_travels_as_punycode_and_a_bad_one_is_refused():
+	host, target = check_url("https://пошта.укр/ok.ics")
+	assert host == "xn--80a1acn3a.xn--j1amh" and target == "/ok.ics"
+	assert check_url("https://Пошта.укр/с/к.ics?a=б")[1] == "/%D1%81/%D0%BA.ics?a=%D0%B1"
+	assert check_url("https://example.com/a%20b.ics")[1] == "/a%20b.ics"  # an escape is not escaped twice
+	for url in ("https://a..b/x.ics", "https://" + "я" * 70 + ".com/x.ics", "https://.example.com/x"):
+		with pytest.raises(FeedError) as error:
+			check_url(url)
+		assert error.value.code == "bad_url"
+
+
+def test_the_shown_code_does_not_tell_a_missing_name_from_a_refused_address():
+	assert netguard.public_code("dns") == netguard.public_code("blocked_address") == "connect"
+	assert netguard.public_code("timeout") == "timeout" and netguard.public_code("bad_status") == "bad_status"

@@ -31,7 +31,7 @@ class Transport:
 	def __init__(self, pages):
 		self.pages, self.calls, self.timeouts = pages, [], []
 
-	def get(self, ip, port, host, target, timeout):
+	def get(self, ip, port, host, target, timeout, total=None, budget=None):
 		self.calls.append((ip, port, host, target))
 		self.timeouts.append(timeout)
 		status, headers, chunks = self.pages[(host, target)]
@@ -227,7 +227,7 @@ def test_a_slow_body_ends_at_the_total_deadline_even_when_every_read_is_fast():
 	chunks = slow_read_chunks()
 
 	class Slow:
-		def get(self, ip, port, host, target, timeout):
+		def get(self, ip, port, host, target, timeout, total=None, budget=None):
 			return Response(200, ICS_TYPE, lambda size, seconds: next(chunks, b""))
 
 	resolver = Resolver({"a.example": ["93.184.216.34"]})
@@ -252,7 +252,7 @@ def test_each_read_gets_a_timeout_that_never_passes_the_deadline():
 		return b"" if len(seen) > 3 else b"x"
 
 	class Net:
-		def get(self, ip, port, host, target, timeout):
+		def get(self, ip, port, host, target, timeout, total=None, budget=None):
 			seen.append(("connect", timeout))
 			return Response(200, ICS_TYPE, read)
 
@@ -336,3 +336,41 @@ def test_the_default_transport_is_https_with_a_verifying_context():
 	assert "ssl.create_default_context()" in source and "server_hostname=host" in source
 	assert "Accept-Encoding" in source and "identity" in source
 	assert "cookie" not in source.lower()
+
+
+def test_an_idn_feed_is_fetched_by_its_punycode_name():
+	name = "xn--80a1acn3a.xn--j1amh"
+	resolver, transport, call = run(
+		"https://пошта.укр/ok.ics", {(name, "/ok.ics"): page()}, dns={name: ["93.184.216.34"]}
+	)
+	assert call() == CAL and resolver.calls == [name] and transport.calls[0][2] == name
+
+
+def test_a_refused_idn_name_is_a_clean_error():
+	assert refused(run("https://a..b/ok.ics", {})[2]).code == "bad_url"
+
+
+def test_the_budget_counts_what_is_read_through_the_socket_wrapper():
+	import io
+
+	owner = fetch._Limited(type("S", (), {"makefile": lambda self, *a, **k: io.BytesIO(b"abc\ndefgh")})(), 6)
+	reader = owner.makefile("rb")
+	assert reader.readline() == b"abc\n"
+	with pytest.raises(fetch._OverBudget):
+		reader.read(5)
+
+
+def test_the_transport_gets_the_remaining_time_and_a_byte_budget():
+	seen = []
+
+	class Net:
+		def get(self, ip, port, host, target, timeout, total=None, budget=None):
+			seen.append((timeout, total, budget))
+			chunks = iter([CAL.encode()])
+			return Response(200, ICS_TYPE, lambda size, seconds: next(chunks, b""))
+
+	resolver = Resolver({"a.example": ["93.184.216.34"]})
+	limits = Limits(total=10, read=3, max_bytes=1000)
+	fetch_feed("https://a.example/c.ics", resolver=resolver, transport=Net(), limits=limits)
+	timeout, total, budget = seen[0]
+	assert timeout == 3 and 9 < total <= 10 and budget == 2 * 1000 + fetch.HEADER_BUDGET

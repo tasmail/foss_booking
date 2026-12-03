@@ -102,6 +102,7 @@ def test_the_redaction_clears_the_booker_and_never_the_money_or_the_times():
 		"booker_email",
 		"booker_phone",
 		"notes",
+		"staff_notes",
 		"token_hash",
 		"booker_email_hash",
 		"booker_time_zone",
@@ -131,6 +132,7 @@ def booking(**extra):
 		"booker_time_zone": "Europe/Kyiv",
 		"booker_language": "uk",
 		"notes": "note",
+		"staff_notes": "internal remark",
 		"answers": [{"label": "Why?", "value": "because"}],
 		"consent_at": datetime(2027, 3, 1, 9),
 		"price_snapshot": 100,
@@ -180,6 +182,7 @@ def test_the_export_ignores_fields_that_are_not_listed():
 	)["bookings"][0]
 	assert (
 		"SECRET" not in json.dumps(entry)
+		and "internal remark" not in json.dumps(entry)
 		and "hidden" not in json.dumps(entry)
 		and "SINV" not in json.dumps(entry)
 	)

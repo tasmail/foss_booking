@@ -25,11 +25,15 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
 from foss_booking.calendars.netguard import FeedError
-from foss_booking.engine.ics import _split, _unfold
+from foss_booking.engine.ics import _split
 from foss_booking.engine.tz import UTC, first_instant, load_zone
 
 MAX_EVENTS = 5000  # relevant events (those that overlap the range or repeat) in one feed
 MAX_INTERVALS = 50_000  # busy intervals in one feed
+MAX_LINES = 300_000  # physical lines of a feed; more is a fold bomb and refused
+MAX_LOGICAL = (
+	65_536  # characters kept of one unfolded line (a long DESCRIPTION is cut, the times are at its start)
+)
 MAX_STEPS = 12_000  # candidate dates examined for one repeating event
 MAX_PER_EVENT = 3000  # occurrences of one repeating event inside the range
 MIN_YEAR, MAX_YEAR = 1990, 2100
@@ -140,6 +144,26 @@ def _duration(text):
 
 
 # --- the events of the text --------------------------------------------------------------------------------------
+
+
+def _unfold(text):
+	"""The logical lines of a feed (RFC 5545 folding), in linear time: the parts of a line are joined once, a line is kept
+	to `MAX_LOGICAL` characters, and more than `MAX_LINES` physical lines is `FeedError("too_big")`."""
+	lines, parts, size = [], [], 0
+	for count, raw in enumerate(text.replace("\r\n", "\n").split("\n"), start=1):
+		if count > MAX_LINES:
+			raise FeedError("too_big")
+		if raw[:1] in (" ", "\t") and parts:
+			if size < MAX_LOGICAL:
+				parts.append(raw[1:])
+				size += len(raw) - 1
+		elif raw:
+			if parts:
+				lines.append("".join(parts))
+			parts, size = [raw[:MAX_LOGICAL]], min(len(raw), MAX_LOGICAL)
+	if parts:
+		lines.append("".join(parts))
+	return lines
 
 
 def _events(text):

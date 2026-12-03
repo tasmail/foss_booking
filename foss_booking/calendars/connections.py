@@ -17,7 +17,7 @@ from frappe.utils.password import get_decrypted_password
 
 from foss_booking.booking_core import logic
 from foss_booking.calendars import busy, fetch, schedule
-from foss_booking.calendars.netguard import MSG_SKIPPED, FeedError, message_for
+from foss_booking.calendars.netguard import MSG_SKIPPED, FeedError, message_for, public_code
 from foss_booking.calendars.provider import provider_for
 from foss_booking.engine.tz import UTC, load_zone
 
@@ -121,7 +121,7 @@ def _failed(name, code, errors, now, cache_minutes):
 		{
 			"status": ATTENTION,
 			"last_attempt": logic.to_db(now),
-			"last_error": _(message_for(code)),
+			"last_error": _(message_for(public_code(code))),
 			"error_count": errors + 1,
 			"next_refresh_at": logic.to_db(schedule.next_refresh(now, cache_minutes, errors + 1)),
 		},

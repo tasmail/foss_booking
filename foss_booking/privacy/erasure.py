@@ -74,6 +74,7 @@ def _cancel_future(names, now):
 					"description": _(privacy.MSG_REFUND).format(booking=row.name),
 					"reference_type": "Booking",
 					"reference_name": row.name,
+					"role": "Booking Manager",  # the marker of this ToDo: the erasure keeps it
 				}
 			).insert(ignore_permissions=True)
 		frappe.db.commit()
@@ -94,6 +95,33 @@ def _forget_deleted(doctype, names):
 	"""`delete_doc` keeps a copy of what it deleted in `Deleted Document`; that copy would hold the booker's data."""
 	if names:
 		frappe.db.delete("Deleted Document", {"deleted_doctype": doctype, "deleted_name": ["in", names]})
+		_forget_comments(doctype, names)
+
+
+def _forget_comments(doctype, names):
+	"""`delete_doc` leaves a "Deleted" Comment (its subject names the document) and the Comments on the document go with
+	it; remove both."""
+	frappe.db.delete("Comment", {"reference_doctype": doctype, "reference_name": ["in", names]})
+	for name in names:
+		frappe.db.delete(
+			"Comment",
+			{"comment_type": "Deleted", "reference_doctype": doctype, "subject": ["like", f"%{name}%"]},
+		)
+
+
+def _forget_copies(doctypes, text):
+	"""Remove the copies of deleted documents whose data holds `text` (a booking name, an address), and the "Deleted"
+	Comments on them. Deleting a Lead deletes its Contact too, and a cancelled booking drops its Event: those copies are
+	found by what they contain."""
+	found = frappe.get_all(
+		"Deleted Document",
+		filters={"deleted_doctype": ["in", doctypes], "data": ["like", f"%{text}%"]},
+		fields=["name", "deleted_doctype", "deleted_name"],
+	)
+	for row in found:
+		_forget_comments(row.deleted_doctype, [row.deleted_name])
+	if found:
+		frappe.db.delete("Deleted Document", {"name": ["in", [row.name for row in found]]})
 
 
 def _delete_docs(doctype, names):
@@ -134,6 +162,30 @@ def _redact_payment(rows):
 				{"data": "{}", "output": "{}", "error": ""},
 				update_modified=False,
 			)
+
+
+def _delete_party(rows, names):
+	"""The Lead and the Contact this app made. The bookings link to them (`lead`, `contact`, `customer`), and Frappe refuses
+	to delete a document that is linked, so the links of the bookings being erased are cleared FIRST, in the same
+	transaction (a crash rolls both back and the next run finds the links again). A Lead or Contact that a booking that is
+	NOT being erased (a paid one kept whole by the owner's rule) still links to is kept."""
+	leads = sorted({row.lead for row in rows if row.created_lead and row.lead})
+	contacts = {row.contact for row in rows if row.created_contact and row.contact}
+	emails = [
+		frappe.db.get_value("Lead", lead, "email_id") for lead in leads if frappe.db.exists("Lead", lead)
+	]
+	frappe.db.sql(
+		"update `tabBooking` set lead = null, contact = null, customer = null where name in %s",
+		(tuple(names),),
+	)
+	leads = [lead for lead in leads if not frappe.db.exists("Booking", {"lead": lead})]
+	contacts = sorted(c for c in contacts if not frappe.db.exists("Booking", {"contact": c}))
+	_delete_docs("Lead", leads)
+	_delete_docs("Contact", contacts)
+	for email in filter(
+		None, emails
+	):  # deleting a Lead deletes its Contact too; that copy and its comment hold the address
+		_forget_copies(["Contact", "Address", "Lead"], email)
 
 
 def erase_bookings(names, request=None, now=None):
@@ -180,24 +232,19 @@ def erase_bookings(names, request=None, now=None):
 	)
 	for doctype, name_column, type_column in LINKED:
 		frappe.db.delete(doctype, {name_column: ["in", names], type_column: "Booking"})
+	# free-text ToDos of the staff about the booking; the refund ToDo of this module (no personal data) carries the role
+	frappe.db.delete(
+		"ToDo", {"reference_type": "Booking", "reference_name": ["in", names], "role": ["is", "not set"]}
+	)
 	if frappe.db.table_exists("Webhook Request Log"):
 		frappe.db.delete("Webhook Request Log", {"reference_document": ["in", names]})
 	for name in names:
 		_redact_event(name)
-		# the Event of a booking that was cancelled (its mirror dropped) or erased above left a copy of its subject
-		frappe.db.delete("Deleted Document", {"deleted_doctype": "Event", "data": ["like", f"%{name}%"]})
+		_forget_copies(
+			["Event"], name
+		)  # the mirror of a booking that was cancelled (dropped) or erased above
 	_redact_payment(rows)
-	leads = [row.lead for row in rows if row.created_lead and row.lead]
-	emails = [
-		frappe.db.get_value("Lead", lead, "email_id") for lead in leads if frappe.db.exists("Lead", lead)
-	]
-	_delete_docs("Lead", leads)
-	for email in filter(None, emails):  # deleting a Lead deletes its Contact too; that copy holds the address
-		frappe.db.delete(
-			"Deleted Document",
-			{"deleted_doctype": ["in", ["Contact", "Address"]], "data": ["like", f"%{email}%"]},
-		)
-	_delete_docs("Contact", [row.contact for row in rows if row.created_contact and row.contact])
+	_delete_party(rows, names)
 	frappe.db.commit()
 	keep_by_law = bool(frappe.db.get_single_value("Booking Settings", "keep_by_law"))
 	for row in rows:  # LAST: the booking itself

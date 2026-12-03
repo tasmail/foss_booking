@@ -115,6 +115,7 @@ def redaction(keep_by_law, paid):
 		"booker_phone": "",
 		"booker_time_zone": "",
 		"notes": "",
+		"staff_notes": "",
 		"token_hash": "",
 		"booker_email_hash": "",
 		"contact": None,

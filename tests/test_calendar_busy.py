@@ -398,3 +398,38 @@ def test_a_many_event_feed_is_read_fast():
 	started = time.monotonic()
 	result = read(*events)
 	assert time.monotonic() - started < 3 and result.events == 4000
+
+
+def test_a_fold_bomb_is_refused_or_read_fast_and_a_long_line_is_cut():
+	import time
+
+	bomb = (
+		"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20270310T100000Z\r\nSUMMARY:x\r\n"
+		+ " y\r\n" * 450_000
+		+ "END:VEVENT\r\nEND:VCALENDAR\r\n"
+	)
+	assert len(bomb) > 1_800_000
+	started = time.monotonic()
+	with pytest.raises(FeedError) as error:
+		parse_busy(bomb, LOW, HIGH, KYIV)
+	assert error.value.code == "too_big" and time.monotonic() - started < 2
+	few = (
+		"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20270310T100000Z\r\nDURATION:PT1H\r\nSUMMARY:x\r\n"
+		+ " y" * 900_000
+		+ "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	)
+	started = time.monotonic()
+	result = parse_busy(few, LOW, HIGH, KYIV)
+	assert spans(result) == [("03-10 10:00", "03-10 11:00")] and time.monotonic() - started < 2
+
+
+def test_one_huge_line_does_not_take_long():
+	import time
+
+	text = (
+		"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDESCRIPTION:"
+		+ "x" * 1_900_000
+		+ "\r\nDTSTART:20270310T100000Z\r\nDURATION:PT1H\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	)
+	started = time.monotonic()
+	assert len(parse_busy(text, LOW, HIGH, KYIV).intervals) == 1 and time.monotonic() - started < 1

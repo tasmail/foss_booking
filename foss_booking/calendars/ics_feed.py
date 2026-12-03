@@ -3,7 +3,7 @@
 import frappe
 
 from foss_booking.calendars import connections, fetch
-from foss_booking.calendars.netguard import FeedError, message_for
+from foss_booking.calendars.netguard import FeedError, message_for, public_code
 from foss_booking.calendars.provider import CalendarProvider
 
 
@@ -28,7 +28,8 @@ class IcsFeed(CalendarProvider):
 		try:
 			parsed = connections.read_feed(connection)
 		except FeedError as error:
-			return {"ok": False, "code": error.code, "message": message_for(error.code)}
+			code = public_code(error.code)
+			return {"ok": False, "code": code, "message": message_for(code)}
 		return {
 			"ok": True,
 			"code": None,

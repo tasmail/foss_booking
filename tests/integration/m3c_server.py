@@ -16,7 +16,8 @@ import tempfile
 import threading
 import time
 
-NAMES = ("feed.test", "rebind.test", "private.test")
+IDN = "xn--80a1acn3a.xn--j1amh"  # пошта.укр
+NAMES = ("feed.test", "rebind.test", "private.test", IDN)
 TEST_IP = "93.184.216.34"  # a public address by `netguard`; no packet is ever sent to it
 CRLF = "\r\n"
 
@@ -159,6 +160,16 @@ class Server:
 			def redirect(self, location, status=302):
 				self.reply(b"", status, None, {"Location": location})
 
+			def drip(self, pieces, delay):
+				try:
+					for piece in pieces:
+						self.wfile.write(piece)
+						self.wfile.flush()
+						if delay:
+							time.sleep(delay)
+				except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
+					pass
+
 			def stream(self, chunks, key=None, delay=0.0):
 				self.send_response(200)
 				self.send_header("Content-Type", "text/calendar")
@@ -210,6 +221,20 @@ class Server:
 					"/c3": "/c4",
 					"/c4": "/feed",
 				}
+				if path == "/drip-headers":  # a header line every 1.2 s, for ever
+					self.wfile.write(b"HTTP/1.1 200 OK\r\n")
+					return self.drip((b"X-%d: y\r\n" % i for i in range(200)), 1.2)
+				if path == "/drip-byte":  # one byte of a header line per second
+					self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/calendar\r\nX-Slow: ")
+					return self.drip((b"a" for _ in range(200)), 1.0)
+				if path == "/drip-chunk":  # a chunk-size line, one byte per second
+					self.wfile.write(
+						b"HTTP/1.1 200 OK\r\nContent-Type: text/calendar\r\nTransfer-Encoding: chunked\r\n\r\n"
+					)
+					return self.drip((b"1" for _ in range(200)), 1.0)
+				if path == "/huge-headers":  # 100 header lines of 60 KB: more than the byte budget
+					self.wfile.write(b"HTTP/1.1 200 OK\r\n")
+					return self.drip((b"X-%d: " % i + b"a" * 60000 + b"\r\n" for i in range(100)), 0)
 				if path in redirects:
 					return self.redirect(redirects[path])
 				if path == "/big":

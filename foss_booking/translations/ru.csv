@@ -425,3 +425,8 @@ erase_link,Ссылка на удаление данных
 export_link,Ссылка на выгрузку данных
 owner_attention,Запись требует внимания
 {count} events of the calendar could not be read and are ignored.,"Событий календаря, которые не удалось прочитать и будут пропущены: {count}."
+Booker note,Примечание клиента
+Internal notes of the staff. Never shown to the booker and never exported; erased with the booking.,"Внутренние заметки персонала. Клиент их никогда не видит, они не выгружаются; удаляются вместе с записью."
+Staff notes,Заметки персонала
+The note the booker typed. It is exported to the booker on request and erased with the booking.,"Примечание, которое ввёл клиент. Выгружается клиенту по его просьбе и удаляется вместе с записью."
+The text of {kind} must contain the placeholder {placeholder}.,Текст «{kind}» должен содержать {placeholder}.

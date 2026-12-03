@@ -40,6 +40,7 @@
   "lead_doctype",
   "lead",
   "notes",
+  "staff_notes",
   "answers",
   "booker_email_hash",
   "erasure_status",
@@ -325,7 +326,15 @@
   {
    "fieldname": "notes",
    "fieldtype": "Small Text",
-   "label": "Notes"
+   "label": "Booker note",
+   "permlevel": 1,
+   "description": "The note the booker typed. It is exported to the booker on request and erased with the booking."
+  },
+  {
+   "fieldname": "staff_notes",
+   "fieldtype": "Small Text",
+   "label": "Staff notes",
+   "description": "Internal notes of the staff. Never shown to the booker and never exported; erased with the booking."
   },
   {
    "fieldname": "answers",

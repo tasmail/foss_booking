@@ -10,7 +10,7 @@ rows; a full batch queues the next run; the job exits at once when the app is of
 erase requests that were confirmed but not finished.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import frappe
 
@@ -70,11 +70,12 @@ def _requests(now):
 		where status = %s and expires_at < %s""",
 		(privacy.EXPIRED, privacy.MAILED, now),
 	)
-	old = frappe.get_all(
-		"Booking Data Request",
-		filters={"expires_at": ["<", privacy.request_cutoff(now)]},
-		pluck="name",
-		limit=BATCH,
+	# a request whose bookings are still `Erasing` is never deleted (the sweep retries it); a Pending one has no expiry
+	old = frappe.db.sql_list(
+		"""select r.name from `tabBooking Data Request` r where r.expires_at < %s
+		and not exists (select 1 from `tabBooking` b where b.erasure_request = r.name and b.erasure_status = 'Erasing')
+		limit %s""",
+		(privacy.request_cutoff(now), BATCH),
 	)
 	if old:
 		erasure._delete_mail({"reference_doctype": "Booking Data Request", "reference_name": ["in", old]})
@@ -137,6 +138,22 @@ def purge_old_data(now=None):
 	return counts
 
 
+def _alert_stuck(request):
+	"""A confirmed erasure that is still not done after a day: tell the owner, once a day, through the attention mail of one
+	of its bookings (the booker's data is still in the system)."""
+	cache = frappe.cache()
+	key = cache.make_key(f"foss_booking:erase_alert:{request}")
+	if cache.incr(key) == 1:
+		cache.expire(key, 24 * 3600)
+		booking = frappe.db.get_value(
+			"Booking", {"erasure_request": request, "erasure_status": "Erasing"}, "name"
+		)
+		if booking:
+			from foss_booking.notify import send
+
+			send.notify(booking, "attention")
+
+
 def process_data_requests(now=None):
 	"""Safety net: take up the requests that no job has finished (not touched for ten minutes): a recorded request, a
 	request whose mail failed, a confirmed erasure that did not finish. Returns how many were taken up."""
@@ -156,6 +173,12 @@ def process_data_requests(now=None):
 	for row in rows:
 		if row.modified > cutoff:
 			continue
+		if (
+			row.kind == privacy.ERASE
+			and row.used_at
+			and row.used_at < booking_logic.to_db(now or datetime.now(UTC)) - timedelta(days=1)
+		):
+			_alert_stuck(row.name)
 		if row.status in (privacy.PENDING, privacy.FAILED) and not row.used_at:
 			service.process_data_request(row.name, booking_logic.to_db(now) if now else None)
 		elif row.kind == privacy.ERASE:  # confirmed (Used), running, or failed while erasing
