@@ -1732,7 +1732,7 @@ def scenario_q():
 	)
 	R.check(
 		"q ... shows the start in the booker's zone",
-		"(Asia/Tokyo)" in m["plain"] and "16:00" in m["plain"],
+		"(Tokyo, UTC+9)" in m["plain"] and "16:00" in m["plain"],
 		m["plain"][:200],
 	)
 	R.check("q ... no calendar file for a confirm link", m["ics"] is None)

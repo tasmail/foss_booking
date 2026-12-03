@@ -99,7 +99,7 @@ function preview_email(frm) {
 				language: values.language,
 				brand_colour: frm.doc.brand_colour || "",
 				logo: frm.doc.logo || "",
-				footer_text: frm.doc.footer_text || "",
+				footers: { uk: frm.doc.footer_text_uk, ru: frm.doc.footer_text_ru, en: frm.doc.footer_text_en },
 			},
 			callback: (response) => {
 				const frame = document.createElement("iframe");

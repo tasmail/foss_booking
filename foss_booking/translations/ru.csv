@@ -456,10 +456,9 @@ Choose an e-mail kind from the list.,Выберите вид письма из �
 Choose the business time zone in Booking Settings first.,Сначала выберите часовой пояс бизнеса в настройках записи.
 Created ({0}),Создано ({0})
 Date and time,Дата и время
-Day list,Список дня
+Day list,Записи на день
 Design,Дизайн
 E-mail kind,Вид письма
-Footer text,Текст в подвале письма
 Free (minutes),Свободно (минут)
 From date,С даты
 Group by,Группировать по
@@ -481,7 +480,6 @@ Preview e-mail,Предпросмотр письма
 Reference,Номер записи
 Reports,Отчёты
 Shortcuts,Ярлыки
-"Shown at the bottom of every e-mail. To translate it, add a row to Translations with the field name footer_text.","Показывается внизу каждого письма. Чтобы перевести, добавьте строку в таблицу переводов с названием поля footer_text."
 Start ({0}),Начало ({0})
 The ERPNext link failed,Не удалось связать с ERPNext
 The e-mail was not sent,Письмо не отправлено
@@ -497,3 +495,10 @@ Upcoming Day List,Записи на день
 You are not allowed to print this booking.,Вам не разрешено печатать эту запись.
 You are not allowed to read the booking reports.,Вам не разрешено читать отчёты записи.
 {colour} is not a colour like #b3261e.,"{colour} не похож на цвет, например #b3261e."
+Footer text (English),Текст в подвале письма (на английском)
+Footer text (Russian),Текст в подвале письма (на русском)
+Footer text (Ukrainian),Текст в подвале письма (на украинском)
+"Shown at the bottom of every e-mail in that language. If a language is empty, the text of the default language is used.","Показывается внизу каждого письма на этом языке. Если для языка ничего не вписано, берётся текст языка по умолчанию."
+The logo file is too large; use an image of at most 1 MB.,Файл логотипа слишком большой; используйте изображение до 1 МБ.
+"The logo must be a PNG, JPG, GIF or WEBP image; mail programs do not show SVG.","Логотип должен быть изображением PNG, JPG, GIF или WEBP; почтовые программы не показывают SVG."
+Duration,Длительность

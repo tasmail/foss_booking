@@ -1,3 +1,4 @@
+import frappe
 from frappe.model.document import Document
 
 from foss_booking.rules import (
@@ -51,7 +52,9 @@ class BookingSettings(Document):
 			check_email_texts([(row.kind, row.language, row.subject, row.body) for row in self.email_texts])
 			check_route(self.public_route)
 			check_brand_colour(self.brand_colour)
-			check_logo(self.logo)
+			check_logo(
+				self.logo, self.logo and frappe.db.get_value("File", {"file_url": self.logo}, "file_size")
+			)
 			check_url(self.terms_url)
 			check_url(self.privacy_url)
 			for row in self.embed_allowed_origins:

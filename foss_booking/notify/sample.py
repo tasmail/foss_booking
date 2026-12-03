@@ -47,7 +47,7 @@ def sample_mail(
 	values = content.text_values(
 		booker,
 		service,
-		content.format_local(start, guest_zone, home.key),
+		content.format_local(start, guest_zone, home.key, language),
 		place,
 		specialist,
 		business_name,

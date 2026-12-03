@@ -20,7 +20,9 @@
   "design_section",
   "brand_colour",
   "logo",
-  "footer_text",
+  "footer_text_uk",
+  "footer_text_ru",
+  "footer_text_en",
   "rules_section",
   "min_notice_minutes",
   "horizon_days",
@@ -158,10 +160,20 @@
    "description": "A public image: it is shown in the header of every e-mail."
   },
   {
-   "fieldname": "footer_text",
+   "fieldname": "footer_text_uk",
    "fieldtype": "Small Text",
-   "label": "Footer text",
-   "description": "Shown at the bottom of every e-mail. To translate it, add a row to Translations with the field name footer_text."
+   "label": "Footer text (Ukrainian)",
+   "description": "Shown at the bottom of every e-mail in that language. If a language is empty, the text of the default language is used."
+  },
+  {
+   "fieldname": "footer_text_ru",
+   "fieldtype": "Small Text",
+   "label": "Footer text (Russian)"
+  },
+  {
+   "fieldname": "footer_text_en",
+   "fieldtype": "Small Text",
+   "label": "Footer text (English)"
   },
   {
    "fieldname": "rules_section",
@@ -416,7 +428,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-04 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Booking Settings",

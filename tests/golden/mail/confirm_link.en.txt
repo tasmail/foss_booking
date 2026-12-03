@@ -4,12 +4,12 @@ Confirm your e-mail address
 
 Hello Anna Example,
 
-To finish your booking (Consultation, 2027-02-27 08:00 (Europe/London)), confirm your address here: https://example.com/book/confirm?id=SAMPLE&t=preview
+To complete your booking, confirm your address with the button below.
 
 Service: Consultation
 Specialist: Sam Specialist
-Date and time: Saturday, 27 February 2027, 08:00 (Europe/London)
-Time in our zone: Saturday, 27 February 2027, 10:00 (Europe/Kyiv)
+Date and time: Saturday, 27 February 2027, 08:00 (London, UTC+0)
+Time in our zone: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
 Duration: 30 min
 Place: Main street 1
 

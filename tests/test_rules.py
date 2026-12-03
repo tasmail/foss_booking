@@ -424,3 +424,12 @@ def test_the_logo_must_be_a_public_https_or_site_image_or_empty():
 		"data:image/png;base64,AA",
 	):
 		refused(rules.MSG_LOGO, rules.check_logo, bad)
+
+
+def test_a_svg_or_other_type_of_logo_and_a_big_file_are_refused_with_their_own_message():
+	for bad in ("/files/logo.svg", "https://cdn.example.com/logo.svg", "/files/logo", "/files/logo.bmp"):
+		refused(rules.MSG_LOGO_TYPE, rules.check_logo, bad)
+	refused(rules.MSG_LOGO, rules.check_logo, "http://x.test/logo.png")
+	refused(rules.MSG_LOGO_SIZE, rules.check_logo, "/files/logo.png", rules.MAX_LOGO_BYTES + 1)
+	rules.check_logo("/files/logo.png", rules.MAX_LOGO_BYTES)
+	rules.check_logo("/files/logo.webp", None)

@@ -77,17 +77,25 @@ def scenario_zm():
 	from foss_booking.notify import send
 
 	keep = settings_snapshot(
-		"contact_email", "business_name", "brand_colour", "logo", "footer_text", "notify_specialist"
+		"contact_email",
+		"business_name",
+		"brand_colour",
+		"logo",
+		"footer_text_uk",
+		"footer_text_ru",
+		"footer_text_en",
+		"notify_specialist",
+		"default_language",
 	)
-	settings = frappe.get_doc("Booking Settings")
-	settings.append("translations", {"language": "uk", "field": "footer_text", "text": "ZZ pidval"})
-	settings.save(ignore_permissions=True)
 	set_settings(
 		contact_email=OWNER,
 		business_name="ZZ Studio",
 		brand_colour="#ffff00",
 		logo="https://cdn.example.com/zz-logo.png",
-		footer_text="ZZ footer",
+		footer_text_uk="ZZ pidval",
+		footer_text_ru="",
+		footer_text_en="ZZ footer en",
+		default_language="en",
 		notify_specialist=0,
 		confirm_by_email=0,
 	)
@@ -128,8 +136,8 @@ def scenario_zm():
 		New = slot.astimezone(ZoneInfo("America/New_York"))
 		R.check(
 			"zm the summary shows the booker's zone AND the business zone with the right wall times",
-			f"{New:%H:%M} (America/New_York)" in plain
-			and f"{slot.astimezone(ZoneInfo(KYIV)):%H:%M} (Europe/Kyiv)" in plain
+			f"{New:%H:%M} (New York, UTC" in plain
+			and f"{slot.astimezone(ZoneInfo(KYIV)):%H:%M} (Kyiv, UTC+" in plain
 			and "Час у нашому поясі" in plain,
 			plain,
 		)
@@ -138,12 +146,21 @@ def scenario_zm():
 			f"{OWNER}\nZZ pidval\n" in plain and "ZZ footer" not in plain,
 			plain[-260:],
 		)
+		ru = booker("m3d3", language="ru")
+		made_ru = service.book(N["single"], local_slot(12, 12), ru, specialist=N["anna"])
+		mail_ru = next(m for m in read_mails(made_ru["name"]) if m["to"] == [ru["email"]])
+		R.check(
+			"zm the footer of a language that has none falls back to the default language (en), not to another one",
+			"ZZ footer en" in mail_ru["plain"] and "ZZ pidval" not in mail_ru["plain"],
+			mail_ru["plain"][-200:],
+		)
 		colours = design.apply_brand(design.default_tokens(), "#ffff00")
 		R.check(
 			"zm the brand colour was made accessible (darkened in light, lightened in dark), never the raw yellow on white",
-			colours["light"]["brand"] in html
+			f'class="fb-btn" align="center" bgcolor="{colours["light"]["brand"]}"' in html
 			and colours["dark"]["brand"] in html
-			and "#ffff00;" not in html.split("<style>")[0],
+			and colours["light"]["brand"]
+			!= "#ffff00",  # the button fill is the darkened colour, not the raw yellow
 		)
 		R.check(
 			"zm the logo of the settings is the only image, with the business name as alt",
@@ -153,7 +170,10 @@ def scenario_zm():
 		)
 		R.check(
 			"zm the buttons are the own manage page, with the token, and the policy line is there",
-			"/book/manage?id=" in html and "Ви можете скасувати або перенести запис" in plain,
+			"/book/manage?id=" in html
+			and "Ви можете скасувати або перенести запис до початку." in plain
+			and "Europe/" not in plain
+			and "America/" not in plain,
 		)
 		R.check(
 			"zm the staff mail names the business zone only (one time row) and has no booker links",
@@ -162,6 +182,30 @@ def scenario_zm():
 			and "manage?id" not in o["html"],
 			o["plain"],
 		)
+		# owner data too: a service and a specialist name with a right-to-left override and a line end
+		frappe.db.set_value(
+			"Booking Event Type", N["single"], "title", f"{PREFIX} single\u202e evil\r\nBcc: x"
+		)
+		frappe.db.set_value("Booking Specialist", N["anna"], "title", f"{PREFIX} anna\u202e\r\nspoof")
+		frappe.db.commit()
+		frappe.clear_cache()
+		odd = service.book(
+			N["single"], local_slot(12, 13), booker("m3d4", language="en"), specialist=N["anna"]
+		)
+		odd_mail = next(
+			m for m in read_mails(odd["name"]) if m["to"] == [f"{PREFIX.lower()}-m3d4@example.com"]
+		)
+		R.check(
+			"zm names of the service and the specialist are cleaned too: no bidi mark, no line end in the summary",
+			"\u202e" not in odd_mail["plain"] + odd_mail["html"]
+			and "single evil Bcc: x" in odd_mail["plain"]
+			and "anna spoof" in odd_mail["plain"],
+			odd_mail["plain"][:400],
+		)
+		frappe.db.set_value("Booking Event Type", N["single"], "title", f"{PREFIX} single")
+		frappe.db.set_value("Booking Specialist", N["anna"], "title", f"{PREFIX} anna")
+		frappe.db.commit()
+		frappe.clear_cache()
 		# an hostile name reaches no markup of the stored message
 		evil = booker("m3d2", language="en")
 		evil["name"] = f'{PREFIX} <script>alert(1)</script> "><img src=x onerror=alert(2)>' + "W" * 300
@@ -192,9 +236,6 @@ def scenario_zm():
 		frappe.db.delete("Email Queue Recipient", {"parent": name})
 		frappe.db.delete("Email Queue", {"name": name})
 	finally:
-		settings = frappe.get_doc("Booking Settings")
-		settings.translations = [r for r in settings.translations if r.field != "footer_text"]
-		settings.save(ignore_permissions=True)
 		set_settings(**keep)
 		frappe.db.commit()
 	_ = first_instant, load_zone
@@ -224,7 +265,7 @@ def scenario_zn():
 	with as_user(manager):
 		out = preview.preview_email("confirmation", "en")
 		bold = preview.preview_email(
-			"cancelled", "uk", brand_colour="#2563eb", footer_text="Unsaved line", logo=""
+			"cancelled", "uk", brand_colour="#2563eb", footers={"uk": "Unsaved line"}, logo=""
 		)
 	R.check(
 		"zn the preview of a Booking Manager is the designed HTML of a sample booking, with a text alternative",
@@ -629,6 +670,26 @@ def scenario_zr():
 			text.count("\n") >= 12 and "Europe/Kyiv" in text.splitlines()[0] and B["b5"] in text,
 			text[:160],
 		)
+		# a formula typed by a booker or in a cancel reason cannot run in a spreadsheet, whatever the Frappe patch level
+		frappe.db.set_value("Booking", B["b1"], "booker_name", '=HYPERLINK("http://evil.example","x")')
+		frappe.db.set_value("Booking", B["b3"], "cancel_reason", "+cmd|' /C calc'!A0")
+		frappe.db.set_value("Booking", B["b2"], "booker_phone", "+380 44 123-45-67")
+		try:
+			listed = {r["name"]: r for r in run_report(manager, "Booking List", **week)["result"]}
+			cancelled = {
+				r["name"]: r for r in run_report(manager, "Cancellations and No-shows", **week)["result"]
+			}
+		finally:
+			frappe.db.set_value("Booking", B["b1"], "booker_name", f"{PREFIX} r1")
+			frappe.db.set_value("Booking", B["b3"], "cancel_reason", "ZZ changed my mind")
+			frappe.db.set_value("Booking", B["b2"], "booker_phone", "+380000000")
+		R.check(
+			"zr a formula in a name or a reason gets an apostrophe (CSV injection); a phone number does not",
+			listed[B["b1"]]["booker"].startswith("'=HYPERLINK")
+			and cancelled[B["b3"]]["reason"].startswith("'+cmd")
+			and listed[B["b2"]]["phone"] == "+380 44 123-45-67",
+			(listed[B["b1"]]["booker"], cancelled[B["b3"]]["reason"]),
+		)
 		with as_user(nobody):
 			R.raises(
 				"zr a user without a booking role cannot export",
@@ -1012,8 +1073,8 @@ def scenario_zp():
 			"Підтвердження запису" in body
 			and "ZZ r5" in body
 			and "Main street 1" in body
-			and "2027-03-28 00:30 (Europe/Kyiv)" in body
-			and "2027-03-27 18:30 (America/New_York)" in body
+			and "28 березня 2027, 00:30 (Kyiv, UTC+2)" in body
+			and "27 березня 2027, 18:30 (New York, UTC-4)" in body
 			and secret not in body
 			and "token" not in body.lower()
 			and "ZZ staff only note" not in body
@@ -1026,7 +1087,7 @@ def scenario_zp():
 			"00:30-01:00" in day
 			and "ZZ r5" in day
 			and "ZZ r6" not in day
-			and "2027-03-28" in day
+			and "Sunday, 28 March 2027" in day
 			and "ZZ anna" in day,
 			day[day.index('<div class="fb-day">') : day.index("<script>")],
 		)

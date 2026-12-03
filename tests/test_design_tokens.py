@@ -134,3 +134,22 @@ def test_the_email_palette_carries_both_modes_and_the_shared_values():
 def test_mix_moves_toward_the_target():
 	assert design.mix("#000000", "#ffffff", 0.5) == "#808080"
 	assert design.mix("#123456", "#ffffff", 0) == "#123456"
+
+
+@pytest.mark.parametrize(
+	("value", "expected"),
+	[
+		("/files/logo.svg", ""),
+		("https://cdn.example.com/logo.SVG", ""),
+		("https://cdn.example.com/logo.svg?v=2", ""),
+		("/files/logo", ""),
+		("/files/logo.bmp", ""),
+		("/files/logo.PNG", "/files/logo.PNG"),
+		("/files/logo.jpg", "/files/logo.jpg"),
+		("/files/logo.jpeg", "/files/logo.jpeg"),
+		("/files/logo.gif", "/files/logo.gif"),
+		("https://cdn.example.com/a/logo.webp?v=2", "https://cdn.example.com/a/logo.webp?v=2"),
+	],
+)
+def test_only_png_jpg_gif_and_webp_logos_are_used(value, expected):
+	assert design.safe_image_url(value) == expected

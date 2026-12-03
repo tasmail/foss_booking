@@ -65,11 +65,11 @@ def execute(filters=None):
 		{
 			"name": r.name,
 			"start": data.local_text(r.start_utc, zone),
-			"service": services.get(r.event_type, r.event_type),
-			"specialists": ", ".join(names.get(n, n) for n in people[r.name]),
-			"booker": r.booker_name,
+			"service": logic.csv_safe(services.get(r.event_type, r.event_type)),
+			"specialists": logic.csv_safe(", ".join(names.get(n, n) for n in people[r.name])),
+			"booker": logic.csv_safe(r.booker_name),
 			"status": _(r.status),
-			"reason": reasons(r),
+			"reason": logic.csv_safe(reasons(r)),
 		}
 		for r in rows
 	]

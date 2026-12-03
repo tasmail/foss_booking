@@ -440,7 +440,7 @@ Average (days),Середнє (днів)
 Booked (minutes),Заброньовано (хвилин)
 Booking Confirmation Slip,Підтвердження запису (талон)
 Booking Day List,Перелік записів дня
-Booking Lead Time,Попередність запису
+Booking Lead Time,Завчасність запису
 Booking List,Список записів
 Booking confirmation,Підтвердження запису
 Bookings,Записи
@@ -456,15 +456,14 @@ Choose an e-mail kind from the list.,Оберіть вид листа зі сп�
 Choose the business time zone in Booking Settings first.,Спершу оберіть часовий пояс бізнесу в налаштуваннях запису.
 Created ({0}),Створено ({0})
 Date and time,Дата й час
-Day list,Перелік дня
+Day list,Записи на день
 Design,Дизайн
 E-mail kind,Вид листа
-Footer text,Текст у підвалі листа
 Free (minutes),Вільно (хвилин)
 From date,З дати
 Group by,Групувати за
 Last 30 days,Останні 30 днів
-Late payment,Пізня оплата
+Late payment,Оплата із запізненням
 Lead time (days),Попередність (днів)
 Less than 1 day,Менше 1 дня
 Load (%),Завантаження (%)
@@ -481,7 +480,6 @@ Preview e-mail,Попередній перегляд листа
 Reference,Номер запису
 Reports,Звіти
 Shortcuts,Ярлики
-"Shown at the bottom of every e-mail. To translate it, add a row to Translations with the field name footer_text.","Показується внизу кожного листа. Щоб перекласти, додайте рядок у таблицю перекладів з назвою поля footer_text."
 Start ({0}),Початок ({0})
 The ERPNext link failed,Не вдалося зв’язати з ERPNext
 The e-mail was not sent,Лист не надіслано
@@ -497,3 +495,10 @@ Upcoming Day List,Записи на день
 You are not allowed to print this booking.,Вам не дозволено друкувати цей запис.
 You are not allowed to read the booking reports.,Вам не дозволено читати звіти запису.
 {colour} is not a colour like #b3261e.,"{colour} не схоже на колір, наприклад #b3261e."
+Footer text (English),Текст у підвалі листа (англійською)
+Footer text (Russian),Текст у підвалі листа (російською)
+Footer text (Ukrainian),Текст у підвалі листа (українською)
+"Shown at the bottom of every e-mail in that language. If a language is empty, the text of the default language is used.","Показується внизу кожного листа цією мовою. Якщо для мови нічого не вписано, береться текст мови за замовчуванням."
+The logo file is too large; use an image of at most 1 MB.,Файл логотипа завеликий; використайте зображення до 1 МБ.
+"The logo must be a PNG, JPG, GIF or WEBP image; mail programs do not show SVG.","Логотип має бути зображенням PNG, JPG, GIF або WEBP; поштові програми не показують SVG."
+Duration,Тривалість

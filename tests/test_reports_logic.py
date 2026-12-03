@@ -234,3 +234,17 @@ def test_to_local_and_aware():
 	assert logic.to_local(naive(2027, 3, 28, 1, 0), KYIV) == naive(2027, 3, 28, 4, 0)  # after the change
 	assert logic.to_local(naive(2027, 3, 27, 23, 0), KYIV) == naive(2027, 3, 28, 1, 0)  # before the change
 	assert logic.aware(naive(2027, 1, 1)).tzinfo == UTC
+
+
+@pytest.mark.parametrize(
+	"text", ["=1+1", "@SUM(A1)", "\tcmd", "\rcmd", "+cmd|' /C calc'!A0", "-2+3+cmd", '=HYPERLINK("x")']
+)
+def test_a_text_that_a_spreadsheet_could_run_gets_an_apostrophe(text):
+	assert logic.csv_safe(text) == "'" + text
+
+
+@pytest.mark.parametrize(
+	"text", ["Anna", "+380 (44) 123-45-67", "-5", "+380501234567", "", None, "a=b", "O'Neil"]
+)
+def test_a_name_a_phone_number_or_a_figure_is_left_as_it_is(text):
+	assert logic.csv_safe(text) == ("" if text is None else text)

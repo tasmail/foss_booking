@@ -63,8 +63,8 @@ def execute(filters=None):
 				"created": data.local_text(r.created_utc, zone),
 				"start": data.local_text(r.start_utc, zone),
 				"days": lead,
-				"service": services.get(r.event_type, r.event_type),
-				"specialists": names.get(r.specialist, r.specialist or ""),
+				"service": logic.csv_safe(services.get(r.event_type, r.event_type)),
+				"specialists": logic.csv_safe(names.get(r.specialist, r.specialist or "")),
 			}
 		)
 	stats = logic.lead_summary(days)

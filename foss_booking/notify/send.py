@@ -1,19 +1,26 @@
 """Queues the mails of a booking (plan 5). Needs a site: covered by `tests/integration`.
 
-Decision on the calendar file (plan finding 11, settled by a real run on the dev bench, Frappe 15.123): `frappe.sendmail`
-builds the message in `frappe.email.email_body` and its `attachments` list takes `fname`, `fcontent` and
-`content_type`. Given `content_type="text/calendar; method=REQUEST"` the part is `Content-Type: text/calendar;
-method=REQUEST; charset="utf-8"` with `Content-Disposition: attachment; filename="invite.ics"`, inside
-`multipart/mixed` next to the `multipart/alternative` text and HTML bodies. The row appears in `Email Queue` with the
-whole message (the calendar file included) in its `message` column. A true `multipart/alternative` `text/calendar` part
-is NOT possible without patching the core (the alternative container is private to `EMail`, and an attachment `parent`
-cannot be named before the message exists), so this module attaches `invite.ics` (the METHOD is in the file AND in the
-part's header, which is what mail clients read) and does not build a custom MIME message. The page of M4 adds the "Add
-to calendar" link.
+Queueing. The mails are queued through `DesignedBuilder`, a small subclass of Frappe's `QueueBuilder`
+(`frappe.email.doctype.email_queue.email_queue`), and NOT through `frappe.sendmail`: `frappe.sendmail` always wraps the
+message in the standard container (`get_formatted_html`: its own style sheet, a footer, a `<p>`) and derives the text
+part from the HTML, which breaks a designed document with its own plain-text alternative. `DesignedBuilder` overrides
+`email_html_content` and `email_text_content` and reads the private attributes `_message` and `_text_content` of the
+builder, so it is coupled to Frappe internals (checked on Frappe 15.123). Before ANY Frappe upgrade the integration
+scenario `zm` (and `r`) must pass; they read the stored message back and fail when the container returns or the text
+part is derived again.
 
-The mails are queued (`now=False`) AFTER the booking transaction was committed: every function here is called by the
-booking core once the unit of work is over, so a rolled back booking (a clash, HTTP 409) queues nothing. Nothing in
-here may break a booking: `notify` catches every failure, logs it and sets `Booking.mail_failed`.
+The calendar file (plan finding 11, settled by a real run on the dev bench): the `attachments` list of the builder
+takes `fname`, `fcontent` and `content_type`. Given `content_type="text/calendar; method=REQUEST"` the part is
+`Content-Type: text/calendar; method=REQUEST; charset="utf-8"` with `Content-Disposition: attachment;
+filename="invite.ics"`, inside `multipart/mixed` next to the `multipart/alternative` text and HTML bodies. The row
+appears in `Email Queue` with the whole message (the calendar file included) in its `message` column. A true
+`multipart/alternative` `text/calendar` part is NOT possible without patching the core, so this module attaches
+`invite.ics` (the METHOD is in the file AND in the part's header, which is what mail clients read). The page of M4
+adds the "Add to calendar" link.
+
+The mails are queued (`process(send_now=False)`) AFTER the booking transaction was committed: every function here is
+called by the booking core once the unit of work is over, so a rolled back booking (a clash, HTTP 409) queues nothing.
+Nothing in here may break a booking: `notify` catches every failure, logs it and sets `Booking.mail_failed`.
 
 The plain token comes from the caller and lives in memory only: it is written into the mail to THAT booker and into
 nothing else (the staff mails carry no link). Where no token is known (a reminder, an approval) the manage link holds
@@ -30,7 +37,7 @@ import frappe
 from foss_booking.booking_core import logic
 from foss_booking.design import tokens as design
 from foss_booking.notify import content, layout
-from foss_booking.rules import KINDS
+from foss_booking.rules import KINDS, LANGUAGES
 
 UTC = timezone.utc
 ICS_NAME = "invite.ics"
@@ -151,13 +158,14 @@ def _queue(recipient, mail, reference, reply_to, ics, live_link):
 
 
 def _design(settings, language):
-	"""The design tokens with the owner's brand colour and logo; the footer line in the language (its
-	`Booking Translation` row of Booking Settings, else the plain field)."""
+	"""The design tokens with the owner's brand colour and logo, and the footer line of the language (the text of the
+	default language when this one is empty)."""
 	base = frappe.utils.get_url()
 	tokens = design.apply_brand(
 		design.default_tokens(), settings.brand_colour, settings.logo, settings.business_name, base
 	)
-	return tokens, _translated("Booking Settings", "Booking Settings", "footer_text", language)
+	texts = {code: settings.get(f"footer_text_{code}") for code in LANGUAGES}
+	return tokens, content.pick_footer(texts, language, settings.default_language)
 
 
 def _context(doc, settings, kind, audience, language, links, names, zones, own_prefix):
@@ -171,8 +179,8 @@ def _context(doc, settings, kind, audience, language, links, names, zones, own_p
 		logic.from_db(frappe.utils.get_datetime(doc.end_utc)),
 	)
 	summary = layout.Summary(
-		service=_translated("Booking Event Type", doc.event_type, "title", language),
-		specialists=tuple(names),
+		service=content.clean_line(_translated("Booking Event Type", doc.event_type, "title", language)),
+		specialists=tuple(content.clean_line(name) for name in names),
 		start=start,
 		end=end,
 		booker_zone=zones[0],
@@ -254,7 +262,7 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 	values = content.text_values(
 		doc.booker_name,
 		_translated("Booking Event Type", doc.event_type, "title", lang),
-		content.format_local(start, zone, business_zone or "UTC"),
+		content.format_local(start, zone, business_zone or "UTC", lang),
 		doc.location_snapshot,
 		", ".join(_translated("Booking Specialist", s, "title", lang) for s, _t, _e in people),
 		settings.business_name,

@@ -45,11 +45,11 @@ def execute(filters=None):
 	result = [
 		{
 			"time": f"{data.local_text(r.start_utc, zone)[11:]}-{data.local_text(r.end_utc, zone)[11:]}",
-			"service": services.get(r.event_type, r.event_type),
-			"booker": r.booker_name,
-			"phone": r.booker_phone,
-			"place": r.location_snapshot or "",
-			"specialists": ", ".join(names.get(n, n) for n in people[r.name]),
+			"service": logic.csv_safe(services.get(r.event_type, r.event_type)),
+			"booker": logic.csv_safe(r.booker_name),
+			"phone": logic.csv_safe(r.booker_phone),
+			"place": logic.csv_safe(r.location_snapshot or ""),
+			"specialists": logic.csv_safe(", ".join(names.get(n, n) for n in people[r.name])),
 			"status": _(r.status),
 			"name": r.name,
 		}

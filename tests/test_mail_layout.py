@@ -295,8 +295,8 @@ def test_every_text_part_has_a_plain_text_twin_with_the_buttons_as_addresses():
 
 def test_the_summary_shows_the_booker_zone_and_the_business_zone_when_they_differ():
 	text = mail("confirmation", "en").text
-	assert "Date and time: Saturday, 27 February 2027, 08:00 (Europe/London)" in text
-	assert "Time in our zone: Saturday, 27 February 2027, 10:00 (Europe/Kyiv)" in text
+	assert "Date and time: Saturday, 27 February 2027, 08:00 (London, UTC+0)" in text
+	assert "Time in our zone: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)" in text
 	assert "Duration: 30 min" in text and "Place: Main street 1" in text
 
 
@@ -340,7 +340,7 @@ def test_a_video_link_is_clickable_only_when_it_is_an_https_address_of_the_owner
 			2,
 			48,
 			"uk",
-			"Ви можете скасувати запис не пізніше ніж за 2 год до початку і перенести запис не пізніше ніж за 48 год до початку.",
+			"Можна скасувати за 2 год, перенести за 48 год до початку.",
 		),
 		(6, 6, "ru", "Вы можете отменить или перенести запись не позднее чем за 6 ч до начала."),
 	],
@@ -459,14 +459,14 @@ def test_the_date_is_written_in_the_language_of_the_mail():
 	instant = datetime(2027, 3, 1, 9, 0, tzinfo=timezone.utc)
 	assert (
 		layout.format_when(instant, "Europe/Kyiv", "UTC", "uk")
-		== "понеділок, 1 березня 2027, 11:00 (Europe/Kyiv)"
+		== "понеділок, 1 березня 2027, 11:00 (Kyiv, UTC+2)"
 	)
 	assert (
 		layout.format_when(instant, "Europe/Kyiv", "UTC", "ru")
-		== "понедельник, 1 марта 2027, 11:00 (Europe/Kyiv)"
+		== "понедельник, 1 марта 2027, 11:00 (Kyiv, UTC+2)"
 	)
 	assert (
-		layout.format_when(instant, "Europe/Kyiv", "UTC", "en") == "Monday, 1 March 2027, 11:00 (Europe/Kyiv)"
+		layout.format_when(instant, "Europe/Kyiv", "UTC", "en") == "Monday, 1 March 2027, 11:00 (Kyiv, UTC+2)"
 	)
 	assert layout.format_when(instant, "Nowhere/Land", "UTC", "en") == "Monday, 1 March 2027, 09:00 (UTC)"
 
@@ -482,14 +482,118 @@ def test_an_unknown_language_falls_back_to_english_words():
 	assert "Your booking is confirmed" in built.text
 
 
-def test_a_brand_colour_reaches_the_buttons_and_the_dark_block_has_the_dark_brand():
-	html = mail(brand_colour="#ffff00").html
-	tokens = design.apply_brand(design.default_tokens(), "#ffff00")
+def test_a_pale_brand_colour_keeps_the_header_band_raw_and_darkens_only_the_buttons():
+	html = mail(brand_colour="#ffff99").html
+	tokens = design.apply_brand(design.default_tokens(), "#ffff99")
+	band = re.search(r'class="fb-band fb-on-band fb-pad" style="background-color:(#\w+);color:(#\w+);', html)
+	assert band and band.groups() == ("#ffff99", "#000000")  # the raw colour, black text chosen by contrast
+	assert design.contrast("#000000", "#ffff99") >= design.AA
 	assert (
-		tokens["light"]["brand"] in html
-		and tokens["dark"]["brand"] in html
-		and "#ffff00" not in html.split("<style>")[0]
+		tokens["light"]["brand"] != "#ffff99" and tokens["light"]["brand"] in html
+	)  # the button fill is darker
+	assert tokens["dark"]["brand"] in html
+
+
+@pytest.mark.parametrize("colour", ["#ffe600", "#111111", "#b3261e", "#ffff99", "#2563eb"])
+def test_the_band_text_is_readable_on_the_raw_band_for_pale_dark_and_red_brands(colour):
+	tokens = design.apply_brand(design.default_tokens(), colour)
+	assert tokens["light"]["band"] == colour
+	assert design.contrast(tokens["light"]["on_band"], colour) >= design.AA
+	assert design.failing_pairs(tokens) == []
+
+
+def test_only_status_kinds_have_a_coloured_headline_and_a_new_booking_is_neutral():
+	for kind in KINDS:
+		html = mail(kind).html
+		heading = re.search(r'<h1 class="fb-accent-(\w+)" style="[^"]*color:(#\w+);', html)
+		expected = {"confirmation": "success", "owner_update": "success", "cancelled": "danger"}
+		expected |= {"owner_cancelled": "danger", "owner_attention": "warn"}
+		name = expected.get(kind, "text")
+		assert heading.group(1) == name, kind
+		assert heading.group(2) == design.default_tokens()["light"][name]
+	assert "fb-accent-text{color" in mail("owner_new").html
+
+
+def test_the_main_button_has_its_own_full_width_row_and_the_others_a_fixed_two_column_table():
+	html = mail("confirmation").html
+	main = html.index("Manage booking</a>")
+	cancel = html.index("Cancel booking</a>")
+	assert (
+		main < cancel and "display:inline-block" not in html and '<div style="margin:0 0 8px 0;">' not in html
 	)
+	row = re.search(
+		r'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px 0;table-layout:fixed;">(.*?)</table>\s*<p',
+		html,
+		re.DOTALL,
+	)
+	assert row and row.group(1).count('class="fb-col"') == 2 and row.group(1).count("fb-btn2") >= 2
+	assert ".fb-col{display:block!important;width:100%!important" in html  # stacks on a phone
+	# the padding sits on the cell (classic Outlook ignores the padding of a link)
+	for cell in re.findall(r'<td class="fb-btn2?" [^>]*>', html):
+		assert "padding:" in cell
+	for link in re.findall(r'<a class="fb-btn2?-text"[^>]*>', html):
+		assert "padding" not in link
+
+
+def test_a_paragraph_that_only_repeats_a_button_is_left_out_and_nothing_else():
+	own = PREFIX + "manage?id=1&t=2"
+	ctx = layout.MailContext(language="en", links={"manage_link": own}, own_prefix=PREFIX)
+	values = content.text_values("Anna", "S", "t", "", "B", "Acme", own)
+	rows = [
+		(
+			"confirmation",
+			"en",
+			"Hi",
+			"Hello {{ booker_name }}\n\nManage it here: {{ manage_link }}\n\n{{ manage_link }}\n\nYour appointment is on Monday.\nBring your ID: {{ manage_link }}\nThanks\n\nAcme",
+		)
+	]
+	built = content.build_mail(rows, "confirmation", ["en"], values, ctx)
+	assert (
+		"Manage it here" not in built.text and built.text.count(own) == 1 + 1
+	)  # the button and the 3-line paragraph
+	assert "Your appointment is on Monday." in built.text and "Hello Anna" in built.text
+	# without a button nothing is dropped
+	bare = content.build_mail(rows, "confirmation", ["en"], values, layout.MailContext(language="en"))
+	assert "Manage it here" in bare.text
+
+
+def test_the_shipped_text_is_short_and_the_plain_text_shows_each_address_once():
+	text = mail("confirmation").text
+	urls = re.findall(r"https://\S+", text)
+	assert len(urls) == 3 and len(set(urls)) == 3  # manage, cancel, reschedule: once per distinct action
+
+
+def test_a_zone_is_shown_by_its_city_and_offset_never_by_its_iana_name():
+	instant = datetime(2027, 7, 1, 9, 0, tzinfo=timezone.utc)
+	from zoneinfo import ZoneInfo
+
+	assert layout.zone_label(ZoneInfo("Europe/London"), instant) == "London, UTC+1"
+	assert (
+		layout.zone_label(ZoneInfo("Europe/London"), datetime(2027, 1, 1, tzinfo=timezone.utc))
+		== "London, UTC+0"
+	)
+	assert layout.zone_label(ZoneInfo("Asia/Kolkata"), instant) == "Kolkata, UTC+5:30"
+	assert layout.zone_label(ZoneInfo("America/Argentina/Buenos_Aires"), instant) == "Buenos Aires, UTC-3"
+	assert layout.zone_label(ZoneInfo("UTC"), instant) == "UTC"
+	for kind in KINDS:
+		assert not re.search(r"\b(Europe|America|Asia)/", mail(kind).text + mail(kind).html)
+
+
+def test_one_date_format_everywhere_in_a_mail():
+	built = mail("confirmation", "uk")
+	assert not re.search(
+		r"\d{4}-\d{2}-\d{2}", built.body + built.text.split("\n\n-- ")[0]
+	)  # no ISO dates left
+	assert "27 лютого 2027" in built.text
+
+
+def test_the_footer_of_a_language_falls_back_to_the_default_language_then_to_nothing():
+	texts = {"uk": " Графік\n роботи ", "ru": "", "en": "Open daily"}
+	assert content.pick_footer(texts, "uk", "en") == "Графік роботи"
+	assert content.pick_footer(texts, "ru", "en") == "Open daily"
+	assert content.pick_footer(texts, "ru", "uk") == "Графік роботи"
+	assert content.pick_footer({"uk": "", "ru": None, "en": " "}, "ru", "uk") == ""
+	assert content.pick_footer({}, "en", "en") == ""
 
 
 def test_the_preheader_is_hidden_and_names_the_booking():

@@ -4,8 +4,6 @@ Your booking data
 
 Hello Anna Example,
 
-You asked for the data we keep about your bookings. You can download it here (the link works for one day): https://example.com/book/my-data/download/preview
-
 If this was not you, just ignore this message.
 
 Download my data: https://example.com/book/my-data/download/preview

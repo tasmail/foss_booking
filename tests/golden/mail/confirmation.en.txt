@@ -4,15 +4,12 @@ Your booking is confirmed
 
 Hello Anna Example,
 
-Your booking is confirmed: Consultation, 2027-02-27 08:00 (Europe/London).
-Main street 1
-
-You can cancel or reschedule it here: https://example.com/book/manage?id=SAMPLE&t=preview
+Your booking is confirmed.
 
 Service: Consultation
 Specialist: Sam Specialist
-Date and time: Saturday, 27 February 2027, 08:00 (Europe/London)
-Time in our zone: Saturday, 27 February 2027, 10:00 (Europe/Kyiv)
+Date and time: Saturday, 27 February 2027, 08:00 (London, UTC+0)
+Time in our zone: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
 Duration: 30 min
 Place: Main street 1
 

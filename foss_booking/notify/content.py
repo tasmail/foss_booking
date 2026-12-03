@@ -19,7 +19,6 @@ from urllib.parse import quote, urlencode
 
 from foss_booking.default_texts import TEXTS
 from foss_booking.engine.ics import Attendee, IcsEvent
-from foss_booking.engine.tz import resolve_zone
 from foss_booking.notify import layout
 from foss_booking.rules import KINDS, LANGUAGES, render_text
 
@@ -270,10 +269,20 @@ def build_event(
 	)
 
 
-def format_local(start, zone_name, fallback_zone):
-	"""`2027-03-01 14:00 (Europe/Kyiv)`: the start (aware) in the booker's zone, or the fallback zone when it is unknown."""
-	zone = resolve_zone(zone_name, fallback_zone)
-	return f"{start.astimezone(zone).strftime('%Y-%m-%d %H:%M')} ({zone.key})"
+def format_local(start, zone_name, fallback_zone, language="en"):
+	"""`Monday, 1 March 2027, 14:00 (Kyiv, UTC+2)`: the start (aware) in the booker's zone (the fallback zone when it
+	is unknown), in the language: the same format as the summary block of the layout."""
+	return layout.format_when(start, zone_name, fallback_zone, language)
+
+
+def pick_footer(texts, language, default):
+	"""The footer line of the owner for a language: its own text, else the one of the default language, else none.
+	`texts` is `{language: text}`."""
+	for code in (language, default):
+		text = " ".join(str(texts.get(code) or "").split())
+		if text:
+			return text
+	return ""
 
 
 # --- rules around the mails --------------------------------------------------------------------------------------

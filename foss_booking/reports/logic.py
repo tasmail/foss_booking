@@ -5,6 +5,7 @@ time of a specialist is the working windows of the schedule in the schedule's ow
 the time off.
 """
 
+import re
 from datetime import date, datetime, timedelta
 from statistics import median
 
@@ -190,3 +191,16 @@ def parse_day(value):
 	if isinstance(value, date):
 		return value
 	return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
+
+
+_NUMBERLIKE = re.compile(r"[+-][\d\s().-]*")
+
+
+def csv_safe(value):
+	"""A text for a report cell that a spreadsheet cannot run as a formula. A text that starts with `=`, `@`, a tab or a
+	carriage return, or with `+` or `-` that is not a phone number or a figure, gets a leading apostrophe. This is done
+	here so the CSV export is safe whatever the Frappe patch level."""
+	text = "" if value is None else str(value)
+	if text[:1] in ("=", "@", "\t", "\r") or (text[:1] in ("+", "-") and not _NUMBERLIKE.fullmatch(text)):
+		return "'" + text
+	return text

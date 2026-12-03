@@ -18,6 +18,8 @@ LIGHT = {
 	"brand": "#b3261e",  # the button and the header band
 	"on_brand": "#ffffff",  # the text on the brand colour
 	"brand_text": "#b3261e",  # the brand colour as text on a surface
+	"band": "#b3261e",  # the header band of a mail: the owner's raw brand colour
+	"on_band": "#ffffff",  # the text on the band, black or white by contrast
 	"text": "#1f2328",
 	"muted": "#5a6169",
 	"bg": "#f3f4f6",  # the page behind the card
@@ -33,6 +35,8 @@ DARK = {
 	"brand": "#f2a29c",
 	"on_brand": "#111111",
 	"brand_text": "#f2a29c",
+	"band": "#27282b",  # the dark mode keeps a muted band (the brand colour is the text on it)
+	"on_band": "#f2a29c",
 	"text": "#ececec",
 	"muted": "#b0b6bd",
 	"bg": "#121212",
@@ -59,6 +63,7 @@ TEXT_PAIRS = (
 	("muted", "surface"),
 	("muted", "surface_alt"),
 	("on_brand", "brand"),
+	("on_band", "band"),
 	("brand_text", "surface"),
 	("brand_text", "surface_alt"),
 	("link", "surface"),
@@ -175,11 +180,13 @@ def derive_brand(colour):
 	return light, dark
 
 
-def safe_image_url(url, base=""):
-	"""The logo address when it is safe for an e-mail and a page: `https://host/path`, or a site path `/files/x.png`
-	(made absolute with `base` when one is given; a path with no base is kept for a page of the same site). A private
-	file, `http:`, `data:`, `javascript:`, a protocol-relative `//host` address and anything with a quote, a space or
-	a bracket return an empty string."""
+IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".gif", ".webp")  # what Gmail and Outlook render; never SVG
+
+
+def is_safe_address(url, base=""):
+	"""The address when it is safe for an e-mail and a page: `https://host/path`, or a site path `/files/x.png` (made
+	absolute with `base` when one is given). A private file, `http:`, `data:`, `javascript:`, a protocol-relative
+	`//host` address and anything with a quote, a space or a bracket return an empty string. The type is not checked."""
 	text = (url or "").strip() if isinstance(url, str) else ""
 	if not text or len(text) > 500 or text.lower().startswith("/private/"):
 		return ""
@@ -188,6 +195,23 @@ def safe_image_url(url, base=""):
 	if _IMAGE_PATH.fullmatch(text):
 		return f"{base.rstrip('/')}{text}" if base else text
 	return ""
+
+
+def has_image_type(url):
+	"""Whether the path of the address ends in one of `IMAGE_TYPES` (a query string is ignored)."""
+	path = (url or "").split("?", 1)[0].split("#", 1)[0].lower()
+	return path.endswith(IMAGE_TYPES)
+
+
+def safe_image_url(url, base=""):
+	"""The logo address when it is safe (`is_safe_address`) and a PNG, JPG, GIF or WEBP file; else an empty string."""
+	address = is_safe_address(url, base)
+	return address if address and has_image_type(address) else ""
+
+
+def best_text(background):
+	"""White or black, whichever reads better on `background` (always at least 4.58: AA for any colour)."""
+	return "#ffffff" if contrast("#ffffff", background) >= contrast("#000000", background) else "#000000"
 
 
 def apply_brand(tokens, brand_colour=None, logo=None, business_name=None, base=""):
@@ -200,6 +224,11 @@ def apply_brand(tokens, brand_colour=None, logo=None, business_name=None, base="
 		for mode, value in (("light", light), ("dark", dark)):
 			result[mode]["brand"] = value
 			result[mode]["brand_text"] = value
+		result["light"]["band"] = (
+			colour  # the header band keeps the raw colour; only text and fills are adjusted
+		)
+		result["light"]["on_band"] = best_text(colour)
+		result["dark"]["on_band"] = dark
 	result["logo"] = safe_image_url(logo, base)
 	result["business_name"] = " ".join(str(business_name or "").split())[:200]
 	return result

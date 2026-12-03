@@ -24,7 +24,7 @@ from foss_booking.rules import KINDS
 BOOKING_KINDS = frozenset(KINDS) - {"export_link", "erase_link"}  # kinds that describe one booking
 POLICY_KINDS = frozenset({"confirmation", "reminder", "rescheduled", "manage_link"})
 MANAGE_KINDS = POLICY_KINDS  # the button "Manage booking", and Cancel / Reschedule when the link is live
-ACCENT = {  # the colour token of the headline
+ACCENT = {  # the colour token of the headline; every other kind is neutral (a new booking is not an error)
 	"confirmation": "success",
 	"owner_update": "success",
 	"cancelled": "danger",
@@ -96,13 +96,29 @@ def words(language):
 	return STRINGS.get(language) or STRINGS["en"]
 
 
+def zone_label(zone, instant):
+	"""A friendly name of a zone at an instant, never the raw IANA id: the city and the UTC offset, `London, UTC+0`,
+	`Kyiv, UTC+2`, `Kolkata, UTC+5:30`; `UTC` for UTC."""
+	if zone.key == "UTC":
+		return "UTC"
+	minutes = int(instant.astimezone(zone).utcoffset().total_seconds() // 60)
+	sign, minutes = ("+" if minutes >= 0 else "-"), abs(minutes)
+	offset = f"UTC{sign}{minutes // 60}" + (f":{minutes % 60:02d}" if minutes % 60 else "")
+	return f"{zone.key.rsplit('/', 1)[-1].replace('_', ' ')}, {offset}"
+
+
+def format_day(day, language):
+	"""`Monday, 1 March 2027` in the language."""
+	text = words(language)
+	return f"{text['weekdays'][day.weekday()]}, {day.day} {text['months'][day.month - 1]} {day.year}"
+
+
 def format_when(instant, zone_name, fallback, language):
-	"""`Monday, 1 March 2027, 14:00 (Europe/Kyiv)` in the language; the fallback zone when the name is unknown."""
+	"""`Monday, 1 March 2027, 14:00 (Kyiv, UTC+2)` in the language: the ONE date format of a mail, a slip and a list;
+	the fallback zone when the name is unknown."""
 	zone = resolve_zone(zone_name, fallback)
 	local = instant.astimezone(zone)
-	text = words(language)
-	day = f"{text['weekdays'][local.weekday()]}, {local.day} {text['months'][local.month - 1]} {local.year}"
-	return f"{day}, {local:%H:%M} ({zone.key})"
+	return f"{format_day(local.date(), language)}, {local:%H:%M} ({zone_label(zone, instant)})"
 
 
 def _wall(instant, zone_name, fallback):
@@ -122,6 +138,22 @@ def policy_line(language, cancel_hours, move_hours):
 	cancel = text["cancel_up_to"].format(n=cancel_hours) if cancel_hours else text["cancel_until"]
 	move = text["move_up_to"].format(n=move_hours) if move_hours else text["move_until"]
 	return text["policy_diff"].format(cancel=cancel, move=move)
+
+
+def _drop_repeats(paragraphs, buttons):
+	"""The paragraphs without those that only say what a button says: one address, equal to a button address, and
+	at most one other line. Anything else (a date line, an owner's own words) stays as it is."""
+	hrefs = {href for _label, href, _primary in buttons}
+	if not hrefs:
+		return paragraphs
+	kept = []
+	for paragraph in paragraphs:
+		urls = [url.rstrip(".,;:)") for url in _URL.findall(paragraph)]
+		lines = [line for line in paragraph.split("\n") if line.strip()]
+		if len(urls) == 1 and urls[0] in hrefs and len(lines) <= 2:
+			continue
+		kept.append(paragraph)
+	return kept
 
 
 def _own(url, prefix):
@@ -186,6 +218,8 @@ def compose(kind, plain, context):
 	if len(paragraphs) > 1 and context.business_name and paragraphs[-1] == context.business_name:
 		paragraphs.pop()  # the signature line of the shipped texts: the header and the footer name the business
 	summary = context.summary if kind in BOOKING_KINDS else None
+	buttons = _buttons(kind, language, context)
+	paragraphs = _drop_repeats(paragraphs, buttons)
 	audience = "data" if kind in DATA_KINDS else "staff" if kind in STAFF_KINDS else "booker"
 	business = context.business_name
 	footer = []
@@ -209,7 +243,7 @@ def compose(kind, plain, context):
 		footer=footer,
 		contact_email=context.contact_email,
 		preheader=_preheader(kind, language, context, paragraphs),
-		accent=ACCENT.get(kind, "brand_text"),
+		accent=ACCENT.get(kind, "text"),
 	)
 
 
@@ -263,9 +297,9 @@ def _dark_css(palette):
 		"fb-alt": f"background-color:{d['surface_alt']}",
 		"fb-text": f"color:{d['text']}",
 		"fb-muted": f"color:{d['muted']}",
-		"fb-band": f"background-color:{d['surface_alt']}",
-		"fb-on-band": f"color:{d['brand_text']}",
-		"fb-accent-brand": f"color:{d['brand_text']}",
+		"fb-band": f"background-color:{d['band']}",
+		"fb-on-band": f"color:{d['on_band']}",
+		"fb-accent-text": f"color:{d['text']}",
 		"fb-accent-success": f"color:{d['success']}",
 		"fb-accent-warn": f"color:{d['warn']}",
 		"fb-accent-danger": f"color:{d['danger']}",
@@ -279,6 +313,22 @@ def _dark_css(palette):
 	return "".join(
 		f".{name}{{{';'.join(f'{item}!important' for item in body.split(';'))}}}\n"
 		for name, body in rules.items()
+	)
+
+
+def _button(label, href, primary, c, font, radius, table_attrs, pad):
+	"""A bulletproof button: a table whose cell carries the fill, the border and the padding (classic Outlook ignores
+	the padding of a link), the link inside."""
+	klass, tklass = ("fb-btn", "fb-btn-text") if primary else ("fb-btn2", "fb-btn2-text")
+	fill = c["brand"] if primary else c["surface"]
+	ink = c["on_brand"] if primary else c["brand_text"]
+	return (
+		f'<table role="presentation" {table_attrs} cellpadding="0" cellspacing="0" border="0"><tr>'
+		f'<td class="{klass}" align="center" bgcolor="{fill}" style="background-color:{fill};'
+		f'border:1px solid {c["brand"]};border-radius:{radius};padding:{pad}px 16px;">'
+		f'<a class="{tklass}" href="{escape(href, quote=True)}" style="color:{ink};font-family:{font};'
+		f'font-size:16px;font-weight:bold;text-decoration:none;{WRAP}">{escape(label)}</a>'
+		"</td></tr></table>\n"
 	)
 
 
@@ -301,8 +351,8 @@ def render_html(parts, tokens, own_prefix=""):
 		)
 	else:
 		brand = e(parts.business_name) if parts.business_name else "&nbsp;"
-		band_class, band_style = "fb-band", f"background-color:{c['brand']};"
-	head_text = "" if parts.logo else f"color:{c['on_brand']};"
+		band_class, band_style = "fb-band", f"background-color:{c['band']};"
+	head_text = "" if parts.logo else f"color:{c['on_band']};"
 	head_class = "" if parts.logo else " fb-on-band"
 	out = [
 		"<!DOCTYPE html>\n",
@@ -313,8 +363,7 @@ def render_html(parts, tokens, own_prefix=""):
 		(
 			"@media only screen and (max-width:620px){.fb-pad{padding-left:16px!important;padding-right:16px!important}"
 			".fb-outer{padding:0!important}.fb-card{border-radius:0!important}"
-			".fb-cta{display:block!important;width:100%!important;margin-right:0!important}"
-			".fb-cta a{display:block!important}}\n"
+			".fb-col{display:block!important;width:100%!important;padding:0 0 8px 0!important}}\n"
 		),
 		f"@media (prefers-color-scheme:dark){{\n{_dark_css(palette)}}}\n</style>\n</head>\n",
 		f'<body class="fb-bg" style="margin:0;padding:0;background-color:{c["bg"]};">\n',
@@ -367,22 +416,24 @@ def render_html(parts, tokens, own_prefix=""):
 				f'font-weight:bold;{WRAP}">{shown}</td></tr>\n'
 			)
 		out.append("</table>\n")
-	if parts.buttons:
-		out.append('<div style="margin:0 0 8px 0;">\n')
-		for label, href, primary in parts.buttons:
-			klass, tklass = ("fb-btn", "fb-btn-text") if primary else ("fb-btn2", "fb-btn2-text")
-			fill = c["brand"] if primary else c["surface"]
-			ink = c["on_brand"] if primary else c["brand_text"]
-			out.append(
-				f'<table role="presentation" class="fb-cta" cellpadding="0" cellspacing="0" border="0" '
-				'style="display:inline-block;margin:0 8px 8px 0;"><tr>'
-				f'<td class="{klass}" align="center" bgcolor="{fill}" style="background-color:{fill};'
-				f'border:1px solid {c["brand"]};border-radius:{radius};">'
-				f'<a class="{tklass}" href="{e(href, quote=True)}" style="display:block;padding:12px 24px;color:{ink};'
-				f'font-family:{font};font-size:16px;font-weight:bold;text-decoration:none;{WRAP}">{e(label)}</a>'
-				"</td></tr></table>\n"
+	primary = [b for b in parts.buttons if b[2]]
+	secondary = [b for b in parts.buttons if not b[2]]
+	for label, href, _p in primary:  # the main action: its own full-width row
+		out.append(_button(label, href, True, c, font, radius, 'width="100%" style="margin:0 0 8px 0;"', 14))
+	if secondary:  # the other actions: a fixed two-column table, stacked on a phone
+		out.append(
+			'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+			'style="margin:0 0 8px 0;table-layout:fixed;"><tr>\n'
+		)
+		for number in range(2):
+			edge = "0 6px 0 0" if number == 0 else "0 0 0 6px"
+			inner = (
+				_button(*secondary[number][:2], False, c, font, radius, 'width="100%"', 12)
+				if number < len(secondary)
+				else "&nbsp;"
 			)
-		out.append("</div>\n")
+			out.append(f'<td class="fb-col" width="50%" valign="top" style="padding:{edge};">{inner}</td>\n')
+		out.append("</tr></table>\n")
 	if parts.policy:
 		out.append(
 			f'<p class="fb-muted" style="margin:8px 0 16px 0;color:{c["muted"]};font-size:14px;{WRAP}">'

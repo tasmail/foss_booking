@@ -14,7 +14,7 @@ import re
 from datetime import date, datetime, time, timedelta
 from html import escape
 
-from foss_booking.design.tokens import safe_image_url, valid_brand_colour
+from foss_booking.design.tokens import has_image_type, is_safe_address, valid_brand_colour
 from foss_booking.engine.tz import load_zone
 
 CELL = 5  # minutes; the unit of the cell table (plan 2.3)
@@ -115,6 +115,9 @@ MSG_ROUTE_RESERVED = "{route} is reserved by the site; choose another public add
 MSG_URL = "{url} is not a web address starting with http:// or https://."
 MSG_COLOUR = "{colour} is not a colour like #b3261e."
 MSG_LOGO = "The logo must be a public image: an address starting with https:// or a file of this site."
+MSG_LOGO_TYPE = "The logo must be a PNG, JPG, GIF or WEBP image; mail programs do not show SVG."
+MSG_LOGO_SIZE = "The logo file is too large; use an image of at most 1 MB."
+MAX_LOGO_BYTES = 1024 * 1024
 MSG_DEPOSIT = "The deposit must not be more than the price."
 MSG_SPECIALIST_COLLECTIVE = (
 	"{specialist} is in the collective service {service}, so it must have one seat per slot."
@@ -419,11 +422,17 @@ def check_brand_colour(colour):
 		raise RuleError(MSG_COLOUR, colour=colour)
 
 
-def check_logo(url):
+def check_logo(url, size=None):
 	"""Empty, or an address a mail can show: https, or a public file of this site (never a private file, `http:`,
-	`data:` or `javascript:`)."""
-	if url and not safe_image_url(url):
+	`data:` or `javascript:`), of a type mail programs render (not SVG) and, when `size` (bytes) is known, at most 1 MB."""
+	if not url:
+		return
+	if not is_safe_address(url):
 		raise RuleError(MSG_LOGO)
+	if not has_image_type(url):
+		raise RuleError(MSG_LOGO_TYPE)
+	if size and size > MAX_LOGO_BYTES:
+		raise RuleError(MSG_LOGO_SIZE)
 
 
 def check_money(price, deposit):

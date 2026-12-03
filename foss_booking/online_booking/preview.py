@@ -6,6 +6,7 @@ import frappe
 from frappe import _
 
 from foss_booking.engine.tz import first_instant, load_zone, next_day_start
+from foss_booking.notify.content import pick_footer
 from foss_booking.notify.sample import sample_mail
 from foss_booking.preview_core import OVERRIDE_KEYS, preview
 from foss_booking.rules import (
@@ -177,10 +178,10 @@ def preview_slots(event_type, date, specialist=None, visitor_zone=None):
 
 
 @frappe.whitelist()
-def preview_email(kind="confirmation", language=None, brand_colour=None, logo=None, footer_text=None):
+def preview_email(kind="confirmation", language=None, brand_colour=None, logo=None, footers=None):
 	"""The designed mail of a kind for a SAMPLE booking, for a Booking Manager: `{subject, html, text}`. The colour,
-	the logo and the footer may be the unsaved values of the form. Reads the settings; writes nothing, queues nothing,
-	sends nothing, and the links hold a fixed word, never a token."""
+	the logo and the three footer texts (`footers`, a dict by language) may be the unsaved values of the form. Reads
+	the settings; writes nothing, queues nothing, sends nothing, and the links hold a fixed word, never a token."""
 	if "Booking Manager" not in frappe.get_roles():
 		frappe.throw(_("Only a Booking Manager can preview e-mails."), frappe.PermissionError)
 	settings = frappe.get_cached_doc("Booking Settings")
@@ -189,16 +190,18 @@ def preview_email(kind="confirmation", language=None, brand_colour=None, logo=No
 		frappe.throw(_("Choose an e-mail kind from the list."))
 	colour = settings.brand_colour if brand_colour is None else brand_colour
 	picture = settings.logo if logo is None else logo
+	saved = {code: settings.get(f"footer_text_{code}") for code in LANGUAGES}
+	texts = {**saved, **(frappe.parse_json(footers) if footers else {})}
 	with rule_errors():
 		check_brand_colour(colour)
-		check_logo(picture)
+		check_logo(picture, picture and frappe.db.get_value("File", {"file_url": picture}, "file_size"))
 	mail = sample_mail(
 		kind,
 		language,
 		rows=[(r.kind, r.language, r.subject, r.body) for r in settings.email_texts],
 		business_name=settings.business_name or "",
 		contact_email=settings.contact_email or "",
-		footer_text=settings.footer_text if footer_text is None else footer_text,
+		footer_text=pick_footer(texts, language, settings.default_language),
 		brand_colour=colour,
 		logo=picture,
 		base=frappe.utils.get_url(),

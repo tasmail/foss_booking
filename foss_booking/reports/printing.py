@@ -7,6 +7,9 @@ permission of the user who prints; the day list only lists bookings that user ma
 import frappe
 from frappe import _
 
+from foss_booking.design import tokens as design
+from foss_booking.engine.tz import load_zone
+from foss_booking.notify import layout
 from foss_booking.reports import data, logic
 
 LANGS = ("uk", "ru", "en")
@@ -14,6 +17,18 @@ LANGS = ("uk", "ru", "en")
 
 def _language(doc, settings):
 	return doc.booker_language if doc.booker_language in LANGS else settings.default_language or "en"
+
+
+def _look(settings):
+	"""`(logo, accent)`: the owner's logo (an https address or none) and the brand colour made readable on white."""
+	tokens = design.apply_brand(
+		design.default_tokens(),
+		settings.brand_colour,
+		settings.logo,
+		settings.business_name,
+		frappe.utils.get_url(),
+	)
+	return tokens["logo"], tokens["light"]["brand"]
 
 
 def _read(doc):
@@ -31,12 +46,12 @@ def foss_booking_slip(name):
 	lang = _language(doc, settings)
 	start = frappe.utils.get_datetime(doc.start_utc)
 	end = frappe.utils.get_datetime(doc.end_utc)
-	own = logic.to_local(start, zone)
 	guest = doc.booker_time_zone
 	guest_text = ""
-	if guest and guest != zone:
+	if guest and guest != zone:  # an unknown zone of the booker is simply not shown
 		try:
-			guest_text = f"{logic.to_local(start, guest):%Y-%m-%d %H:%M} ({guest})"
+			load_zone(guest)
+			guest_text = layout.format_when(logic.aware(start), guest, zone, lang)
 		except ValueError:
 			guest_text = ""
 	specialists = data.titles(
@@ -50,10 +65,14 @@ def foss_booking_slip(name):
 		"service": data.titles("Booking Event Type", [doc.event_type]).get(doc.event_type, doc.event_type),
 		"specialists": ", ".join(dict.fromkeys(specialists.values())),
 		"status": _(doc.status, lang),
-		"start": f"{own:%Y-%m-%d %H:%M} ({zone})",
+		"start": layout.format_when(logic.aware(start), zone, "UTC", lang),
 		"until": f"{logic.to_local(end, zone):%H:%M}",
 		"guest_start": guest_text,
-		"duration": doc.duration_minutes or 0,
+		"duration": layout.words(lang)["minutes"].format(n=doc.duration_minutes)
+		if doc.duration_minutes
+		else "",
+		"logo": _look(settings)[0],
+		"accent": _look(settings)[1],
 		"place": doc.location_snapshot or "",
 		"booker": doc.booker_name or "",
 	}
@@ -65,7 +84,9 @@ def foss_booking_day_list(name):
 	doc = frappe.get_doc("Booking", name)
 	_read(doc)
 	zone = frappe.get_cached_doc("Booking Settings").business_time_zone or doc.schedule_zone
-	lang = frappe.local.lang or "en"
+	lang = (frappe.local.lang or "en")[:2]
+	lang = lang if lang in LANGS else "en"
+	settings = frappe.get_cached_doc("Booking Settings")
 	day = logic.to_local(frappe.utils.get_datetime(doc.start_utc), zone).date()
 	low, high = logic.day_bounds(zone, day, day)
 	rows = data.fetch(
@@ -79,8 +100,10 @@ def foss_booking_day_list(name):
 	title = data.titles("Booking Specialist", [doc.specialist]).get(doc.specialist, doc.specialist)
 	return {
 		"lang": lang,
-		"date": day.isoformat(),
-		"zone": zone,
+		"date": layout.format_day(day, lang),
+		"zone": layout.zone_label(load_zone(zone), logic.aware(low)),
+		"logo": _look(settings)[0],
+		"accent": _look(settings)[1],
 		"specialist": title,
 		"rows": [
 			{

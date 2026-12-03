@@ -21,9 +21,16 @@ def test_placeholders_are_known_and_the_links_are_where_they_belong():
 			names = set(PLACEHOLDER.findall(subject + body))
 			assert names <= KNOWN, (language, kind, names - KNOWN)
 			assert "{%" not in body and body.count("{{") == body.count("}}")
-		assert "{{ confirm_link }}" in TEXTS[language]["confirm_link"][1]
-		assert "{{ manage_link }}" in TEXTS[language]["manage_link"][1]
-		assert "{{ manage_link }}" in TEXTS[language]["confirmation"][1]
+		# the designed mail carries the date, the place and the buttons: the shipped texts of the booking kinds are a
+		# greeting and one sentence, without an address, a date or a place; only the data links keep their address
+		for kind in ("confirmation", "reminder", "cancelled", "rescheduled", "manage_link", "confirm_link"):
+			body = TEXTS[language][kind][1]
+			assert not {"manage_link", "confirm_link", "start_local", "location"} & set(
+				PLACEHOLDER.findall(body)
+			)
+			assert body.count("\n") == 4  # greeting, sentence, signature
+		for kind in ("export_link", "erase_link"):
+			assert "{{ data_link }}" in TEXTS[language][kind][1]
 
 
 def test_every_default_passes_the_template_check():
