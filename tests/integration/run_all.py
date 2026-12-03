@@ -1914,12 +1914,32 @@ def scenario_q():
 	mails = read_mails(wait["name"])[2:]
 	bk = to_booker(mails, f"{PREFIX.lower()}-q6@example.com")
 	everything = read_mails(wait["name"])
+	book_addr = f"{PREFIX.lower()}-q6@example.com"
+	per = {a: [m for m in everything if m["to"] == [a]] for a in (OWNER, MAIL_B, book_addr)}
 	R.check(
-		"q approved: every address got exactly ONE mail (no second notice to the staff); only the booker is new",
-		len(mails) == 1
-		and sorted(m["to"][0] for m in everything)
-		== sorted([OWNER, MAIL_B, f"{PREFIX.lower()}-q6@example.com"]),
-		[m["to"] for m in everything],
+		"q approved: owner and specialist got ONE `new booking` and ONE update; the booker ONE mail; nothing else",
+		len(everything) == 5
+		and [len(per[a]) for a in (OWNER, MAIL_B, book_addr)] == [2, 2, 1]
+		and all(
+			[m["subject"] for m in per[a]]
+			== ["Новий запис: ZZ mail approval", "Запис підтверджено: ZZ mail approval"]
+			for a in (OWNER, MAIL_B)
+		),
+		[(m["to"], m["subject"]) for m in everything],
+	)
+	R.check(
+		"q approved: every file has the same UID; the staff files go sequence 0 -> 1 and TENTATIVE -> CONFIRMED",
+		len({m["ics"].uid for m in everything}) == 1
+		and all(
+			[m["ics"].sequence for m in per[a]] == [0, 1]
+			and "STATUS:TENTATIVE" in per[a][0]["ics_text"]
+			and "STATUS:CONFIRMED" in per[a][1]["ics_text"]
+			and per[a][1]["ics"].method == "REQUEST"
+			for a in (OWNER, MAIL_B)
+		)
+		and per[book_addr][0]["ics"].sequence == 1
+		and "STATUS:CONFIRMED" in per[book_addr][0]["ics_text"],
+		[(m["to"], m["ics"].sequence) for m in everything],
 	)
 	R.check(
 		"q approved: the booker is told; no token is known, the link holds only the id",
@@ -2393,6 +2413,19 @@ def scenario_u():
 				f"u {zone}: made 3 hours before the start, the 2 h reminder IS sent (once)",
 				count("Booking Reminder Log", booking=good["name"], offset_minutes=120) == 1
 				and len(reminders_of(good["name"])) == 1,
+			)
+			# a row without `creation`: the patch skips it (no crash, created_utc stays NULL), the reminder is not blocked
+			frappe.db.sql("update `tabBooking` set creation = null where name = %s", late["name"])
+			frappe.db.set_value("Booking", late["name"], "created_utc", None, update_modified=False)
+			backfill_created_utc.execute()
+			start = logic.from_db(
+				frappe.utils.get_datetime(frappe.db.get_value("Booking", late["name"], "start_utc"))
+			)
+			reminders.send_reminders(now=start - timedelta(minutes=110))
+			R.check(
+				f"u {zone}: NULL creation: the patch skips it and the reminder is not blocked",
+				frappe.db.get_value("Booking", late["name"], "created_utc") is None
+				and count("Booking Reminder Log", booking=late["name"], offset_minutes=120) == 1,
 			)
 			stamp = frappe.utils.now_datetime()
 			rows = {}

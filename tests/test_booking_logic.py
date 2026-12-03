@@ -616,3 +616,7 @@ def test_expire_locked_with_nothing_over_writes_nothing(db):
 def test_creation_of_the_system_zone_becomes_utc_for_the_backfill(zone, local, utc):
 	assert logic.creation_to_utc(local, zone) == utc
 	assert logic.creation_to_utc(local, zone).tzinfo is None
+
+
+def test_a_row_without_creation_gives_no_backfill_value():
+	assert logic.creation_to_utc(None, "Europe/Kyiv") is None

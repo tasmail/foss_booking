@@ -52,7 +52,14 @@ def test_the_stages_pick_the_kinds_the_plan_names():
 	assert content.STAGES["rescheduled"] == ("rescheduled",)
 	assert content.STAGES["reminder"] == ("reminder",)
 	assert content.STAGES["waiting"] == ("owner_new",)
-	assert content.STAGES["approved"] == ("confirmation",)  # no second "new booking" notice to the staff
+	assert content.STAGES["approved"] == (
+		"confirmation",
+		"owner_update",
+	)  # an update, not a second "new booking"
+	assert "owner_new" not in content.STAGES["approved"]
+	assert content.ICS_METHODS["owner_update"] == "REQUEST" and content.AUDIENCES["owner_update"] == (
+		content.STAFF,
+	)
 
 
 def test_the_ics_method_follows_the_kind():

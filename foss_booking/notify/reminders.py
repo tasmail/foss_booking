@@ -46,7 +46,7 @@ def _due(offset, now):
 		left join `tabBooking Reminder Log` l on l.booking = b.name and l.offset_minutes = %(offset)s
 			and l.start_utc = b.start_utc
 		where b.status = 'Confirmed' and b.start_utc > %(low)s and b.start_utc <= %(high)s
-			and b.created_utc <= date_sub(b.start_utc, interval %(offset)s minute) and l.name is null
+			and (b.created_utc is null or b.created_utc <= date_sub(b.start_utc, interval %(offset)s minute)) and l.name is null
 		order by b.start_utc limit %(limit)s""",
 		{"offset": offset, "low": low, "high": high, "limit": BATCH},
 	)

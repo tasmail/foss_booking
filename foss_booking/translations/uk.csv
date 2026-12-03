@@ -389,3 +389,4 @@ This service does not exist.,Такої послуги не існує.
 E-mail not sent,Лист не надіслано
 An e-mail of this booking could not be queued; the booking itself is valid.,Лист цього запису не вдалося поставити в чергу; сам запис дійсний.
 Created (UTC),Створено (UTC)
+owner_update,Підтвердження запису (власнику)

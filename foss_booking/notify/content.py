@@ -29,6 +29,7 @@ AUDIENCES = {
 	"rescheduled": (BOOKER, STAFF),
 	"owner_new": (STAFF,),
 	"owner_cancelled": (STAFF,),
+	"owner_update": (STAFF,),
 	"confirm_link": (BOOKER,),
 	"manage_link": (BOOKER,),
 }
@@ -37,6 +38,7 @@ ICS_METHODS = {
 	"confirmation": "REQUEST",
 	"rescheduled": "REQUEST",
 	"owner_new": "REQUEST",
+	"owner_update": "REQUEST",
 	"cancelled": "CANCEL",
 	"owner_cancelled": "CANCEL",
 }
@@ -47,7 +49,7 @@ STAGES = {
 	),  # the booker must confirm the address first: the ONLY mail an unverified address gets
 	"waiting": ("owner_new",),  # the address is confirmed, the owner decides
 	"confirmed": ("confirmation", "owner_new"),
-	"approved": ("confirmation",),  # the owner approved: the staff already got `owner_new` while it waited
+	"approved": ("confirmation", "owner_update"),  # the owner approved: the staff files change to CONFIRMED
 	"cancelled": ("cancelled", "owner_cancelled"),
 	"rescheduled": ("rescheduled",),
 	"manage": ("manage_link",),  # a new token after a move of a booking that is not confirmed yet
