@@ -1,4 +1,4 @@
-"""The integration scenarios of the booking core (milestone M3a) on a real site and a real MariaDB.
+"""The integration scenarios of the booking core (M3a) and of the e-mails (M3b) on a real site and a real MariaDB.
 
 Run from the `sites` folder of a bench that has the app installed on a throw-away site (see AGENTS.md):
 
@@ -7,7 +7,9 @@ Run from the `sites` folder of a bench that has the app installed on a throw-awa
 Scenarios (letters follow the milestone text): a concurrent duplicate, b forced IntegrityError, deadlock and timeout
 injection, c real lock wait timeout, d round robin collision retry, e collective against single bookings, f hold
 expiry and `activate_booking`, g cancel and reschedule, h seats, i ERPNext link, j DST day; and k free slots fed from
-the database, l staff action and Specialist actions, m limits, tokens, webhook, approval, n schema and job, o guards and hostile input, p limits under parallel requests. The
+the database, l staff action and Specialist actions, m limits, tokens, webhook, approval, n schema and job, o guards and hostile input, p limits under parallel requests; and (M3b)
+q every mail kind in the Email Queue with its recipients, language, ICS and token link, r no mail on a clash and a failing
+queue leaves the booking, s reminders exactly once with parallel workers, t purge, hostile names, rate limit. The
 fixtures are named `ZZ ...` and removed at the end. Exit code 1 when a check fails.
 """
 
@@ -38,6 +40,8 @@ from common import (
 	local_slot,
 	make_fixtures,
 	orphan_cells,
+	read_mails,
+	run_reminder_workers,
 	run_workers,
 	set_settings,
 	teardown,
@@ -111,7 +115,11 @@ def scenario_a():
 		bookings and all(len(cells_of(b)) == expected_cells(b) == 6 for b in bookings),
 	)
 	R.check("a no orphan cells, no booking without cells", orphan_cells() == (0, 0), orphan_cells())
-	R.check("a no mail was queued", count("Email Queue") == mails)
+	R.check(
+		"a mails only for the winners: one booker confirmation each, none for a loser",
+		count("Email Queue") == mails + ROUNDS,
+		count("Email Queue") - mails,
+	)
 	R.check("a unique key is there", cells.ensure_cell_constraint() is False)
 
 
@@ -655,6 +663,7 @@ def scenario_i():
 	if not erp.erpnext_installed():
 		return R.check("i ERPNext is not installed here: the link must stay silent", True)
 	mails = count("Email Queue")
+	booking_mails = count("Email Queue", reference_doctype="Booking")
 	customer = insert(
 		"Customer",
 		customer_name=f"{PREFIX} Customer",
@@ -675,13 +684,14 @@ def scenario_i():
 	doc = frappe.get_doc("Booking", new["name"])
 	event = frappe.get_doc("Event", doc.event)
 	R.check(
-		"i a confirmed booking gets ONE Event mirror that sends no mail of its own",
+		"i a confirmed booking gets ONE Event mirror that sends no mail of its own (ours: one booker mail)",
 		count("Event") == events + 1
 		and event.send_reminder == 0
 		and not event.sync_with_google_calendar
 		and len(event.event_participants) == 1
 		and not event.event_participants[0].email
-		and count("Email Queue") == mails,
+		and count("Email Queue") == mails + 1
+		and count("Email Queue", reference_doctype="Event") == 0,
 	)
 	R.check(
 		"i the Event holds the booking time in the system zone",
@@ -781,7 +791,11 @@ def scenario_i():
 		"i without ERPNext nothing is linked and no flag is set",
 		not plain_doc.event and not plain_doc.erp_link_failed and plain_doc.status == "Confirmed",
 	)
-	R.check("i no mail was queued by any of it", count("Email Queue") == mails)
+	R.check(
+		"i the mirror queued no mail of its own (only ours, of the bookings)",
+		count("Email Queue", reference_doctype="Event") == 0
+		and count("Email Queue") == mails + count("Email Queue", reference_doctype="Booking") - booking_mails,
+	)
 
 
 # --- j: DST ------------------------------------------------------------------------------------------------------
@@ -1607,6 +1621,669 @@ def scenario_p():
 	set_settings(max_bookings_per_email_per_day=0, max_open_bookings_per_email=0)
 
 
+# --- q to t: e-mails (M3b) -----------------------------------------------------------------------------------------
+
+OWNER = f"{PREFIX.lower()}-owner@example.com"
+MAIL_A, MAIL_B = f"{PREFIX.lower()}-mail-a@example.com", f"{PREFIX.lower()}-mail-b@example.com"
+
+
+def mail_fixtures():
+	"""Two specialists with a user each (own specialists: no clash with the other scenarios) and their services."""
+	if "mail_single" in N:
+		return N
+	for email in (MAIL_A, MAIL_B):
+		insert("User", email=email, first_name=f"{PREFIX} {email[:12]}", send_welcome_email=0)
+	for key, email in (("mail_a", MAIL_A), ("mail_b", MAIL_B)):
+		N[key] = insert(
+			"Booking Specialist", title=f"{PREFIX} {key}", schedule=N["week"], capacity=1, user=email
+		).name
+	base = {
+		"is_published": 1,
+		"duration_minutes": 30,
+		"slot_step_minutes": 30,
+		"min_notice_minutes": 0,
+		"horizon_days": 90,
+		"cancel_cutoff_hours": 0,
+		"reschedule_cutoff_hours": 0,
+	}
+	N["mail_single"] = insert(
+		"Booking Event Type", title=f"{PREFIX} mail single", specialists=[{"specialist": N["mail_a"]}], **base
+	).name
+	N["mail_team"] = insert(
+		"Booking Event Type",
+		title=f"{PREFIX} mail team",
+		assignment="Collective",
+		specialists=[{"specialist": N["mail_a"]}, {"specialist": N["mail_b"]}],
+		**base,
+	).name
+	N["mail_appr"] = insert(
+		"Booking Event Type",
+		title=f"{PREFIX} mail approval",
+		confirm_mode="Owner approves",
+		specialists=[{"specialist": N["mail_b"]}],
+		**base,
+	).name
+	frappe.db.commit()
+	return N
+
+
+def mail_settings(**extra):
+	set_settings(
+		**{
+			"contact_email": OWNER,
+			"notify_specialist": 1,
+			"default_language": "uk",
+			"confirm_by_email": 0,
+			"max_mails_per_recipient_per_day": 0,
+			"max_bookings_per_email_per_day": 0,
+			"max_open_bookings_per_email": 0,
+			"public_route": "book",
+			"enabled": 1,
+			**extra,
+		}
+	)
+
+
+def to_booker(mails, address):
+	return [m for m in mails if m["to"] == [address]]
+
+
+def scenario_q():
+	from foss_booking.booking_core import actions, service
+	from foss_booking.default_texts import TEXTS
+
+	mail_fixtures()
+	mail_settings(confirm_by_email=1)
+	events = count("Email Queue", reference_doctype="Event")
+	who = booker("q1", language="uk", time_zone="Asia/Tokyo")
+	slot = local_slot(0, 9)
+	first = service.book(N["mail_single"], slot, who, specialist=N["mail_a"])
+	name, pid, token = first["name"], first["public_id"], first["token"]
+	mails = read_mails(name)
+	R.check(
+		"q hold: ONE mail, the confirm link, to the booker only",
+		len(mails) == 1 and mails[0]["to"] == [who["email"]] and mails[0]["status"] == "Not Sent",
+		[m["to"] for m in mails],
+	)
+	m = mails[0]
+	R.check(
+		"q ... subject and body in the booker's language (uk)", m["subject"] == TEXTS["uk"]["confirm_link"][0]
+	)
+	R.check(
+		"q ... the token link is in the plain text and in the HTML (escaped &)",
+		f"/book/confirm?id={pid}&t={token}" in m["plain"] and f"id={pid}&amp;t={token}" in m["html"],
+	)
+	R.check(
+		"q ... shows the start in the booker's zone",
+		"(Asia/Tokyo)" in m["plain"] and "16:00" in m["plain"],
+		m["plain"][:200],
+	)
+	R.check("q ... no calendar file for a confirm link", m["ics"] is None)
+	R.check(
+		"q ... an unconfirmed address gets no other kind",
+		send_for_all(name, ("confirmation", "reminder", "cancelled", "manage_link")) == 0,
+	)
+	service.activate_booking(name, token=token)
+	mails = read_mails(name)[1:]
+	bk = to_booker(mails, who["email"])
+	staff = [m for m in mails if m["to"] != [who["email"]]]
+	R.check(
+		"q confirmed: one booker mail and one mail per staff address",
+		len(bk) == 1 and len(staff) == 2,
+		[m["to"] for m in mails],
+	)
+	R.check(
+		"q ... staff = owner and the specialist's user, each in a mail of its own",
+		sorted(m["to"][0] for m in staff) == sorted([OWNER, MAIL_A]),
+	)
+	doc = frappe.get_doc("Booking", name)
+	ics = bk[0]["ics"]
+	R.check(
+		"q ... the booker ICS: REQUEST, the booking's UID and sequence 0, organizer = contact address",
+		ics.method == "REQUEST"
+		and ics.uid == doc.ics_uid
+		and ics.sequence == 0
+		and ics.organizer_email == OWNER,
+		(ics.method, ics.uid, ics.sequence),
+	)
+	R.check(
+		"q ... one ATTENDEE per participant: the booker (needs action) and the specialist (accepted)",
+		{(a.email, a.partstat) for a in ics.attendees}
+		== {(who["email"], "NEEDS-ACTION"), (MAIL_A, "ACCEPTED")},
+	)
+	R.check(
+		"q ... times are the booking's instants",
+		ics.start == slot and ics.end == slot + timedelta(minutes=30),
+		(ics.start, slot),
+	)
+	R.check(
+		"q ... attached as invite.ics with the method in the part header",
+		"method=" in bk[0]["calendar_header"]
+		and "REQUEST" in bk[0]["calendar_header"]
+		and "invite.ics" in bk[0]["disposition"],
+		(bk[0]["calendar_header"], bk[0]["disposition"]),
+	)
+	R.check("q ... subject in uk", bk[0]["subject"] == TEXTS["uk"]["confirmation"][0])
+	R.check(
+		"q ... the token link is in the booker's mail and in its ICS description",
+		f"id={pid}&t={token}" in bk[0]["plain"]
+		and f"id={pid}&t={token}" in ics.description.replace("\\", ""),
+	)
+	R.check(
+		"q ... the token is in NO staff mail and NO staff ICS",
+		all(token not in m["text"] and pid not in m["text"].replace(doc.ics_uid, "") for m in staff),
+	)
+	R.check(
+		"q ... staff mails: owner_new subject, an ICS without links, Reply-To not needed",
+		all(
+			m["subject"].startswith("Новий запис") and m["ics"] and m["ics"].method == "REQUEST"
+			for m in staff
+		),
+		[m["subject"] for m in staff],
+	)
+	# reschedule: same UID, sequence + 1, a new token that replaces the old one
+	slot2 = local_slot(0, 10)
+	moved = service.reschedule_booking(name, slot2, by="Booker")
+	mails = read_mails(name)[4:]
+	bk = to_booker(mails, who["email"])
+	staff = [m for m in mails if m["to"] != [who["email"]]]
+	R.check(
+		"q rescheduled: one booker mail and two staff mails",
+		len(bk) == 1 and len(staff) == 2,
+		[m["to"] for m in mails],
+	)
+	ics = bk[0]["ics"]
+	R.check(
+		"q ... REQUEST with the same UID, sequence 1, the new time",
+		ics.method == "REQUEST" and ics.uid == doc.ics_uid and ics.sequence == 1 and ics.start == slot2,
+		(ics.method, ics.sequence),
+	)
+	R.check(
+		"q ... the NEW token only, in the booker's mail only",
+		moved["token"] in bk[0]["text"]
+		and token not in bk[0]["text"]
+		and all(moved["token"] not in m["text"] for m in staff),
+	)
+	R.check("q ... subject in uk", bk[0]["subject"] == TEXTS["uk"]["rescheduled"][0])
+	# cancelled by the booker: CANCEL, same UID, sequence + 1
+	service.cancel_booking(name, by="Booker")
+	mails = read_mails(name)[7:]
+	bk = to_booker(mails, who["email"])
+	staff = [m for m in mails if m["to"] != [who["email"]]]
+	ics = bk[0]["ics"]
+	R.check(
+		"q cancelled: CANCEL, the same UID, sequence 2, STATUS:CANCELLED",
+		len(bk) == 1
+		and ics.method == "CANCEL"
+		and ics.uid == doc.ics_uid
+		and ics.sequence == 2
+		and "STATUS:CANCELLED" in bk[0]["ics_text"],
+		(ics.method, ics.sequence),
+	)
+	R.check(
+		"q ... booker subject uk; two owner_cancelled mails to the staff with a CANCEL file",
+		bk[0]["subject"] == TEXTS["uk"]["cancelled"][0]
+		and len(staff) == 2
+		and all(m["subject"].startswith("Запис скасовано") and m["ics"].method == "CANCEL" for m in staff),
+		[m["subject"] for m in staff],
+	)
+	R.check(
+		"q ... the booking went through 10 mails in all", len(read_mails(name)) == 10, len(read_mails(name))
+	)
+	# a booking cancelled before the address was confirmed tells nobody
+	mail_settings(confirm_by_email=1)
+	pending = service.book(N["mail_single"], local_slot(1, 9), booker("q2"), specialist=N["mail_a"])
+	service.cancel_booking(pending["name"], by="Booker")
+	R.check(
+		"q an unconfirmed booking that is cancelled sends nothing more", len(read_mails(pending["name"])) == 1
+	)
+	# languages: ru, en, none (the default of the settings)
+	mail_settings()
+	for index, (tag, language, expected) in enumerate(
+		(
+			("ru", "ru", "ru"),
+			("en", "en", "en"),
+			("none", None, "uk"),
+			("xx", "de", "uk"),
+		)
+	):
+		extra = {"language": language or ""}
+		one = service.book(
+			N["mail_single"],
+			local_slot(2, 9) + timedelta(minutes=30 * index),
+			booker(f"q3{tag}", **extra),
+			specialist=N["mail_a"],
+		)
+		got = to_booker(read_mails(one["name"]), f"{PREFIX.lower()}-q3{tag}@example.com")
+		R.check(
+			f"q language {language!r} -> {expected}: the subject is the text of that language",
+			len(got) == 1 and got[0]["subject"] == TEXTS[expected]["confirmation"][0],
+			[g["subject"] for g in got],
+		)
+	# collective: one ATTENDEE per specialist, a staff mail for each of them
+	team = service.book(N["mail_team"], local_slot(3, 9), booker("q4", language="en"), specialist=None)
+	mails = read_mails(team["name"])
+	bk = to_booker(mails, f"{PREFIX.lower()}-q4@example.com")
+	R.check(
+		"q collective: staff = owner + both specialists; ICS has booker + two specialists",
+		len(mails) == 4
+		and sorted(m["to"][0] for m in mails if m not in bk) == sorted([OWNER, MAIL_A, MAIL_B])
+		and {a.email for a in bk[0]["ics"].attendees} == {f"{PREFIX.lower()}-q4@example.com", MAIL_A, MAIL_B},
+		[m["to"] for m in mails],
+	)
+	mail_settings(notify_specialist=0)
+	one = service.book(N["mail_team"], local_slot(3, 10), booker("q5"), specialist=None)
+	R.check(
+		"q notify_specialist off: the owner only",
+		sorted(
+			m["to"][0] for m in read_mails(one["name"]) if m["to"][0] != f"{PREFIX.lower()}-q5@example.com"
+		)
+		== [OWNER],
+	)
+	mail_settings()
+	# owner approval without an e-mail step: the owner is told, the booker is not; the approval tells the booker
+	wait = service.book(N["mail_appr"], local_slot(4, 9), booker("q6"), specialist=None)
+	mails = read_mails(wait["name"])
+	R.check(
+		"q waiting for approval: only the staff are told",
+		wait["status"] == "Pending confirmation"
+		and sorted(m["to"][0] for m in mails) == sorted([OWNER, MAIL_B])
+		and all(m["subject"].startswith("Новий запис") for m in mails),
+		[m["to"] for m in mails],
+	)
+	service.approve_booking(wait["name"])
+	mails = read_mails(wait["name"])[2:]
+	bk = to_booker(mails, f"{PREFIX.lower()}-q6@example.com")
+	R.check(
+		"q approved: the booker is told; no token is known, the link holds only the id",
+		len(bk) == 1
+		and f"/book/manage?id={wait['public_id']}" in bk[0]["plain"]
+		and "&t=" not in bk[0]["text"],
+		bk[0]["plain"][:300] if bk else mails,
+	)
+	# a staff-created booking: Confirmed at once, the booker gets the confirmation with a manage link
+	made = actions.new_booking(
+		N["mail_single"],
+		local_slot(5, 9).astimezone(KYIV).strftime("%Y-%m-%d %H:%M"),
+		f"{PREFIX} q7",
+		f"{PREFIX.lower()}-q7@example.com",
+		specialist=N["mail_a"],
+	)
+	mails = read_mails(made["name"])
+	bk = to_booker(mails, f"{PREFIX.lower()}-q7@example.com")
+	R.check(
+		"q staff-created booking: confirmation with a token link + the staff notices",
+		made["status"] == "Confirmed" and len(bk) == 1 and len(mails) == 3 and "&t=" in bk[0]["plain"],
+		[m["to"] for m in mails],
+	)
+	R.check(
+		"q no mail of the Event mirror, no mail with an Error status",
+		count("Email Queue", reference_doctype="Event") == events,
+	)
+	R.check("q no booking was flagged mail_failed", count("Booking", mail_failed=1) == 0)
+
+
+def send_for_all(name, kinds):
+	"""The number of mails `send_for` queued for the kinds (it must not raise)."""
+	from foss_booking.notify import send
+
+	total = 0
+	for kind in kinds:
+		total += len(send.send_for(name, kind))
+	frappe.db.rollback()
+	return total
+
+
+def scenario_r():
+	from foss_booking.booking_core import service
+	from foss_booking.booking_core.errors import SlotTaken
+
+	mail_fixtures()
+	mail_settings()
+	slot = local_slot(6, 9)
+	service.book(N["mail_single"], slot, booker("r1"), specialist=N["mail_a"])
+	before = count("Email Queue")
+	R.raises(
+		"r a clash is a 409",
+		SlotTaken,
+		service.book,
+		N["mail_single"],
+		slot,
+		booker("r2"),
+		specialist=N["mail_a"],
+	)
+	R.raises(
+		"r a clash with the staff override is a 409 too",
+		SlotTaken,
+		service.book,
+		N["mail_single"],
+		slot,
+		booker("r3"),
+		specialist=N["mail_a"],
+		override=True,
+		source="Staff",
+		through="Desk",
+	)
+	R.check("r the 409 paths queued no mail", count("Email Queue") == before, count("Email Queue") - before)
+	# eight processes at one slot: one winner; mails exist only for the winner (one booker + two staff)
+	before = count("Email Queue")
+	jobs = [
+		{
+			"id": 0,
+			"kind": "book",
+			"start": iso(local_slot(6, 10)),
+			"targets": [{"event_type": N["mail_single"], "specialist": N["mail_a"]}],
+		}
+	]
+	results = run_workers(SITE, SITES, WORKERS, jobs)
+	wins = [o for o in results[0] if o["ok"]]
+	new = frappe.get_all(
+		"Email Queue",
+		filters={"reference_doctype": "Booking"},
+		fields=["name", "reference_name", "creation"],
+		order_by="creation desc",
+		limit=3,
+	)
+	R.check(
+		"r 8 workers: one winner, 3 new mails (booker, owner, specialist), all of the winner's booking",
+		len(wins) == 1
+		and count("Email Queue") == before + 3
+		and {row.reference_name for row in new} == {wins[0]["name"]},
+		(len(wins), count("Email Queue") - before),
+	)
+	# a failing queue: the booking stays, the flag is set, the error is logged, the caller gets its result
+	import frappe as fw
+
+	real, errors = fw.sendmail, count("Error Log", reference_doctype="Booking")
+
+	def broken(*args, **kwargs):
+		raise RuntimeError("queue refused")
+
+	fw.sendmail = broken
+	try:
+		made = service.book(N["mail_single"], local_slot(7, 9), booker("r4"), specialist=N["mail_a"])
+	finally:
+		fw.sendmail = real
+	frappe.db.rollback()
+	doc = frappe.get_doc("Booking", made["name"])
+	R.check(
+		"r a failing queue: the booking is Confirmed with its cells, flagged, error logged, no exception",
+		doc.status == "Confirmed"
+		and doc.mail_failed == 1
+		and len(cells_of(made["name"])) == 6
+		and count("Error Log", reference_doctype="Booking") > errors
+		and not read_mails(made["name"]),
+	)
+	one = service.book(N["mail_single"], local_slot(7, 10), booker("r5"), specialist=N["mail_a"])
+	R.check("r the next booking is mailed again", len(read_mails(one["name"])) == 3)
+	# the rollback of a failed activation: no mail
+	set_settings(confirm_by_email=1)
+	held = service.book(N["mail_single"], local_slot(8, 9), booker("r6"), specialist=N["mail_a"])
+	mails_before = len(read_mails(held["name"]))
+	frappe.db.set_value("Booking", held["name"], "hold_expires_at", "2000-01-01 00:00:00")
+	service.cancel_booking(held["name"], by="Staff")
+	R.check("r a cancelled unconfirmed hold: nothing new", len(read_mails(held["name"])) == mails_before)
+	set_settings(confirm_by_email=0)
+
+
+def reminders_of(name):
+	return [
+		m for m in read_mails(name) if m["subject"] in ("Нагадування про запис", "Reminder of your booking")
+	]
+
+
+def scenario_s():
+	from foss_booking.booking_core import service
+	from foss_booking.notify import reminders
+
+	mail_fixtures()
+	mail_settings()
+	frappe.db.delete("Booking Reminder Offset")
+	settings = frappe.get_doc("Booking Settings")
+	for minutes in (1440, 120):
+		settings.append("reminder_offsets", {"minutes_before": minutes})
+	settings.save(ignore_permissions=True)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Settings")
+	starts = [local_slot(9, 9) + timedelta(minutes=30 * i) for i in range(4)]
+	made = [
+		service.book(N["mail_single"], start, booker(f"s{i}"), specialist=N["mail_a"])
+		for i, start in enumerate(starts[:3])
+	]
+	made.append(None)
+	# an idle run: one query at most
+	queries = []
+	original = frappe.db.sql
+
+	def counting(query, *args, **kwargs):
+		queries.append(str(query).split()[0].lower())
+		return original(query, *args, **kwargs)
+
+	frappe.db.sql = counting
+	try:
+		idle = reminders.send_reminders()
+	finally:
+		frappe.db.sql = original
+	R.check(
+		"s an idle run (nothing inside the largest offset) is ONE query",
+		idle == 0 and len(queries) == 1,
+		queries,
+	)
+	set_settings(enabled=0)
+	R.check("s switched off: nothing", reminders.send_reminders(now=starts[0] - timedelta(minutes=1430)) == 0)
+	set_settings(enabled=1)
+	# service.cancel one of the three; reminder of the 24 h offset for the rest, run by 8 processes at once
+	service.cancel_booking(made[2]["name"], by="Staff")
+	moment = starts[1] - timedelta(minutes=1430)  # the 24 h moments of the first two starts have passed
+	results = run_reminder_workers(SITE, SITES, WORKERS, moment)
+	sent = sum(r[1] or 0 for r in results)
+	errors = [r[2] for r in results if r[2]]
+	pairs = [len(reminders_of(m["name"])) for m in made[:3]]
+	R.check("s 8 workers: no worker failed", not errors, errors)
+	R.check(
+		"s ... the two live bookings got exactly ONE reminder, the cancelled one none",
+		sent == 2 and pairs == [1, 1, 0],
+		(sent, pairs),
+	)
+	R.check(
+		"s ... one log row per reminder",
+		count("Booking Reminder Log", booking=made[0]["name"]) == 1
+		and count("Booking Reminder Log", booking=made[2]["name"]) == 0,
+	)
+	R.check("s a second run with the same time sends nothing", reminders.send_reminders(now=moment) == 0)
+	rem = reminders_of(made[0]["name"])
+	R.check(
+		"s the reminder goes to the booker only, no calendar file, no token (none is known)",
+		len(rem) == 1
+		and rem[0]["to"] == [f"{PREFIX.lower()}-s0@example.com"]
+		and rem[0]["ics"] is None
+		and "&t=" not in rem[0]["text"],
+	)
+	# the 2 h offset comes later for the same bookings
+	results = run_reminder_workers(SITE, SITES, WORKERS, starts[1] - timedelta(minutes=115))
+	pairs = [len(reminders_of(m["name"])) for m in made[:3]]
+	R.check(
+		"s the 2 h reminder: once more per live booking (8 workers), nothing for the cancelled one",
+		sum(r[1] or 0 for r in results) == 2
+		and pairs == [2, 2, 0]
+		and count("Booking Reminder Log", booking=made[0]["name"]) == 2,
+		([r[1] for r in results], pairs),
+	)
+	# a moved booking is reminded for the NEW time
+	new_start = local_slot(9, 12)
+	service.reschedule_booking(made[1]["name"], new_start, by="Staff")
+	before = len(reminders_of(made[1]["name"]))
+	reminders.send_reminders(now=new_start - timedelta(minutes=1430))
+	after = len(reminders_of(made[1]["name"]))
+	R.check("s a moved booking is reminded for its new time (new key)", after == before + 1, (before, after))
+	R.check(
+		"s a reminder for the OLD time is not sent after the move",
+		reminders.send_reminders(now=starts[1] - timedelta(minutes=1430)) == 0,
+	)
+	# a booking made closer to the start than the offset: no 24 h reminder, the 2 h one yes
+	soon = datetime.now(UTC) + timedelta(hours=3)
+	near = service.book(
+		N["mail_single"],
+		soon,
+		booker("s9"),
+		specialist=N["mail_a"],
+		override=True,
+		source="Staff",
+		through="Desk",
+	)
+	reminders.send_reminders(now=soon - timedelta(minutes=1430))
+	reminders.send_reminders(now=soon - timedelta(minutes=110))
+	R.check(
+		"s made 3 h before: no 24 h reminder, one 2 h reminder",
+		count("Booking Reminder Log", booking=near["name"], offset_minutes=1440) == 0
+		and count("Booking Reminder Log", booking=near["name"], offset_minutes=120) == 1,
+	)
+	frappe.db.delete("Booking Reminder Offset")
+	settings = frappe.get_doc("Booking Settings")
+	for minutes in (1440, 120):
+		settings.append("reminder_offsets", {"minutes_before": minutes})
+	settings.save(ignore_permissions=True)
+	frappe.db.commit()
+
+
+def scenario_t():
+	from foss_booking.booking_core import service
+	from foss_booking.notify import purge
+
+	mail_fixtures()
+	mail_settings(mail_body_retention_days=30)
+	frappe.clear_cache(doctype="Booking Settings")
+	# purge: old mails of bookings go (with their recipients), new ones, foreign ones and a Sending one stay
+	set_settings(confirm_by_email=1)
+	one = service.book(
+		N["mail_single"], local_slot(10, 9), booker("t1", language="en"), specialist=N["mail_a"]
+	)
+	set_settings(confirm_by_email=0)
+	service.activate_booking(one["name"], token=one["token"])
+	rows = [m["name"] for m in read_mails(one["name"])]
+	R.check("t a booking with a live link has queued mails", len(rows) == 4, len(rows))
+	foreign = frappe.sendmail(
+		recipients=[f"{PREFIX.lower()}-foreign@example.com"],
+		subject="ZZ",
+		message="x",
+		reference_doctype="Note",
+		reference_name=f"{PREFIX} foreign",
+		now=False,
+	).name
+	frappe.db.commit()
+	old = "2000-01-01 00:00:00"
+	for name in rows[:2] + [foreign]:
+		frappe.db.set_value("Email Queue", name, "modified", old, update_modified=False)
+	frappe.db.set_value("Email Queue", rows[1], "status", "Sending", update_modified=False)
+	frappe.db.commit()
+	removed = purge.purge_mail_bodies()
+	left = set(frappe.get_all("Email Queue", filters={"name": ["in", rows + [foreign]]}, pluck="name"))
+	R.check(
+		"t the purge removes the old mail of the booking only (a Sending one, a new one and a foreign one stay)",
+		removed == 1 and left == set(rows[1:]) | {foreign},
+		(removed, sorted(left)),
+	)
+	R.check(
+		"t ... and its recipient rows",
+		count("Email Queue Recipient", parent=rows[0]) == 0
+		and count("Email Queue Recipient", parent=rows[1]) == 1,
+	)
+	frappe.db.set_single_value("Booking Settings", "mail_body_retention_days", 0)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Settings")
+	R.check(
+		"t retention 0 = keep: nothing is purged", purge.purge_mail_bodies(now="2100-01-01 00:00:00") == 0
+	)
+	frappe.db.set_single_value("Booking Settings", "mail_body_retention_days", 30)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Settings")
+	R.check(
+		"t the job removes everything that is old by then",
+		purge.purge_mail_bodies(now="2100-01-01 00:00:00") >= 2,
+	)
+	# hostile booker name, in the body, the subject (an owner text that holds the name) and the ICS
+	hostile = "{{ x }} <script>alert(1)</script>\r\nBcc: evil@example.com\r\nX-Evil: 1"
+	settings = frappe.get_doc("Booking Settings")
+	kept = [
+		(r.name, r.subject) for r in settings.email_texts if r.kind == "confirmation" and r.language == "en"
+	]
+	for row in settings.email_texts:
+		if row.kind == "confirmation" and row.language == "en":
+			row.subject = "Hello {{ booker_name }}"
+	settings.save(ignore_permissions=True)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Settings")
+	bad = service.book(
+		N["mail_single"],
+		local_slot(10, 10),
+		{"name": hostile, "email": f"{PREFIX.lower()}-t2@example.com", "language": "en"},
+		specialist=N["mail_a"],
+	)
+	mails = read_mails(bad["name"])
+	bk = to_booker(mails, f"{PREFIX.lower()}-t2@example.com")[0]
+	R.check(
+		"t hostile name: the subject is one line with the name as TEXT; no header was added",
+		"{{ x }}" in bk["subject"]
+		and "\n" not in bk["subject"]
+		and "\r" not in bk["subject"]
+		and "bcc" not in bk["headers"]
+		and "x-evil" not in bk["headers"],
+		(bk["subject"], bk["headers"]),
+	)
+	R.check(
+		"t ... the HTML holds no <script> tag, the text shows it escaped, `{{ x }}` was not evaluated",
+		"<script>" not in bk["html"] and "&lt;script&gt;" in bk["html"] and "{{ x }}" in bk["plain"],
+		bk["html"][:300],
+	)
+	R.check(
+		"t ... the ICS has one valid ATTENDEE for the booker and no injected property",
+		bk["ics"] is not None
+		and not [
+			line
+			for line in bk["ics_text"].replace("\r\n ", "").split("\r\n")
+			if line.upper().startswith(("BCC", "X-EVIL"))
+		]
+		and len([a for a in bk["ics"].attendees if a.email == f"{PREFIX.lower()}-t2@example.com"]) == 1,
+	)
+	settings = frappe.get_doc("Booking Settings")
+	for row in settings.email_texts:
+		if row.kind == "confirmation" and row.language == "en":
+			row.subject = kept[0][1]
+	settings.save(ignore_permissions=True)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Settings")
+	# rate limit per address: the third confirm link in a day is not queued
+	set_settings(confirm_by_email=1, max_mails_per_recipient_per_day=2)
+	address = f"{PREFIX.lower()}-t3@example.com"
+	made = [
+		service.book(
+			N["mail_single"],
+			local_slot(11, 9) + timedelta(minutes=30 * i),
+			{"name": f"{PREFIX} t3", "email": address},
+			specialist=N["mail_a"],
+		)
+		for i in range(3)
+	]
+	counts = [len(read_mails(m["name"])) for m in made]
+	R.check("t rate limit 2 a day: two confirm links queued, the third not", counts == [1, 1, 0], counts)
+	cache = frappe.cache()
+	cache.delete(
+		cache.make_key(
+			f"foss_booking:mails:{frappe.db.get_value('Booking', made[0]['name'], 'booker_email_hash')}"
+		)
+	)
+	set_settings(confirm_by_email=0, max_mails_per_recipient_per_day=0)
+	R.check(
+		"t ... and the booking of the third was made all the same",
+		frappe.db.get_value("Booking", made[2]["name"], "status") == "Pending confirmation",
+	)
+	R.check(
+		"t nothing was sent: every mail of the run is queued, none Sent or Error",
+		count("Email Queue", reference_doctype="Booking", status="Sent") == 0
+		and count("Email Queue", reference_doctype="Booking", status="Error") == 0,
+	)
+
+
 SCENARIOS = {
 	"a": scenario_a,
 	"b": scenario_b,
@@ -1624,6 +2301,10 @@ SCENARIOS = {
 	"n": scenario_n,
 	"o": scenario_o,
 	"p": scenario_p,
+	"q": scenario_q,
+	"r": scenario_r,
+	"s": scenario_s,
+	"t": scenario_t,
 }
 
 

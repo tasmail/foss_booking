@@ -330,7 +330,8 @@
    "fieldname": "mail_body_retention_days",
    "fieldtype": "Int",
    "label": "Keep e-mail bodies (days)",
-   "default": "30"
+   "default": "30",
+   "description": "0 = keep."
   },
   {
    "fieldname": "max_mails_per_recipient_per_day",

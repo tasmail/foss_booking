@@ -73,6 +73,10 @@ def make_fixtures():
 		max_open_bookings_per_email=0,
 		email_confirmation_hold_minutes=15,
 		create_lead=0,
+		contact_email="",
+		notify_specialist=1,
+		max_mails_per_recipient_per_day=0,
+		mail_body_retention_days=30,
 		enabled=1,
 	)
 	week = insert(
@@ -139,6 +143,15 @@ def teardown(since):
 	for event in events:
 		frappe.db.sql("delete from `tabEvent Participants` where parent = %s", event)
 		frappe.db.sql("delete from `tabEvent` where name = %s", event)
+	frappe.db.sql("delete from `tabBooking Reminder Log`")
+	queue = frappe.db.sql_list(
+		"select name from `tabEmail Queue` where creation >= %s and (reference_doctype = 'Booking' "
+		"or (reference_doctype = 'Note' and reference_name like %s))",
+		(since, f"{PREFIX}%"),
+	)
+	if queue:
+		frappe.db.delete("Email Queue Recipient", {"parent": ["in", queue]})
+		frappe.db.delete("Email Queue", {"name": ["in", queue]})
 	frappe.db.sql("delete from `tabBooking Slot Cell`")
 	frappe.db.sql("delete from `tabBooking Specialist Row`")
 	frappe.db.sql("delete from `tabBooking Answer`")
@@ -307,3 +320,82 @@ def hold_lock(site, sites_path, specialist, cell, seconds, ready):
 	time.sleep(seconds)
 	frappe.db.rollback()
 	frappe.destroy()
+
+
+# --- mail --------------------------------------------------------------------------------------------------------
+
+
+def read_mails(booking):
+	"""The Email Queue rows of a booking, oldest first, parsed: `{"to", "subject", "plain", "html", "ics_text",
+	"ics" (an IcsEvent or None), "headers", "text" (every decoded part together), "status"}`."""
+	import email
+	from email import policy
+
+	from foss_booking.engine.ics import parse_ics
+
+	rows = frappe.get_all(
+		"Email Queue",
+		filters={"reference_doctype": "Booking", "reference_name": booking},
+		fields=["name", "message", "status"],
+		order_by="creation asc, name asc",
+	)
+	out = []
+	for row in rows:
+		msg = email.message_from_string(row.message, policy=policy.SMTP)
+		plain, html = msg.get_body(("plain",)), msg.get_body(("html",))
+		cal = next((part for part in msg.walk() if part.get_content_type() == "text/calendar"), None)
+		ics_text = cal.get_content() if cal else ""
+		item = {
+			"name": row.name,
+			"status": row.status,
+			"to": sorted(
+				frappe.get_all("Email Queue Recipient", filters={"parent": row.name}, pluck="recipient")
+			),
+			"subject": str(msg["Subject"]),
+			"plain": plain.get_content() if plain else "",
+			"html": html.get_content() if html else "",
+			"ics_text": ics_text,
+			"ics": parse_ics(ics_text) if ics_text else None,
+			"headers": [key.lower() for key in msg],
+			"calendar_header": cal["Content-Type"] if cal else "",
+			"disposition": cal["Content-Disposition"] if cal else "",
+		}
+		item["text"] = item["plain"] + item["html"] + ics_text
+		out.append(item)
+	return out
+
+
+def queue_count():
+	return frappe.db.count("Email Queue")
+
+
+def reminder_worker(index, site, sites_path, barrier, now, queue):
+	"""One OS process of the reminder scenario: wait at the barrier, run `send_reminders(now)` at once."""
+	connect(site, sites_path)
+	from foss_booking.notify.reminders import send_reminders
+
+	barrier.wait(timeout=180)
+	try:
+		queue.put((index, send_reminders(now=datetime.fromisoformat(now)), None))
+	except Exception as error:  # noqa: BLE001 - reported to the parent
+		queue.put((index, None, repr(error)[:300]))
+	frappe.destroy()
+
+
+def run_reminder_workers(site, sites_path, n, now):
+	"""`n` processes call `send_reminders(now)` at the same moment; returns `[(index, queued, error)]`."""
+	import multiprocessing
+
+	ctx = multiprocessing.get_context("spawn")
+	barrier, queue = ctx.Barrier(n), ctx.Queue()
+	processes = [
+		ctx.Process(target=reminder_worker, args=(i, site, sites_path, barrier, now.isoformat(), queue))
+		for i in range(n)
+	]
+	for process in processes:
+		process.start()
+	results = [queue.get(timeout=300) for _ in range(n)]
+	for process in processes:
+		process.join(timeout=60)
+	frappe.db.rollback()
+	return results

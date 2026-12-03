@@ -11,7 +11,7 @@ only: ERPNext, `payments`, `wayforpay` and `frappe_guard` are optional and detec
 (`Booking`) is our DocType and the source of truth, stored as UTC instants; the ERPNext `Event` is a mirror.
 
 Built: the skeleton (milestone M0): hooks, the module, `Booking Settings` with `enabled`, the roles `Booking Manager` and
-`Booking Specialist`, uk and ru translation files, CI; the pure engine (milestone M1, `foss_booking/engine/`: slots, DST policy, team modes, ICS, tokens; no `frappe` import). The data model and Desk (milestone M2): all DocTypes of plan 1.2, the pure validation rules (`foss_booking/rules.py`), default e-mail texts in uk, ru and en, roles and Desk permissions, and the read-only "Preview slots" of Booking Settings (`foss_booking/preview_core.py`, `online_booking/preview.py`). The booking core (milestone M3a, `foss_booking/booking_core/`): the cell table with its UNIQUE key (`unique_booking_cell`, made by `after_install` and `after_migrate`), `get_free_slots`, `book` (single, round robin, collective, seats), holds and `activate_booking`, cancel, reschedule, manual approval, the `expire_holds` job, tokens, the ERPNext link (Lead, customer, one `Event` mirror) and the webhook payload helper, and the Desk actions (staff "New booking", Specialist actions). `booking_core/cells.py` is the ONLY module that writes `Booking Slot Cell`; no public route, no e-mail sending, no reminder, no ICS feed fetcher and no data export or erasure exist yet.  Release 1 = milestones M0 to M5; payments (M6), Google (M7) and
+`Booking Specialist`, uk and ru translation files, CI; the pure engine (milestone M1, `foss_booking/engine/`: slots, DST policy, team modes, ICS, tokens; no `frappe` import). The data model and Desk (milestone M2): all DocTypes of plan 1.2, the pure validation rules (`foss_booking/rules.py`), default e-mail texts in uk, ru and en, roles and Desk permissions, and the read-only "Preview slots" of Booking Settings (`foss_booking/preview_core.py`, `online_booking/preview.py`). The booking core (milestone M3a, `foss_booking/booking_core/`): the cell table with its UNIQUE key (`unique_booking_cell`, made by `after_install` and `after_migrate`), `get_free_slots`, `book` (single, round robin, collective, seats), holds and `activate_booking`, cancel, reschedule, manual approval, the `expire_holds` job, tokens, the ERPNext link (Lead, customer, one `Event` mirror) and the webhook payload helper, and the Desk actions (staff "New booking", Specialist actions). `booking_core/cells.py` is the ONLY module that writes `Booking Slot Cell`. The e-mails (milestone M3b, `foss_booking/notify/`): `content` (pure: kinds, language fallback, texts through `render_text` only, links, the ICS of each kind, reminder window, rate limit, purge cutoff), `send` (`send_for(booking, kind)` and the hooks the booking core calls after its commit; queued with `frappe.sendmail(now=False)`, the calendar file attached as `invite.ics`), the jobs `send_reminders` (every ten minutes, one `Booking Reminder Log` row per booking, offset and start) and `purge_mail_bodies` (daily). No public route, no webhook sending, no ICS feed fetcher and no data export or erasure exist yet.  Release 1 = milestones M0 to M5; payments (M6), Google (M7) and
 Microsoft (M8) are later releases and need their own word. Nothing may be public while `Booking Settings.enabled` is off.
 
 ## How work is done
@@ -33,8 +33,8 @@ merge of that head only, and a deploy only on the owner's explicit command. Each
 
 ## Tests
 
-- Unit tier (`pytest`, no Frappe, no site): `pytest --cov` (coverage must be at least 90 percent). The modules of the booking core that need a
-  database (`actions`, `cells`, `erp`, `jobs`, `loader`, `service`) are left out of this measure (`[tool.coverage.run] omit`) because
+- Unit tier (`pytest`, no Frappe, no site): `pytest --cov` (coverage must be at least 90 percent). The modules of the booking core and of the e-mails that need a
+  database (`actions`, `cells`, `erp`, `jobs`, `loader`, `service`, `notify/send`, `notify/reminders`, `notify/purge`) are left out of this measure (`[tool.coverage.run] omit`) because
   the integration tier covers them; the pure parts (`errors`, `logic`, `payload`) are measured.
 - Integration tier (`tests/integration/`, a real MariaDB, NOT run by the pytest CI): install the app on a throw-away site of a dev
   bench (copy the app to `apps/foss_booking`, `pip install -e apps/foss_booking --no-deps`, add it to `sites/apps.txt`,
@@ -51,7 +51,7 @@ merge of that head only, and a deploy only on the owner's explicit command. Each
 
 ## Verification of a change to the booking core
 
-Every pull request that touches `foss_booking/booking_core/`, the `Booking` or `Booking Slot Cell` DocTypes, or `hooks.py` must have the
+Every pull request that touches `foss_booking/booking_core/`, `foss_booking/notify/`, the `Booking`, `Booking Slot Cell` or `Booking Reminder Log` DocTypes, or `hooks.py` must have the
 integration tier (`tests/integration/run_all.py`) run on its EXACT head, with all checks passing, and a PR comment that names the head SHA and
 the result (checks passed and failed). Run it on a dev bench as above, or start the manual workflow `integration` (`workflow_dispatch`,
 `.github/workflows/integration.yml`) on that head; it is not a required check. A new commit makes the earlier result stale.
