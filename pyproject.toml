@@ -30,6 +30,15 @@ pythonpath = ["."]
 [tool.coverage.run]
 source = ["foss_booking"]
 branch = true
+# The modules of the booking core that need a database; the integration scripts in tests/integration cover them.
+omit = [
+	"foss_booking/booking_core/actions.py",
+	"foss_booking/booking_core/cells.py",
+	"foss_booking/booking_core/erp.py",
+	"foss_booking/booking_core/jobs.py",
+	"foss_booking/booking_core/loader.py",
+	"foss_booking/booking_core/service.py",
+]
 
 [tool.coverage.report]
 fail_under = 90

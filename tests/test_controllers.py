@@ -435,3 +435,41 @@ def test_a_booking_with_a_timed_status_needs_times_and_a_sane_duration(frappe):
 		frappe,
 		make("booking", "Booking", start_utc=start, end_utc=start + timedelta(hours=1), duration_minutes=-1),
 	)
+
+
+# --- a booking changes only through the core ---------------------------------------------------------------------
+
+
+def booking(frappe, before=None, **values):
+	doc = make("booking", "Booking", **{"status": "Confirmed", "seat": 1, **values})
+	doc.__dict__["_before"] = Row(before) if before is not None else None
+	return doc
+
+
+def test_editing_status_time_specialist_or_seat_is_refused_outside_the_core(frappe):
+	start = datetime(2027, 3, 1, 9)
+	end = start + timedelta(minutes=30)
+	base = {"status": "Confirmed", "start_utc": start, "end_utc": end, "specialist": "a", "seat": 1}
+	for change in (
+		{"status": "Cancelled"},
+		{"start_utc": start + timedelta(hours=1), "end_utc": end + timedelta(hours=1)},
+		{"specialist": "b"},
+		{"seat": 2},
+	):
+		doc = booking(frappe, base, **{**base, **change})
+		refused(frappe, doc, "cannot be edited")
+
+
+def test_the_core_and_harmless_edits_pass(frappe):
+	start = datetime(2027, 3, 1, 9)
+	base = {"status": "Confirmed", "start_utc": start, "end_utc": start + timedelta(minutes=30), "seat": 1}
+	core = booking(frappe, base, **{**base, "status": "Cancelled"})
+	core.flags.via_core = True
+	core.validate()
+	notes = booking(frappe, base, **{**base, "notes": "called"})
+	notes.validate()
+	new = booking(frappe, base, **{**base, "status": "Cancelled"})
+	new.__dict__["_new"] = True
+	new.validate()
+	nothing = booking(frappe, None, **{**base, "status": "Cancelled"})
+	nothing.validate()

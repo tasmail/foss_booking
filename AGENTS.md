@@ -11,7 +11,7 @@ only: ERPNext, `payments`, `wayforpay` and `frappe_guard` are optional and detec
 (`Booking`) is our DocType and the source of truth, stored as UTC instants; the ERPNext `Event` is a mirror.
 
 Built: the skeleton (milestone M0): hooks, the module, `Booking Settings` with `enabled`, the roles `Booking Manager` and
-`Booking Specialist`, uk and ru translation files, CI; the pure engine (milestone M1, `foss_booking/engine/`: slots, DST policy, team modes, ICS, tokens; no `frappe` import). The data model and Desk (milestone M2): all DocTypes of plan 1.2, the pure validation rules (`foss_booking/rules.py`), default e-mail texts in uk, ru and en, roles and Desk permissions, and the read-only "Preview slots" of Booking Settings (`foss_booking/preview_core.py`, `online_booking/preview.py`); there is no public route and no booking logic yet. Release 1 = milestones M0 to M5; payments (M6), Google (M7) and
+`Booking Specialist`, uk and ru translation files, CI; the pure engine (milestone M1, `foss_booking/engine/`: slots, DST policy, team modes, ICS, tokens; no `frappe` import). The data model and Desk (milestone M2): all DocTypes of plan 1.2, the pure validation rules (`foss_booking/rules.py`), default e-mail texts in uk, ru and en, roles and Desk permissions, and the read-only "Preview slots" of Booking Settings (`foss_booking/preview_core.py`, `online_booking/preview.py`). The booking core (milestone M3a, `foss_booking/booking_core/`): the cell table with its UNIQUE key (`unique_booking_cell`, made by `after_install` and `after_migrate`), `get_free_slots`, `book` (single, round robin, collective, seats), holds and `activate_booking`, cancel, reschedule, manual approval, the `expire_holds` job, tokens, the ERPNext link (Lead, customer, one `Event` mirror) and the webhook payload helper, and the Desk actions (staff "New booking", Specialist actions). `booking_core/cells.py` is the ONLY module that writes `Booking Slot Cell`; no public route, no e-mail sending, no reminder, no ICS feed fetcher and no data export or erasure exist yet.  Release 1 = milestones M0 to M5; payments (M6), Google (M7) and
 Microsoft (M8) are later releases and need their own word. Nothing may be public while `Booking Settings.enabled` is off.
 
 ## How work is done
@@ -30,3 +30,30 @@ merge of that head only, and a deploy only on the owner's explicit command. Each
   section 2.2); no secret in logs.
 - Unit tests of pure logic run without Frappe (the stub in `tests/conftest.py`); integration checks run on a site of the dev
   bench of `tasmail/erpnext-infra`.
+
+## Tests
+
+- Unit tier (`pytest`, no Frappe, no site): `pytest --cov` (coverage must be at least 90 percent). The modules of the booking core that need a
+  database (`actions`, `cells`, `erp`, `jobs`, `loader`, `service`) are left out of this measure (`[tool.coverage.run] omit`) because
+  the integration tier covers them; the pure parts (`errors`, `logic`, `payload`) are measured.
+- Integration tier (`tests/integration/`, a real MariaDB, NOT run by the pytest CI): install the app on a throw-away site of a dev
+  bench (copy the app to `apps/foss_booking`, `pip install -e apps/foss_booking --no-deps`, add it to `sites/apps.txt`,
+  `bench --site <site> install-app foss_booking`; the site needs ERPNext for the `Event`/Lead scenarios), then run from the `sites`
+  folder of the bench:
+
+  ```
+  cd <bench>/sites && ../env/bin/python ../apps/foss_booking/tests/integration/run_all.py <site> [--only a,b,c] [--rounds N]
+  ```
+
+  It builds its own fixtures (everything is named `ZZ ...`), runs the scenarios (concurrent processes, injected errors,
+  real lock waits, holds, reschedule, seats, the ERPNext link, DST days, Specialist actions, the job) and removes what it made.
+  Exit code 1 means a failed check. Never run it on a site with real data: it takes the settings of Booking Settings.
+
+## Verification of a change to the booking core
+
+Every pull request that touches `foss_booking/booking_core/`, the `Booking` or `Booking Slot Cell` DocTypes, or `hooks.py` must have the
+integration tier (`tests/integration/run_all.py`) run on its EXACT head, with all checks passing, and a PR comment that names the head SHA and
+the result (checks passed and failed). Run it on a dev bench as above, or start the manual workflow `integration` (`workflow_dispatch`,
+`.github/workflows/integration.yml`) on that head; it is not a required check. A new commit makes the earlier result stale.
+
+The booking core's lock order is written in the docstring of `booking_core/cells.py`; a change that takes a lock must keep it.

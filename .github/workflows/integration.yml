@@ -1,0 +1,64 @@
+name: integration
+
+# Manual run of the integration tier (tests/integration/run_all.py) on a throw-away bench. Not a required check:
+# start it from the Actions tab on the exact head of a pull request that touches foss_booking/booking_core and record
+# the SHA and the result in a comment of the pull request.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      - name: Prepare MariaDB for Frappe
+        run: |
+          mysql -h 127.0.0.1 -uroot -pci-root -e "SET GLOBAL character_set_server='utf8mb4'; SET GLOBAL collation_server='utf8mb4_unicode_ci';"
+      - name: Install bench and the Frappe 15 branch
+        run: |
+          pip install frappe-bench
+          bench init --skip-assets --skip-redis-config-generation --frappe-branch version-15 --python python3.10 "$HOME/frappe-bench"
+      - name: Configure and get the apps
+        run: |
+          cd "$HOME/frappe-bench"
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g redis_cache redis://127.0.0.1:6379
+          bench set-config -g redis_queue redis://127.0.0.1:6379
+          bench set-config -g redis_socketio redis://127.0.0.1:6379
+          bench get-app --branch version-15 --resolve-deps erpnext https://github.com/frappe/erpnext
+          bench get-app foss_booking "$GITHUB_WORKSPACE"
+      - name: New site with ERPNext and the app
+        run: |
+          cd "$HOME/frappe-bench"
+          bench new-site ci.localhost --mariadb-root-password ci-root --admin-password ci-admin --install-app erpnext --no-mariadb-socket
+          bench --site ci.localhost install-app foss_booking
+      - name: Run the integration tier
+        run: |
+          cd "$HOME/frappe-bench/sites"
+          ../env/bin/python ../apps/foss_booking/tests/integration/run_all.py ci.localhost

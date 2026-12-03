@@ -8,6 +8,21 @@ from foss_booking.default_texts import TEXTS
 from foss_booking.online_booking import preview as glue
 
 
+@pytest.fixture(autouse=True)
+def schema_calls(monkeypatch):
+	"""The database schema step (the cell constraint) needs a site; here it is only counted."""
+	calls = []
+	monkeypatch.setattr(install, "ensure_schema", lambda: calls.append(1))
+	return calls
+
+
+def test_install_and_migrate_ensure_the_cell_constraint(frappe, schema_calls):
+	settings_doc(frappe)
+	install.after_install()
+	install.after_migrate()
+	assert len(schema_calls) == 2
+
+
 def settings_doc(frappe, **extra):
 	from foss_booking.online_booking.doctype.booking_settings.booking_settings import BookingSettings
 
