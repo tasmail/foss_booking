@@ -34,3 +34,16 @@ def test_token_is_not_in_repr_str_or_log(caplog):
 	assert issued.token not in repr(issued) and issued.token not in str(issued)
 	assert issued.token not in caplog.text
 	assert issued.token_hash in repr(issued)
+
+
+def test_verify_rejects_non_str_and_handles_non_ascii():
+	issued = issue_token()
+	assert not verify_token(issued.token.encode(), issued.token_hash)
+	assert not verify_token(issued.token, issued.token_hash.encode())
+	assert not verify_token(None, None)
+	assert not verify_token(12345, issued.token_hash)
+	assert not verify_token("\u043f\u0430\u0440\u043e\u043b\u044c", issued.token_hash)
+	assert not verify_token(issued.token, "\u00e9" * 64)
+	assert verify_token(
+		"\u043f\u0430\u0440\u043e\u043b\u044c", hash_token("\u043f\u0430\u0440\u043e\u043b\u044c")
+	)

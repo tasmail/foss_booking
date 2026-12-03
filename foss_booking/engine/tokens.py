@@ -21,10 +21,12 @@ def hash_token(token):
 
 
 def verify_token(token, stored_hash):
-	"""Return True when `token` hashes to `stored_hash`; compared in constant time. None or empty values give False."""
-	if not token or not stored_hash:
+	"""Return True when the str `token` hashes to the str `stored_hash`; compared as bytes in constant time.
+
+	Anything that is not a non-empty str (None, bytes, numbers) gives False; non-ASCII text is fine."""
+	if not isinstance(token, str) or not isinstance(stored_hash, str) or not token or not stored_hash:
 		return False
-	return hmac.compare_digest(hash_token(token), stored_hash)
+	return hmac.compare_digest(hash_token(token).encode("utf-8"), stored_hash.encode("utf-8"))
 
 
 @dataclass(frozen=True)

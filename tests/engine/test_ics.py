@@ -83,9 +83,9 @@ def test_fold_short_line_unchanged_and_exact_boundary():
 	assert folded == "a" * 75 + "\r\n a"
 
 
-@pytest.mark.parametrize("raw", ["a;b", "a,b", "a\\b", "a\nb", "a\r\nb", "plain", ""])
+@pytest.mark.parametrize("raw", ["a;b", "a,b", "a\\b", "a\nb", "a\r\nb", "a\rb", "plain", ""])
 def test_escape_round_trip(raw):
-	assert unescape_text(escape_text(raw)) == raw.replace("\r\n", "\n")
+	assert unescape_text(escape_text(raw)) == raw.replace("\r\n", "\n").replace("\r", "\n")
 	assert "\n" not in escape_text(raw) and ";" not in escape_text(raw).replace("\\;", "")
 
 
@@ -112,3 +112,44 @@ def test_parser_tolerates_lf_tab_folds_and_missing_optional_fields():
 	text = text.replace("SUMMARY:Consultation", "SUMMARY:Consul\n\ttation")
 	event = parse_ics(text)
 	assert event.summary == "Consultation" and event.location == ""
+
+
+@pytest.mark.parametrize(
+	"bad",
+	[
+		"x@y.z\r\nATTENDEE:mailto:evil@e.com",
+		"x@y.z\nBCC:evil@e.com",
+		"x@y.z\rY",
+		"x @y.z",
+		"x@y.z\t",
+		"x@y.z\x00",
+		"x@y.z\x7f",
+		"",
+	],
+)
+def test_injection_in_e_mail_addresses_is_refused(bad):
+	with pytest.raises(ValueError):
+		write_ics(make(attendees=(Attendee(bad),)))
+	with pytest.raises(ValueError):
+		write_ics(make(organizer_email=bad))
+
+
+def test_injection_probe_through_names_stays_on_one_line():
+	text = write_ics(make(organizer_name="A\r\nATTENDEE:mailto:evil@e.com", summary="S\r\nX-EVIL:1"))
+	assert "\r\nATTENDEE:mailto:evil@e.com" not in text and "\r\nX-EVIL" not in text
+	assert sum(line.startswith("ATTENDEE") for line in text.split("\r\n")) == 2
+
+
+@pytest.mark.parametrize(
+	"kw",
+	[
+		{"end": utc(2026, 3, 30, 9, 0)},
+		{"end": utc(2026, 3, 30, 8, 0)},
+		{"sequence": -1},
+		{"attendees": (Attendee("x@y.z", partstat="BOGUS"),)},
+		{"attendees": (Attendee("x@y.z", partstat="ACCEPTED\r\nX:1"),)},
+	],
+)
+def test_other_invalid_values_are_refused(kw):
+	with pytest.raises(ValueError):
+		write_ics(make(**kw))

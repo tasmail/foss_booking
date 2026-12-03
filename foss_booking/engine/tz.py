@@ -1,21 +1,24 @@
 """Time zone helpers of the slot engine. Standard library only (`zoneinfo`), no Frappe.
 
 DST policy (plan 2.1, step 3). A working window is a wall-clock interval `[from, to)` on a local date of the schedule
-zone. It is converted to ONE UTC interval `[first_instant(from), first_instant(to))`, where `first_instant(x)` is the
-first instant whose local time is greater than or equal to `x`:
+zone. It is converted to EXACTLY the set of UTC instants whose local time lies inside it, as a list of UTC intervals
+(one per stretch of constant UTC offset, touching intervals merged):
 
-- Spring forward (a gap of non-existent local times): a boundary inside the gap moves to the instant of the change, so a
-  window that crosses the gap is shorter in wall-clock terms and no non-existent local time is ever offered.
-- Fall back (a repeated hour): a window that contains the whole repeated hour covers both passes, so it is one hour
-  longer in real time. A boundary that falls INSIDE the repeated hour is resolved to its FIRST pass (the earlier
-  instant), for the start and for the end alike. The result is always one interval: the same instant is never offered
-  twice and no instant is skipped inside the interval.
-- Candidate starts are produced by stepping in UTC from the window start, so a window never shifts in the middle.
+- Spring forward (a gap of non-existent local times): the gap has no instants, so a window that crosses it is shorter
+  in wall-clock terms, a window inside the gap is empty, and a non-existent local time is never offered.
+- Fall back (a repeated hour): a window that contains the whole repeated hour covers both passes (one hour longer in
+  real time, one merged interval). A window that starts, ends or lies INSIDE the repeated hour covers only the passes
+  whose local time is inside it, so it may give two separate intervals (for example 03:30-04:30 on the day Kyiv falls
+  back gives 03:30-04:00 at +03:00 and 03:30-04:30 at +02:00); the 03:00-03:30 second pass is outside and is not offered.
+- The intervals partition the UTC timeline: the same instant is never offered twice.
+- Candidate starts are produced by stepping in UTC from the start of each interval, so a window never shifts in the
+  middle, and a service never spans a gap between two intervals.
 
 Naive datetimes here are wall-clock values of a zone; aware datetimes are UTC instants.
 """
 
 from datetime import datetime, time, timedelta, timezone
+from itertools import pairwise
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 UTC = timezone.utc
@@ -54,7 +57,7 @@ def first_instant(zone, naive):
 	high = first
 	after = high.astimezone(zone).utcoffset()
 	while high - low > timedelta(seconds=1):
-		mid = low + (high - low) // 2
+		mid = low + timedelta(seconds=int((high - low).total_seconds()) // 2)
 		if mid.astimezone(zone).utcoffset() == after:
 			high = mid
 		else:
@@ -67,11 +70,40 @@ def local_date(zone, instant):
 	return instant.astimezone(zone).date()
 
 
-def window_to_utc(zone, day, start, end):
-	"""Convert the wall-clock window `[start, end)` of local `day` to a UTC interval `(start, end)` or None if empty.
+def _segments(zone, low, high):
+	"""Split the UTC range `[low, high)` into `(start, end, offset)` stretches of constant UTC offset."""
+	step = timedelta(hours=6)
+	points = [low]
+	while points[-1] + step < high:
+		points.append(points[-1] + step)
+	points.append(high)
+	result, seg_start = [], low
+	for before, after in pairwise(points):
+		offset = seg_start.astimezone(zone).utcoffset()
+		if after.astimezone(zone).utcoffset() != offset:
+			lo, hi = (
+				before,
+				after,
+			)  # the change lies in (before, after]; find the first instant with the new offset
+			while hi - lo > timedelta(seconds=1):
+				mid = lo + timedelta(seconds=int((hi - lo).total_seconds()) // 2)
+				if mid.astimezone(zone).utcoffset() == offset:
+					lo = mid
+				else:
+					hi = mid
+			result.append((seg_start, hi, offset))
+			seg_start = hi
+	result.append((seg_start, high, seg_start.astimezone(zone).utcoffset()))
+	return result
 
-	An `end` of 00:00 means midnight at the end of the day. Any other window with `end <= start`, or one swallowed whole
-	by a spring-forward gap, gives None.
+
+def window_to_utc(zone, day, start, end):
+	"""Convert the wall-clock window `[start, end)` of local `day` to the list of UTC intervals `(start, end)` of the
+	instants whose local time lies inside it (see the module docstring); the list is empty for a window swallowed
+	whole by a spring-forward gap.
+
+	An `end` of 00:00 means midnight at the end of the day. Any other window with `end <= start` (including one that
+	crosses midnight, such as 22:00-02:00) raises `ValueError`: split it into two windows.
 	"""
 	if end == time(0, 0):
 		end_naive = datetime.combine(day + timedelta(days=1), end)
@@ -79,9 +111,24 @@ def window_to_utc(zone, day, start, end):
 		end_naive = datetime.combine(day, end)
 	start_naive = datetime.combine(day, start)
 	if end_naive <= start_naive:
-		return None
-	lo, hi = first_instant(zone, start_naive), first_instant(zone, end_naive)
-	return (lo, hi) if hi > lo else None
+		raise ValueError(f"a window must end after it starts and within its day: {start}-{end}")
+	margin = timedelta(hours=15)  # larger than any UTC offset
+	low = start_naive.replace(tzinfo=UTC) - margin
+	high = end_naive.replace(tzinfo=UTC) + margin
+	found = []
+	for seg_start, seg_end, offset in _segments(zone, low, high):
+		shift = offset
+		local_lo = max(start_naive, (seg_start + shift).replace(tzinfo=None))
+		local_hi = min(end_naive, (seg_end + shift).replace(tzinfo=None))
+		if local_hi > local_lo:
+			found.append((local_lo.replace(tzinfo=UTC) - shift, local_hi.replace(tzinfo=UTC) - shift))
+	merged = []
+	for lo, hi in found:
+		if merged and lo <= merged[-1][1]:
+			merged[-1] = (merged[-1][0], max(hi, merged[-1][1]))
+		else:
+			merged.append((lo, hi))
+	return merged
 
 
 def day_range(zone, range_start, range_end):

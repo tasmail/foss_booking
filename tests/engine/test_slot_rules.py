@@ -1,4 +1,4 @@
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 import pytest
 from conftest import EARLY, local, rules, spec, starts, utc, week
@@ -167,14 +167,89 @@ def test_specialist_rules_override_but_keep_event_duration_and_step():
 	assert 10 not in hours(slots(rules(), spec(rules=Rules(60, 60, buffer_after=1), busy=busy)))
 
 
+def test_each_specialist_keeps_its_own_horizon_boundary():
+	"""Range is cut to the LATEST horizon, so the per-specialist check must exclude a slot at its own boundary."""
+	sch = Schedule("UTC", weekly=((1, time(0), time(2)),))
+	now = utc(2026, 6, 1, 10)
+	short = spec("a", sch, rules=Rules(60, 60, horizon_days=0))
+	long_ = spec("b", sch, rules=Rules(60, 60, horizon_days=1))
+	got = get_slots(rules(), [short, long_], "single", now, now, now + timedelta(days=5), "UTC")
+	assert [(s.specialists, s.start.hour) for s in got] == [(("b",), 0), (("b",), 1)]
+
+
 def test_validation_errors():
 	with pytest.raises(ValueError):
 		slots(rules(), spec(), mode="nope")
-	for bad in (rules(duration=0), rules(step=0)):
-		with pytest.raises(ValueError):
-			slots(bad, spec())
 	with pytest.raises(ValueError):
 		get_slots(rules(), [spec()], "single", EARLY.replace(tzinfo=None), MON, MON, "UTC")
+
+
+@pytest.mark.parametrize(
+	"kw",
+	[
+		{"duration": 0},
+		{"step": 0},
+		{"min_notice": -1},
+		{"buffer_before": -1},
+		{"buffer_after": -5},
+		{"daily_limit": -1},
+		{"horizon_days": -1},
+	],
+)
+def test_rules_reject_nonsense(kw):
+	with pytest.raises(ValueError):
+		rules(**kw)
+
+
+def test_naive_datetimes_are_rejected_in_the_data_classes():
+	naive = datetime(2026, 6, 1, 9)
+	with pytest.raises(ValueError):
+		Booked(naive, utc(2026, 6, 1, 10))
+	with pytest.raises(ValueError):
+		Booked(utc(2026, 6, 1, 9), utc(2026, 6, 1, 10), blocked_start=naive)
+	with pytest.raises(ValueError):
+		spec(busy=((naive, utc(2026, 6, 1, 10)),))
+	with pytest.raises(ValueError):
+		spec(time_off=((utc(2026, 6, 1, 9), naive),))
+
+
+def test_a_window_crossing_midnight_is_an_error():
+	sch = Schedule("UTC", weekly=((0, time(22), time(2)),))
+	with pytest.raises(ValueError):
+		slots(rules(), spec(schedule=sch))
+	ok = Schedule("UTC", weekly=((0, time(22), time(0)),))
+	assert hours(slots(rules(), spec(schedule=ok))) == [22, 23]
+
+
+def test_a_huge_range_is_cut_and_fast():
+	import time as clock
+
+	begin = clock.monotonic()
+	got = get_slots(rules(), [spec()], "single", EARLY, utc(1, 1, 1), utc(9999, 12, 31), "UTC")
+	assert clock.monotonic() - begin < 5
+	assert got and got[0].start >= EARLY and got[-1].start < EARLY + timedelta(days=367)
+	got = get_slots(rules(horizon_days=10**9), [spec()], "single", EARLY, EARLY, utc(9999, 12, 31), "UTC")
+	assert got and got[-1].start < EARLY + timedelta(days=367)
+
+
+def test_the_range_is_cut_to_the_horizon():
+	now = utc(2026, 6, 1, 10)
+	got = get_slots(rules(horizon_days=2), [spec()], "single", now, now, utc(9999, 12, 31), "UTC")
+	assert {s.start.day for s in got} == {1, 2, 3}
+
+
+def test_slot_exactly_at_the_horizon_boundary_is_excluded():
+	"""horizon_days=0 and now on Monday: the horizon ends at Tuesday 00:00, a slot starting then is out."""
+	sch = Schedule("UTC", weekly=((0, time(22), time(0)), (1, time(0), time(2))))
+	now = utc(2026, 6, 1, 10)
+	got = get_slots(
+		rules(horizon_days=0), [spec(schedule=sch)], "single", now, now, now + timedelta(days=3), "UTC"
+	)
+	assert hours(got) == [22, 23]
+	got = get_slots(
+		rules(horizon_days=1), [spec(schedule=sch)], "single", now, now, now + timedelta(days=3), "UTC"
+	)
+	assert [(s.start.day, s.start.hour) for s in got] == [(1, 22), (1, 23), (2, 0), (2, 1)]
 
 
 def test_non_utc_aware_input_is_accepted():

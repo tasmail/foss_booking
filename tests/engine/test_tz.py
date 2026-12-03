@@ -52,15 +52,50 @@ def test_first_instant(wall, expected):
 @pytest.mark.parametrize(
 	"day,start,end,expected",
 	[
-		(date(2026, 3, 29), time(2), time(5), (utc(2026, 3, 29, 0), utc(2026, 3, 29, 2))),  # gap: 2 h not 3
-		(date(2026, 3, 29), time(3, 15), time(3, 45), None),  # swallowed by the gap
-		(date(2026, 3, 29), time(3, 30), time(5), (utc(2026, 3, 29, 1), utc(2026, 3, 29, 2))),
-		(date(2026, 10, 25), time(2), time(5), (utc(2026, 10, 24, 23), utc(2026, 10, 25, 3))),  # repeat: 4 h
-		(date(2026, 10, 25), time(3, 30), time(5), (utc(2026, 10, 25, 0, 30), utc(2026, 10, 25, 3))),
-		(date(2026, 10, 25), time(2), time(3, 30), (utc(2026, 10, 24, 23), utc(2026, 10, 25, 0, 30))),
-		(date(2026, 6, 1), time(22), time(0), (utc(2026, 6, 1, 19), utc(2026, 6, 1, 21))),  # until midnight
-		(date(2026, 6, 1), time(10), time(9), None),
-		(date(2026, 6, 1), time(10), time(10), None),
+		(date(2026, 3, 29), time(2), time(5), [(utc(2026, 3, 29, 0), utc(2026, 3, 29, 2))]),  # gap: 2 h not 3
+		(date(2026, 3, 29), time(3, 15), time(3, 45), []),  # swallowed by the gap
+		(date(2026, 3, 29), time(3, 30), time(5), [(utc(2026, 3, 29, 1), utc(2026, 3, 29, 2))]),
+		# fall back 25 October: 04:00 +03:00 becomes 03:00 +02:00 at 01:00 UTC
+		(
+			date(2026, 10, 25),
+			time(2),
+			time(5),
+			[(utc(2026, 10, 24, 23), utc(2026, 10, 25, 3))],
+		),  # covers the fold
+		(
+			date(2026, 10, 25),
+			time(3),
+			time(4),
+			[(utc(2026, 10, 25, 0), utc(2026, 10, 25, 2))],
+		),  # the fold alone
+		(  # starts inside the repeated hour
+			date(2026, 10, 25),
+			time(3, 30),
+			time(5),
+			[
+				(utc(2026, 10, 25, 0, 30), utc(2026, 10, 25, 1)),
+				(utc(2026, 10, 25, 1, 30), utc(2026, 10, 25, 3)),
+			],
+		),
+		(  # ends inside the repeated hour
+			date(2026, 10, 25),
+			time(2),
+			time(3, 30),
+			[
+				(utc(2026, 10, 24, 23), utc(2026, 10, 25, 0, 30)),
+				(utc(2026, 10, 25, 1), utc(2026, 10, 25, 1, 30)),
+			],
+		),
+		(  # entirely inside the repeated hour
+			date(2026, 10, 25),
+			time(3, 10),
+			time(3, 20),
+			[
+				(utc(2026, 10, 25, 0, 10), utc(2026, 10, 25, 0, 20)),
+				(utc(2026, 10, 25, 1, 10), utc(2026, 10, 25, 1, 20)),
+			],
+		),
+		(date(2026, 6, 1), time(22), time(0), [(utc(2026, 6, 1, 19), utc(2026, 6, 1, 21))]),  # until midnight
 	],
 )
 def test_window_to_utc(day, start, end, expected):
@@ -77,3 +112,10 @@ def test_day_range_and_local_helpers():
 
 def test_local_helper_matches_first_instant():
 	assert local("UTC", 2026, 1, 1, 5) == utc(2026, 1, 1, 5)
+
+
+@needs_tzdata
+@pytest.mark.parametrize("start,end", [(time(22), time(2)), (time(10), time(9)), (time(10), time(10))])
+def test_window_that_crosses_midnight_or_is_empty_is_an_error(start, end):
+	with pytest.raises(ValueError):
+		window_to_utc(load_zone(KYIV), date(2026, 6, 1), start, end)

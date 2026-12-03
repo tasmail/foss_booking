@@ -118,10 +118,30 @@ def test_autumn_day_has_25_hours_and_no_duplicate_instants():
 	assert got == sorted(got)
 
 
-def test_boundary_inside_the_repeated_hour_resolves_to_the_first_pass():
-	sch = Schedule("Europe/Kyiv", overrides={date(2026, 10, 25): ((time(3, 30), time(5)),)})
+def test_fall_back_window_inside_the_repeated_hour_offers_no_instant_outside_it():
+	"""Sunday 25 October 2026, window 03:30-04:30 in Kyiv, 30-minute slots."""
+	sch = Schedule("Europe/Kyiv", overrides={date(2026, 10, 25): ((time(3, 30), time(4, 30)),)})
+	got = starts(run(sch, utc(2026, 10, 24), utc(2026, 10, 26), duration=30, step=30))
+	# 03:30 at +03:00, 03:30 at +02:00 and 04:00 at +02:00; never 03:00 at +02:00 (before the window opens)
+	assert got == [utc(2026, 10, 25, 0, 30), utc(2026, 10, 25, 1, 30), utc(2026, 10, 25, 2, 0)]
+	wall = [t.astimezone(KYIV).strftime("%H:%M") for t in got]
+	assert wall == ["03:30", "03:30", "04:00"]
+
+
+def test_fall_back_window_ending_inside_the_repeated_hour_keeps_the_second_pass_start():
+	sch = Schedule("Europe/Kyiv", overrides={date(2026, 10, 25): ((time(0), time(3, 30)),)})
+	got = starts(run(sch, utc(2026, 10, 24), utc(2026, 10, 26), duration=30, step=30))
+	assert [t.astimezone(KYIV).strftime("%H:%M") for t in got] == [
+		"00:00", "00:30", "01:00", "01:30", "02:00", "02:30", "03:00", "03:00",
+	]  # fmt: skip
+	assert got[-2:] == [utc(2026, 10, 25, 0, 0), utc(2026, 10, 25, 1, 0)]  # both passes of 03:00; no 03:30
+	assert len(set(got)) == len(got)
+
+
+def test_a_window_covering_the_whole_fold_is_one_interval():
+	sch = Schedule("Europe/Kyiv", overrides={date(2026, 10, 25): ((time(2), time(5)),)})
 	assert expand_windows(sch, utc(2026, 10, 24), utc(2026, 10, 26)) == [
-		(utc(2026, 10, 25, 0, 30), utc(2026, 10, 25, 3, 0))
+		(utc(2026, 10, 24, 23), utc(2026, 10, 25, 3))
 	]
 
 

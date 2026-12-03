@@ -32,12 +32,19 @@ from foss_booking.engine.tz import (
 )
 
 MODES = ("single", "round_robin", "collective")
+MAX_RANGE = timedelta(
+	days=366
+)  # the longest span of starts one call expands; a longer request is cut to this
 _NEVER = datetime.min.replace(tzinfo=UTC)
 
 
 @dataclass(frozen=True)
 class Rules:
-	"""Rules of an event type, all in minutes (`horizon_days` in days). `0`/None for a limit means no limit."""
+	"""Rules of an event type, all in minutes except `horizon_days` (days).
+
+	`duration` and `step` are positive; `min_notice`, the buffers, `daily_limit` and `horizon_days` must not be
+	negative (`ValueError`). `daily_limit` None or 0 = no limit; `horizon_days` None = no horizon, 0 = today only
+	(the business-zone date of `now`), 1 = today and tomorrow."""
 
 	duration: int
 	step: int
@@ -47,6 +54,14 @@ class Rules:
 	horizon_days: int | None = None
 	daily_limit: int | None = None
 	buffers_may_overlap_time_off: bool = False
+
+	def __post_init__(self):
+		if self.duration <= 0 or self.step <= 0:
+			raise ValueError("duration and step must be positive minutes")
+		for name in ("min_notice", "buffer_before", "buffer_after", "daily_limit", "horizon_days"):
+			value = getattr(self, name)
+			if value is not None and value < 0:
+				raise ValueError(f"{name} must not be negative")
 
 
 @dataclass(frozen=True)
@@ -74,6 +89,11 @@ class Booked:
 	blocked_start: datetime | None = None
 	blocked_end: datetime | None = None
 
+	def __post_init__(self):
+		for value in (self.start, self.end, self.blocked_start, self.blocked_end):
+			if value is not None:
+				require_utc(value, "Booked time")
+
 	@property
 	def blocked(self):
 		return (self.blocked_start or self.start, self.blocked_end or self.end)
@@ -93,6 +113,11 @@ class Specialist:
 	busy: tuple = ()
 	bookings: tuple = ()
 	rules: Rules | None = None
+
+	def __post_init__(self):
+		for start, end in (*self.time_off, *self.busy):
+			require_utc(start, "interval start")
+			require_utc(end, "interval end")
 
 
 @dataclass(frozen=True)
@@ -151,9 +176,7 @@ def expand_windows(schedule, range_start, range_end):
 			continue
 		rows = schedule.overrides[day] if day in schedule.overrides else weekly.get(day.weekday(), ())
 		for start, end in rows:
-			window = window_to_utc(zone, day, start, end)
-			if window:
-				windows.append(window)
+			windows.extend(window_to_utc(zone, day, start, end))
 	return merge_intervals(windows)
 
 
@@ -205,14 +228,13 @@ def get_slots(rules, specialists, mode, now, range_start, range_end, business_zo
 	"""Return the offered `Slot`s with start in `[range_start, range_end)`, sorted by start (then sort order).
 
 	`rules.duration`/`rules.step` are minutes; `now`, `range_start`, `range_end` are aware datetimes (converted to
-	UTC); `business_zone` is the IANA zone whose date `today` defines the booking horizon. `specialists` are the
+	UTC). The range is cut to start no earlier than `now`, to end no later than the latest horizon of the specialists
+	(when all have one) and to span at most `MAX_RANGE` (366 days), so a huge range is cheap and never overflows; `business_zone` is the IANA zone whose date `today` defines the booking horizon. `specialists` are the
 	candidates: for `single` each one is listed separately (the caller passes the one the customer chose, or several to
 	list all); for the team modes they are the team. Unknown `mode` raises `ValueError`.
 	"""
 	if mode not in MODES:
 		raise ValueError(f"unknown mode: {mode!r}")
-	if rules.duration <= 0 or rules.step <= 0:
-		raise ValueError("duration and step must be positive minutes")
 	now, range_start, range_end = (
 		require_utc(now, "now"),
 		require_utc(range_start, "range_start"),
@@ -220,19 +242,25 @@ def get_slots(rules, specialists, mode, now, range_start, range_end, business_zo
 	)
 	ordered = sorted(specialists, key=lambda s: (s.sort_order, s.id))
 	horizons = {}
+	range_start = max(range_start, now)  # nothing can be offered in the past
+	if range_end - range_start > MAX_RANGE:
+		range_end = range_start + MAX_RANGE
 
 	def horizon_end(days):
 		if days is None:
 			return None
 		if days not in horizons:
 			zone = load_zone(business_zone)
-			horizons[days] = next_day_start(zone, local_date(zone, now) + timedelta(days=days))
+			horizons[days] = next_day_start(zone, local_date(zone, now) + timedelta(days=min(days, 36500)))
 		return horizons[days]
 
 	def seats(spec, start):
 		eff = _effective_rules(rules, spec)
 		return _seats_left(spec, eff, start, now, horizon_end(eff.horizon_days))
 
+	ends = [horizon_end(_effective_rules(rules, s).horizon_days) for s in ordered]
+	if ends and None not in ends:
+		range_end = min(range_end, max(ends))  # no specialist offers anything beyond its horizon
 	windows = {s.id: expand_windows(s.schedule, range_start, range_end) for s in ordered}
 	found = {}  # start -> {specialist id: seats}
 	if mode == "collective":

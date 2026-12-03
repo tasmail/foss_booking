@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 CRLF = "\r\n"
 _UTC_FORMAT = "%Y%m%dT%H%M%SZ"
 METHODS = ("REQUEST", "CANCEL")
+PARTSTATS = ("NEEDS-ACTION", "ACCEPTED", "DECLINED", "TENTATIVE")
 
 
 @dataclass(frozen=True)
@@ -87,10 +88,29 @@ def _utc(value):
 	return value.astimezone(timezone.utc).strftime(_UTC_FORMAT)
 
 
+def _raw(value, label):
+	"""Return a value that is written without escaping (an e-mail address); no control character or whitespace."""
+	if not value or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value):
+		raise ValueError(f"{label} must be non-empty and contain no whitespace or control character")
+	return value
+
+
 def write_ics(event):
-	"""Return the RFC 5545 text of the invitation (CRLF line ends, ends with a final CRLF)."""
+	"""Return the RFC 5545 text of the invitation (CRLF line ends, ends with a final CRLF).
+
+	Raises `ValueError` for an unknown method or part status, `end <= start`, a negative sequence, or an e-mail
+	address that is empty or holds whitespace or control characters (header injection)."""
 	if event.method not in METHODS:
 		raise ValueError(f"unknown method: {event.method!r}")
+	if event.sequence < 0:
+		raise ValueError("sequence must not be negative")
+	if _utc(event.end) <= _utc(event.start):
+		raise ValueError("end must be after start")
+	_raw(event.organizer_email, "organizer_email")
+	for person in event.attendees:
+		_raw(person.email, "attendee email")
+		if person.partstat not in PARTSTATS:
+			raise ValueError(f"unknown partstat: {person.partstat!r}")
 	org = f"ORGANIZER;CN={_quote_param(event.organizer_name)}" if event.organizer_name else "ORGANIZER"
 	lines = [
 		"BEGIN:VCALENDAR",
