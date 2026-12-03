@@ -1,5 +1,6 @@
 import frappe
 
+from foss_booking.booking_core.cells import ensure_schema
 from foss_booking.default_texts import missing_texts
 
 ROLES = ("Booking Manager", "Booking Specialist")
@@ -47,8 +48,10 @@ def after_install():
 	ensure_roles()
 	ensure_settings()
 	ensure_email_texts()
+	ensure_schema()
 
 
 def after_migrate():
 	ensure_roles()
 	ensure_email_texts()
+	ensure_schema()

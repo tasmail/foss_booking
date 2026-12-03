@@ -60,6 +60,7 @@
   "sales_invoice",
   "links_section",
   "event",
+  "erp_link_failed",
   "external_events",
   "rescheduled_from",
   "cancelled_by",
@@ -97,7 +98,8 @@
    "fieldtype": "Datetime",
    "label": "Hold expires at",
    "read_only": 1,
-   "permlevel": 1
+   "permlevel": 1,
+   "search_index": 1
   },
   {
    "fieldname": "attention_reason",
@@ -471,6 +473,15 @@
    "permlevel": 1
   },
   {
+   "fieldname": "erp_link_failed",
+   "fieldtype": "Check",
+   "label": "ERPNext link failed",
+   "read_only": 1,
+   "no_copy": 1,
+   "permlevel": 1,
+   "description": "The customer, Lead or calendar entry could not be linked; the booking itself is valid."
+  },
+  {
    "fieldname": "external_events",
    "fieldtype": "Table",
    "label": "External events",
@@ -513,7 +524,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-03 00:00:00.000000",
+ "modified": "2026-12-04 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Booking",

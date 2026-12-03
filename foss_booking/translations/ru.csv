@@ -350,3 +350,34 @@ Write bookings to the calendar,Записывать в календарь
 {route} is reserved by the site; choose another public address.,{route} зарезервировано сайтом; выберите другой публичный адрес.
 "{specialist} is in the collective service {service}, so it must have one seat per slot.","{specialist} входит в коллективную услугу {service}, поэтому должен иметь одно место на слот."
 {url} is not a web address starting with http:// or https://.,"{url} не является веб-адресом, начинающимся с http:// или https://."
+A booking can be marked as done only after it has started.,Запись можно отметить выполненной только после её начала.
+A booking that is {current} cannot be rescheduled.,Запись со статусом {current} нельзя перенести.
+A booking that is {current} cannot become {target}.,Запись со статусом {current} не может получить статус {target}.
+Actions,Действия
+Approve,Подтвердить
+Cancel booking,Отменить запись
+Create a booking with the New booking button of the booking list.,Создавайте запись кнопкой «Новая запись» в списке записей.
+Create booking,Создать запись
+Customer e-mail,Эл. почта клиента
+Customer name,Имя клиента
+Customer phone,Телефон клиента
+ERPNext link failed,Не удалось связать с ERPNext
+Enter a valid e-mail address.,Введите действительный адрес эл. почты.
+Enter your name.,Введите ваше имя.
+Ignore minimum notice and working hours,Не учитывать минимальный срок и рабочие часы
+Mark as completed,Отметить выполненной
+Mark as no-show,Отметить неявку
+New booking,Новая запись
+Only a Booking Manager can do this.,Это может сделать только менеджер записи.
+Please answer: {question},Ответьте на вопрос: {question}
+"Start (business time zone, YYYY-MM-DD HH:MM)","Начало (часовой пояс бизнеса, ГГГГ-ММ-ДД ЧЧ:ММ)"
+The booking system is busy. Please try again in a moment.,Система записи занята. Попробуйте ещё раз через минуту.
+"The customer, Lead or calendar entry could not be linked; the booking itself is valid.","Клиента, потенциального клиента или запись календаря не удалось связать; сама запись действительна."
+This booking can no longer be changed online. Please contact the business.,Эту запись уже нельзя изменить онлайн. Обратитесь в организацию.
+This booking is not waiting for approval.,Эта запись не ожидает подтверждения.
+This e-mail address already has the largest number of open bookings.,Для этого адреса эл. почты уже есть наибольшее разрешённое число открытых записей.
+This service is not available for booking.,Эта услуга недоступна для записи.
+This time is no longer available. Please choose another time.,Это время уже недоступно. Выберите другое время.
+This time was taken or the hold ended. Please choose another time.,Это время занято или срок удержания истёк. Выберите другое время.
+Too many bookings were made with this e-mail address today.,Сегодня с этим адресом эл. почты сделано слишком много записей.
+You may act only on bookings of your own.,Вы можете действовать только по своим записям.

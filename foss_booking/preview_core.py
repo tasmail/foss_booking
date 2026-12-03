@@ -71,20 +71,9 @@ def _rules(base, override):
 	)
 
 
-def preview(
-	event, members, business_zone, day, now, visitor_zone=None, may_overlap_time_off=False, only=None
-):
-	"""Return the slots of the business-zone date `day` as a list of dicts.
-
-	`event`: `{"assignment", "duration", "step", "buffer_before", "buffer_after", "min_notice", "horizon_days",
-	"daily_limit"}`. `members`: one dict per specialist of the event type, in sort order: `{"id", "capacity",
-	"schedule", "time_off", "bookings": [(start, end, blocked_start, blocked_end)], "busy": [(start, end)],
-	"override": {...}}`. `only`: the one specialist a "Customer chooses" service is previewed for. `now`: aware UTC.
-	Each slot: `start` (business zone, "YYYY-MM-DD HH:MM"), `start_visitor` (visitor zone or None), `start_utc`
-	(ISO), `specialists` (ids), `seats_left`."""
-	zone = load_zone(business_zone)
-	day = parse_date(day)
-	base = Rules(
+def base_rules(event, may_overlap_time_off=False):
+	"""The engine `Rules` of an event type given as the `event` dict of `preview`."""
+	return Rules(
 		duration=event["duration"],
 		step=event["step"],
 		buffer_before=event.get("buffer_before") or 0,
@@ -94,12 +83,14 @@ def preview(
 		daily_limit=event.get("daily_limit") or None,
 		buffers_may_overlap_time_off=bool(may_overlap_time_off),
 	)
-	mode = ENGINE_MODES[event["assignment"]]
-	people = [m for m in members if only is None or m["id"] == only] if mode == "single" else members
-	engine_people = []
+
+
+def engine_specialists(base, people):
+	"""The engine `Specialist`s of the `members` dicts of `preview`, in the given order (their sort order)."""
+	result = []
 	for order, member in enumerate(people):
 		schedule = schedule_of(member["schedule"])
-		engine_people.append(
+		result.append(
 			Specialist(
 				id=member["id"],
 				schedule=schedule,
@@ -114,6 +105,26 @@ def preview(
 				rules=_rules(base, member.get("override") or {}),
 			)
 		)
+	return result
+
+
+def preview(
+	event, members, business_zone, day, now, visitor_zone=None, may_overlap_time_off=False, only=None
+):
+	"""Return the slots of the business-zone date `day` as a list of dicts.
+
+	`event`: `{"assignment", "duration", "step", "buffer_before", "buffer_after", "min_notice", "horizon_days",
+	"daily_limit"}`. `members`: one dict per specialist of the event type, in sort order: `{"id", "capacity",
+	"schedule", "time_off", "bookings": [(start, end, blocked_start, blocked_end)], "busy": [(start, end)],
+	"override": {...}}`. `only`: the one specialist a "Customer chooses" service is previewed for. `now`: aware UTC.
+	Each slot: `start` (business zone, "YYYY-MM-DD HH:MM"), `start_visitor` (visitor zone or None), `start_utc`
+	(ISO), `specialists` (ids), `seats_left`."""
+	zone = load_zone(business_zone)
+	day = parse_date(day)
+	base = base_rules(event, may_overlap_time_off)
+	mode = ENGINE_MODES[event["assignment"]]
+	people = [m for m in members if only is None or m["id"] == only] if mode == "single" else members
+	engine_people = engine_specialists(base, people)
 	start = first_instant(zone, datetime.combine(day, time(0, 0)))
 	slots = get_slots(base, engine_people, mode, now, start, next_day_start(zone, day), business_zone)
 	visitor = load_zone(visitor_zone) if visitor_zone else None

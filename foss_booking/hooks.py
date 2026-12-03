@@ -22,3 +22,8 @@ has_permission = {
 	"Booking Specialist": "foss_booking.permissions.has_specialist_permission",
 	"Booking Availability Schedule": "foss_booking.permissions.has_schedule_permission",
 }
+
+scheduler_events = {"cron": {"*/5 * * * *": ["foss_booking.booking_core.jobs.expire_holds"]}}
+
+# `{{ foss_booking_webhook(doc) }}` in the request structure of a Frappe Webhook on Booking (booking_core/payload.py)
+jinja = {"methods": ["foss_booking.booking_core.service.foss_booking_webhook"]}

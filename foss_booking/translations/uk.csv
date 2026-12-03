@@ -350,3 +350,34 @@ Write bookings to the calendar,Записувати до календаря
 {route} is reserved by the site; choose another public address.,{route} зарезервовано сайтом; оберіть іншу публічну адресу.
 "{specialist} is in the collective service {service}, so it must have one seat per slot.","{specialist} входить до колективної послуги {service}, тому має мати одне місце на слот."
 {url} is not a web address starting with http:// or https://.,"{url} не є веб-адресою, що починається з http:// або https://."
+A booking can be marked as done only after it has started.,Запис можна позначити виконаним лише після його початку.
+A booking that is {current} cannot be rescheduled.,Запис зі статусом {current} не можна перенести.
+A booking that is {current} cannot become {target}.,Запис зі статусом {current} не може отримати статус {target}.
+Actions,Дії
+Approve,Підтвердити
+Cancel booking,Скасувати запис
+Create a booking with the New booking button of the booking list.,Створюйте запис кнопкою «Новий запис» у списку записів.
+Create booking,Створити запис
+Customer e-mail,Ел. пошта клієнта
+Customer name,Ім'я клієнта
+Customer phone,Телефон клієнта
+ERPNext link failed,Не вдалося зв'язати з ERPNext
+Enter a valid e-mail address.,Введіть дійсну адресу ел. пошти.
+Enter your name.,Введіть ваше ім'я.
+Ignore minimum notice and working hours,Не зважати на мінімальний термін і робочі години
+Mark as completed,Позначити виконаним
+Mark as no-show,Позначити неявку
+New booking,Новий запис
+Only a Booking Manager can do this.,Це може зробити лише менеджер запису.
+Please answer: {question},Дайте відповідь: {question}
+"Start (business time zone, YYYY-MM-DD HH:MM)","Початок (часовий пояс бізнесу, РРРР-ММ-ДД ГГ:ХХ)"
+The booking system is busy. Please try again in a moment.,Система запису зайнята. Спробуйте ще раз за мить.
+"The customer, Lead or calendar entry could not be linked; the booking itself is valid.","Клієнта, потенційного клієнта або запис календаря не вдалося зв'язати; сам запис дійсний."
+This booking can no longer be changed online. Please contact the business.,Цей запис уже не можна змінити онлайн. Зверніться до організації.
+This booking is not waiting for approval.,Цей запис не очікує підтвердження.
+This e-mail address already has the largest number of open bookings.,Для цієї адреси ел. пошти вже є найбільша дозволена кількість відкритих записів.
+This service is not available for booking.,Ця послуга недоступна для запису.
+This time is no longer available. Please choose another time.,Цей час уже недоступний. Оберіть інший час.
+This time was taken or the hold ended. Please choose another time.,Цей час зайнято або строк утримання минув. Оберіть інший час.
+Too many bookings were made with this e-mail address today.,Сьогодні з цією адресою ел. пошти зроблено надто багато записів.
+You may act only on bookings of your own.,Ви можете діяти лише щодо власних записів.

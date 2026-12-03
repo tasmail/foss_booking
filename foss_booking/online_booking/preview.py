@@ -32,12 +32,15 @@ def _naive_utc(instant):
 	return instant.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def _bookings(names, low, high, now):
+def _bookings(names, low, high, now, exclude=None):
 	"""Active bookings (live holds only) in the range, as `{specialist: [(start, end, blocked_start, blocked_end)]}`
 	for the specialists `names`; a participant row of a collective booking counts for its specialist too."""
+	filters = {"status": ["in", ACTIVE], "start_utc": ["between", [low, high]]}
+	if exclude:
+		filters["name"] = ["!=", exclude]
 	rows = frappe.get_all(
 		"Booking",
-		filters={"status": ["in", ACTIVE], "start_utc": ["between", [low, high]]},
+		filters=filters,
 		fields=[
 			"name",
 			"specialist",

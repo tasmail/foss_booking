@@ -1,0 +1,26 @@
+frappe.ui.form.on("Booking", {
+	refresh(frm) {
+		if (frm.is_new()) {
+			return;
+		}
+		const call = (method) =>
+			frappe.call({
+				method: `foss_booking.booking_core.actions.${method}`,
+				args: { name: frm.doc.name },
+				freeze: true,
+				callback: () => frm.reload_doc(),
+			});
+		const manager = frappe.user.has_role("Booking Manager") || frappe.user.has_role("System Manager");
+		const open = ["Pending confirmation", "Pending payment", "Confirmed", "Needs attention"];
+		if (manager && frm.doc.status === "Pending confirmation" && !frm.doc.hold_expires_at) {
+			frm.add_custom_button(__("Approve"), () => call("approve"), __("Actions"));
+		}
+		if (["Confirmed", "Needs attention"].includes(frm.doc.status)) {
+			frm.add_custom_button(__("Mark as completed"), () => call("mark_completed"), __("Actions"));
+			frm.add_custom_button(__("Mark as no-show"), () => call("mark_no_show"), __("Actions"));
+		}
+		if (open.includes(frm.doc.status)) {
+			frm.add_custom_button(__("Cancel booking"), () => call("cancel"), __("Actions"));
+		}
+	},
+});
