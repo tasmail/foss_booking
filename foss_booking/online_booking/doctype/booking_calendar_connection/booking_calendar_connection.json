@@ -17,7 +17,11 @@
   "last_success",
   "last_error",
   "fail_policy",
-  "cache_minutes"
+  "cache_minutes",
+  "tentative_busy",
+  "last_attempt",
+  "error_count",
+  "next_refresh_at"
  ],
  "fields": [
   {
@@ -56,7 +60,9 @@
   {
    "fieldname": "ics_url",
    "fieldtype": "Password",
-   "label": "Feed address"
+   "label": "Feed address",
+   "description": "The secret address of the calendar in iCal format. Treat it like a password: it is never shown again.",
+   "depends_on": "eval:doc.provider=='ICS feed'"
   },
   {
    "fieldname": "access_token",
@@ -108,6 +114,33 @@
    "fieldtype": "Int",
    "label": "Cache (minutes)",
    "default": "5"
+  },
+  {
+   "fieldname": "tentative_busy",
+   "fieldtype": "Check",
+   "label": "Tentative events are busy",
+   "default": "1",
+   "description": "A tentative event blocks the time. Switch off to offer that time."
+  },
+  {
+   "fieldname": "last_attempt",
+   "fieldtype": "Datetime",
+   "label": "Last attempt",
+   "read_only": 1
+  },
+  {
+   "fieldname": "error_count",
+   "fieldtype": "Int",
+   "label": "Errors in a row",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "next_refresh_at",
+   "fieldtype": "Datetime",
+   "label": "Next refresh",
+   "read_only": 1,
+   "search_index": 1
   }
  ],
  "links": [],

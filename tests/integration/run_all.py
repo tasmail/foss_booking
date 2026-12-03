@@ -10,7 +10,7 @@ expiry and `activate_booking`, g cancel and reschedule, h seats, i ERPNext link,
 the database, l staff action and Specialist actions, m limits, tokens, webhook, approval, n schema and job, o guards and hostile input, p limits under parallel requests; and (M3b)
 q every mail kind in the Email Queue with its recipients, language, ICS and token link, r no mail on a clash and a failing
 queue leaves the booking, s reminders exactly once with parallel workers, t purge, hostile names, rate limit, u reminders and purge on a site with an east and a west system zone, v a reschedule that
-changes the specialist and one to the same time. The
+changes the specialist and one to the same time; (M3c) w the SSRF matrix and the limits of the feed fetcher on a local HTTPS server, x the feed into the slots, the fail policy, the job, the Desk button and the final re-check of book, y guest requests, links, export and rate limits, z erasure (every table, a crash after each step, the owner's choices), zc two confirms and two jobs at the same moment, za the retention and purge job, zb the tz recheck. The
 fixtures are named `ZZ ...` and removed at the end. Exit code 1 when a check fails.
 """
 
@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from zoneinfo import ZoneInfo
 
 import frappe
+import m3c
 from common import (
 	PREFIX,
 	UTC,
@@ -2535,6 +2536,13 @@ SCENARIOS = {
 	"t": scenario_t,
 	"u": scenario_u,
 	"v": scenario_v,
+	"w": m3c.scenario_w,
+	"x": m3c.scenario_x,
+	"y": m3c.scenario_y,
+	"z": m3c.scenario_z,
+	"zc": m3c.scenario_zc,
+	"za": m3c.scenario_za,
+	"zb": m3c.scenario_zb,
 }
 
 
@@ -2546,6 +2554,7 @@ def main(argv):
 	connect(SITE, SITES)
 	names = make_fixtures()
 	N.update(names)
+	m3c.bind(R, N, SITE, SITES)
 	started, since = time.time(), frappe.utils.now()
 	try:
 		for key in only:
@@ -2559,6 +2568,8 @@ def main(argv):
 				R.check(f"scenario {key} ran to the end", False, repr(error)[:200])
 				frappe.db.rollback()
 	finally:
+		m3c.stop_server()
+		m3c.teardown(since)
 		teardown(since)
 	print(f"\n{len(R.lines) - R.failed} passed, {R.failed} failed in {time.time() - started:.0f}s")
 	return 1 if R.failed else 0

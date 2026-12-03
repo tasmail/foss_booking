@@ -351,7 +351,8 @@
    "options": "None\nErasing\nErased",
    "default": "None",
    "read_only": 1,
-   "permlevel": 1
+   "permlevel": 1,
+   "search_index": 1
   },
   {
    "fieldname": "erasure_request",
@@ -359,7 +360,8 @@
    "label": "Erasure request",
    "options": "Booking Data Request",
    "read_only": 1,
-   "permlevel": 1
+   "permlevel": 1,
+   "search_index": 1
   },
   {
    "fieldname": "created_contact",

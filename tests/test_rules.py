@@ -248,7 +248,7 @@ def test_the_engine_modes_match_the_assignments():
 		"Round robin": "round_robin",
 		"Collective": "collective",
 	}
-	assert len(rules.KINDS) == 9 and rules.LANGUAGES == ("uk", "ru", "en")
+	assert len(rules.KINDS) == 12 and rules.LANGUAGES == ("uk", "ru", "en")
 
 
 def test_the_error_message_is_the_formatted_template():

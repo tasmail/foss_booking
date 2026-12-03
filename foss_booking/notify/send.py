@@ -106,7 +106,7 @@ def _sendmail_args():
 	return inspect.signature(frappe.sendmail).parameters
 
 
-def _queue(recipient, subject, html, doc, reply_to, ics, live_link):
+def _queue(recipient, subject, html, reference, reply_to, ics, live_link):
 	extra = {}
 	if live_link and "redact_message_after_send" in _sendmail_args():
 		extra["redact_message_after_send"] = True
@@ -121,8 +121,8 @@ def _queue(recipient, subject, html, doc, reply_to, ics, live_link):
 		message=html,
 		reply_to=reply_to or None,
 		attachments=attachments,
-		reference_doctype="Booking",
-		reference_name=doc.name,
+		reference_doctype=reference[0],
+		reference_name=reference[1],
 		add_unsubscribe_link=0,
 		delayed=True,
 		now=False,
@@ -152,7 +152,10 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 	people = _participants(doc.name, left)
 	offered = [row.language for row in settings.languages_offered]
 	if audience == content.BOOKER:
-		if doc.erasure_status in ("Erasing", "Erased") or not doc.booker_email:
+		# an erasure in progress still sends the cancellation of a future booking (privacy.erasure), nothing else
+		if doc.erasure_status == "Erased" or (doc.erasure_status == "Erasing" and kind != "cancelled"):
+			return []
+		if not doc.booker_email:
 			return []
 		if not content.booker_may_receive(kind, doc.status, doc.hold_expires_at):
 			return []
@@ -200,7 +203,7 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 	reply_to = settings.contact_email if audience == content.BOOKER else None
 	queued = []
 	for recipient in recipients:
-		row = _queue(recipient, subject, html, doc, reply_to, ics, live)
+		row = _queue(recipient, subject, html, ("Booking", doc.name), reply_to, ics, live)
 		if row:
 			queued.append(row.name)
 	return queued
@@ -232,6 +235,31 @@ def _calendar_file(doc, settings, kind, audience, people, values, plain, lang, l
 	from foss_booking.engine.ics import write_ics
 
 	return write_ics(event), event.method
+
+
+def send_data_link(request, address, kind, booker_name, nonce, language):
+	"""Queue the mail with the one-time link of a data request (`kind` is `export_link` or `erase_link`) to `address`.
+	The row refers to the `Booking Data Request` (`privacy.erasure` and `privacy.jobs` remove it with the request), is
+	redacted after sending when this Frappe supports it, and holds the link only. Returns the Email Queue name."""
+	settings = frappe.get_cached_doc("Booking Settings")
+	offered = [row.language for row in settings.languages_offered]
+	chain = content.language_chain(language, offered, settings.default_language)
+	route = (settings.public_route or "book").strip("/")
+	link = content.build_data_link(frappe.utils.get_url(), route, kind, nonce)
+	values = content.text_values(booker_name, "", "", "", "", settings.business_name, data_link=link)
+	rows = [(r.kind, r.language, r.subject, r.body) for r in settings.email_texts]
+	own_prefix = f"{frappe.utils.get_url().rstrip('/')}/{route}/"
+	subject, _plain, html = content.render_mail(rows, kind, chain, values, own_prefix)
+	row = _queue(
+		address,
+		subject,
+		html,
+		("Booking Data Request", request),
+		settings.contact_email,
+		None,
+		live_link=True,
+	)
+	return row.name if row else None
 
 
 # --- after an event of a booking: never raises ---------------------------------------------------------------------

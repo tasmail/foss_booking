@@ -40,6 +40,7 @@ PLACEHOLDERS = (
 	"business_name",
 	"manage_link",
 	"confirm_link",
+	"data_link",
 )
 RESERVED_ROUTES = frozenset(
 	"""admin api app assets cart checkout desk error files login logout me method orders private products
@@ -58,6 +59,9 @@ KINDS = (
 	"owner_update",
 	"confirm_link",
 	"manage_link",
+	"export_link",
+	"erase_link",
+	"owner_attention",
 )
 CUSTOMER_CHOOSES, ROUND_ROBIN, COLLECTIVE = "Customer chooses", "Round robin", "Collective"
 ENGINE_MODES = {CUSTOMER_CHOOSES: "single", ROUND_ROBIN: "round_robin", COLLECTIVE: "collective"}

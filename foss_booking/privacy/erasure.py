@@ -1,0 +1,249 @@
+"""`erase_booker` (plan 5, 0a): the erasure of a booker's data, safe to run again. Needs a site: covered by
+`tests/integration`.
+
+Bookings are claimed first (`erasure_status = 'Erasing'`, `erasure_request` = the request, or none for the retention
+job) and found by that mark afterwards, never by e-mail, so a crash loses none. The steps, each idempotent and in this
+order: (0) cancel every future booking with the normal cancel code (cells released, mirror dropped, the cancellation is
+mailed while the address is still there; a paid one also gets the Desk ToDo "refund needed"); the answers; the `Version`
+rows; the mails, `Communication`, `Comment`, `Activity Log`, `Notification Log`, `Error Log` and `File` rows of the
+booking and the Webhook Request Log rows that name it; the `Event` mirror (deleted or anonymised by the owner's
+setting); the payment records; a Lead or Contact this app created; and LAST the booking row itself. A queued mail that is
+not sent yet stays until it is (`purge_old_data` removes it then): the cancellation must still reach the booker.
+Accounting documents (Sales Order, Sales Invoice, Payment Entry) are never touched.
+"""
+
+from datetime import datetime
+
+import frappe
+from frappe import _
+
+from foss_booking.booking_core import erp, logic, service
+from foss_booking.booking_core.errors import BookingError
+from foss_booking.engine.tz import UTC
+from foss_booking.privacy import logic as privacy
+
+PENDING_MAIL = ("Not Sent", "Sending")
+LINKED = (  # (doctype, the column that holds the booking's name, the column that holds the doctype or None)
+	("Communication", "reference_name", "reference_doctype"),
+	("Comment", "reference_name", "reference_doctype"),
+	("Activity Log", "reference_name", "reference_doctype"),
+	("Error Log", "reference_name", "reference_doctype"),
+	("Notification Log", "document_name", "document_type"),
+)
+
+
+def claim(request, email_hash, paid_policy):
+	"""Mark the bookings of an address that the owner's rules let go as `Erasing` for the request; returns their names
+	(the ones marked before included, so a re-run finds them). A paid booking is left out under the policy
+	`Do not erase paid bookings at all`."""
+	rows = frappe.get_all(
+		"Booking",
+		filters={"booker_email_hash": email_hash, "erasure_status": "None"},
+		fields=["name", "payment_status", "sales_order", "sales_invoice"],
+	)
+	mine = [row.name for row in rows if privacy.may_erase(row, paid_policy)]
+	if mine:
+		frappe.db.set_value(
+			"Booking", {"name": ["in", mine]}, {"erasure_status": "Erasing", "erasure_request": request}
+		)
+		frappe.db.commit()
+	return frappe.get_all("Booking", filters={"erasure_request": request}, pluck="name")
+
+
+def _future(names, now):
+	return frappe.get_all(
+		"Booking",
+		filters={"name": ["in", names], "status": ["in", privacy.FUTURE_STATUSES], "end_utc": [">", now]},
+		fields=["name", "payment_status", "sales_order", "sales_invoice"],
+	)
+
+
+def _cancel_future(names, now):
+	"""Step 0. A booking that cannot be cancelled (it moved on meanwhile) is simply redacted."""
+	for row in _future(names, now):
+		try:
+			service.cancel_booking(row.name, by="Staff", reason=_("Erasure of the booker's data"))
+		except BookingError:
+			continue
+		if privacy.is_paid(row) and not frappe.db.exists(
+			"ToDo", {"reference_type": "Booking", "reference_name": row.name}
+		):
+			frappe.get_doc(
+				{
+					"doctype": "ToDo",
+					"description": _(privacy.MSG_REFUND).format(booking=row.name),
+					"reference_type": "Booking",
+					"reference_name": row.name,
+				}
+			).insert(ignore_permissions=True)
+		frappe.db.commit()
+
+
+def _delete_mail(filters):
+	"""Delete the sent (or failed) Email Queue rows that match; a row still to be sent is left for `purge_old_data`."""
+	queue = frappe.get_all(
+		"Email Queue", filters={**filters, "status": ["not in", PENDING_MAIL]}, pluck="name"
+	)
+	if queue:
+		frappe.db.delete("Email Queue Recipient", {"parent": ["in", queue]})
+		frappe.db.delete("Email Queue", {"name": ["in", queue]})
+	return len(queue)
+
+
+def _forget_deleted(doctype, names):
+	"""`delete_doc` keeps a copy of what it deleted in `Deleted Document`; that copy would hold the booker's data."""
+	if names:
+		frappe.db.delete("Deleted Document", {"deleted_doctype": doctype, "deleted_name": ["in", names]})
+
+
+def _delete_docs(doctype, names):
+	for name in names:
+		if frappe.db.exists(doctype, name):
+			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
+	_forget_deleted(doctype, names)
+
+
+def _redact_event(booking):
+	"""The mirror `Event`, by `event_mode_at_erasure` (delete or anonymise)."""
+	event = frappe.db.get_value("Booking", booking, "event") or frappe.db.get_value(
+		"Event", {"reference_doctype": "Booking", "reference_docname": booking}
+	)
+	if not event or not frappe.db.exists("Event", event):
+		return
+	if frappe.db.get_single_value("Booking Settings", "event_mode_at_erasure") == "Anonymise":
+		frappe.db.set_value(
+			"Event",
+			event,
+			{"subject": _("Booking"), "description": "", "location": ""},
+			update_modified=False,
+		)
+		frappe.db.delete("Comment", {"reference_doctype": "Event", "reference_name": event})
+		return
+	frappe.db.set_value("Booking", booking, "event", event, update_modified=False)
+	erp._drop(booking)
+	frappe.db.delete("Comment", {"reference_doctype": "Event", "reference_name": event})
+	_forget_deleted("Event", [event])
+
+
+def _redact_payment(rows):
+	for row in rows:
+		if row.integration_request and frappe.db.exists("Integration Request", row.integration_request):
+			frappe.db.set_value(
+				"Integration Request",
+				row.integration_request,
+				{"data": "{}", "output": "{}", "error": ""},
+				update_modified=False,
+			)
+
+
+def erase_bookings(names, request=None, now=None):
+	"""The steps for bookings that are already marked `Erasing`. Returns how many bookings were redacted."""
+	if not names:
+		return 0
+	now = logic.to_db(now or datetime.now(UTC))
+	_cancel_future(names, now)
+	by = {"name": ["in", names]}
+	rows = frappe.get_all(
+		"Booking",
+		filters={**by, "erasure_status": "Erasing"},
+		fields=[
+			"name",
+			"payment_status",
+			"sales_order",
+			"sales_invoice",
+			"integration_request",
+			"lead",
+			"contact",
+			"created_lead",
+			"created_contact",
+		],
+	)
+	names = [row.name for row in rows]
+	if not names:
+		return 0
+	frappe.db.sql(
+		"update `tabBooking Answer` set value = '' where parenttype = 'Booking' and parent in %s",
+		(tuple(names),),
+	)
+	frappe.db.delete("Version", {"ref_doctype": "Booking", "docname": ["in", names]})
+	_delete_mail({"reference_doctype": "Booking", "reference_name": ["in", names]})
+	if request:
+		_delete_mail({"reference_doctype": "Booking Data Request", "reference_name": request})
+	# files first: removing one leaves a Comment with its file name on the booking, which the loop below removes
+	_delete_docs(
+		"File",
+		frappe.get_all(
+			"File",
+			filters={"attached_to_doctype": "Booking", "attached_to_name": ["in", names]},
+			pluck="name",
+		),
+	)
+	for doctype, name_column, type_column in LINKED:
+		frappe.db.delete(doctype, {name_column: ["in", names], type_column: "Booking"})
+	if frappe.db.table_exists("Webhook Request Log"):
+		frappe.db.delete("Webhook Request Log", {"reference_document": ["in", names]})
+	for name in names:
+		_redact_event(name)
+		# the Event of a booking that was cancelled (its mirror dropped) or erased above left a copy of its subject
+		frappe.db.delete("Deleted Document", {"deleted_doctype": "Event", "data": ["like", f"%{name}%"]})
+	_redact_payment(rows)
+	leads = [row.lead for row in rows if row.created_lead and row.lead]
+	emails = [
+		frappe.db.get_value("Lead", lead, "email_id") for lead in leads if frappe.db.exists("Lead", lead)
+	]
+	_delete_docs("Lead", leads)
+	for email in filter(None, emails):  # deleting a Lead deletes its Contact too; that copy holds the address
+		frappe.db.delete(
+			"Deleted Document",
+			{"deleted_doctype": ["in", ["Contact", "Address"]], "data": ["like", f"%{email}%"]},
+		)
+	_delete_docs("Contact", [row.contact for row in rows if row.created_contact and row.contact])
+	frappe.db.commit()
+	keep_by_law = bool(frappe.db.get_single_value("Booking Settings", "keep_by_law"))
+	for row in rows:  # LAST: the booking itself
+		frappe.db.set_value(
+			"Booking", row.name, privacy.redaction(keep_by_law, privacy.is_paid(row)), update_modified=False
+		)
+	frappe.db.commit()
+	return len(rows)
+
+
+def erase_booker(request_name, now=None):
+	"""The job of an erase request that was confirmed: claim the bookings of its address, erase them, finish the request.
+	Safe to run again; a request that is Done does nothing."""
+	lock = f"fbp:{request_name}"  # one job per request at a time; a second one finds it taken and leaves
+	if not frappe.db.sql("select get_lock(%s, 0)", (lock,))[0][0]:
+		return 0
+	try:
+		return _erase_booker_locked(request_name, now)
+	finally:
+		frappe.db.sql("select release_lock(%s)", (lock,))
+
+
+def _erase_booker_locked(request_name, now):
+	req = frappe.get_doc("Booking Data Request", request_name, for_update=True)
+	if req.kind != privacy.ERASE or req.status not in (privacy.USED, privacy.RUNNING, privacy.FAILED):
+		frappe.db.rollback()
+		return 0
+	req.status = privacy.RUNNING
+	req.save(ignore_permissions=True)
+	frappe.db.commit()
+	try:
+		policy = frappe.db.get_single_value("Booking Settings", "paid_bookings_retention")
+		names = claim(request_name, req.email_hash, policy) if req.email_hash else []
+		if not names:
+			names = frappe.get_all("Booking", filters={"erasure_request": request_name}, pluck="name")
+		count = erase_bookings(names, request_name, now)
+	except Exception as error:  # noqa: BLE001 - the sweep retries a Failed request; log the kind only
+		frappe.db.rollback()
+		frappe.log_error(title="Booking: erasure failed", message=f"{request_name} {type(error).__name__}")
+		frappe.db.set_value("Booking Data Request", request_name, "status", privacy.FAILED)
+		frappe.db.commit()
+		return 0
+	frappe.db.set_value(
+		"Booking Data Request",
+		request_name,
+		{"status": privacy.DONE, "email_hash": "", "public_id": "", "token_hash": ""},
+	)
+	frappe.db.commit()
+	return count
