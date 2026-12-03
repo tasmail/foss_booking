@@ -45,9 +45,9 @@ def test_the_translations_cover_every_label_of_the_skeleton():
 	doctype = json.loads(SETTINGS.read_text())
 	labels = {"Online Booking", "Booking Manager", "Booking Specialist"}
 	for field in doctype["fields"]:
-		labels |= {field["label"], field["description"]}
+		labels |= {field["label"], field.get("description", "")} - {""}
 	for language in ("uk", "ru"):
-		with open(ROOT / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
+		with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
 			translated = {row[0]: row[1] for row in csv.reader(handle)}
 		missing = labels - translated.keys()
 		assert not missing, f"{language}.csv lacks {sorted(missing)}"
