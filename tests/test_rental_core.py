@@ -3,7 +3,6 @@ existing bookings are the booking's own and read in days and hours, and the rent
 
 import csv
 import io
-import re
 
 import pytest
 from strings import PACKAGE
@@ -118,4 +117,8 @@ def test_the_event_type_has_a_booking_mode_defaulting_to_appointment():
 	meta = json.loads(read("online_booking/doctype/booking_event_type/booking_event_type.json"))
 	field = {f["fieldname"]: f for f in meta["fields"]}["booking_mode"]
 	assert field["options"].split("\n") == ["Appointment", "Rental"] and field["default"] == "Appointment"
-	assert re.search(r'"booking_mode",\s*"assignment"', json.dumps(meta["field_order"]).replace(", ", ",\n"))
+	order = meta["field_order"]
+	assert order.index("booking_mode") < order.index("rental_min_hours") < order.index("rental_max_hours")
+	assert order.index("rental_max_hours") < order.index("assignment")
+	fields = {f["fieldname"]: f for f in meta["fields"]}
+	assert fields["rental_min_hours"]["default"] == "1" and "rental_max_hours" in fields

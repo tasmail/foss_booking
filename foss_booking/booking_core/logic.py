@@ -50,9 +50,7 @@ TRANSITIONS = {
 	NO_SHOW: {COMPLETED},
 }
 TZ_RULES, LATE_PAYMENT = "tz_rules", "late_payment"
-MAX_CELLS = (
-	9600  # cells of one participant: 33 days (a rental of 31 days with a day of buffer each side is 9504)
-)
+MAX_CELLS = 9600  # cells of one participant: 33 days (31 days of rental and a day of buffer each side: 9504)
 MAX_ROWS = 10_000  # the chunk size of `frappe.db.bulk_insert`: one booking must stay ONE statement
 COLLECTIVE_MODE = "collective"  # the engine's mode names (`rules.ENGINE_MODES`)
 DUPLICATE, DEADLOCK, TIMEOUT = "duplicate", "deadlock", "timeout"

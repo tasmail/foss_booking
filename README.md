@@ -18,6 +18,9 @@ For staff:
   teams (the customer chooses, round robin, or all at once), questions per service;
 - on a Booking form a manager or the booking's own specialist can reschedule it (the customer gets the usual
   reschedule mail); only a cancelled or completed booking can be deleted;
+- a service can be a rental (Booking mode Rental): the customer picks a start and an end by the hour, up to 31 days;
+  the unit (a Resource needs no schedule) is held for the whole span and every rental waits for the owner's approval
+  (the public rental page and the prices follow in later releases);
 - a double booking is closed in the database, not only in the page;
 - designed e-mails, a Workspace with number cards and charts (the charts use the default brand colour), script reports (bookings, load, upcoming day, lead
   time, needs attention, cancellations), print formats, a busy-time feed read from a calendar address (ICS), and the

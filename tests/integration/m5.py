@@ -480,129 +480,271 @@ def scenario_ik():
 
 
 def scenario_rc():
-	"""Rental core, part 1: a Resource needs no schedule (a Person still does), a rental older than the loader margin
-	still blocks a new span, the engine offers nothing inside a long rental, the cell key holds against the staff
-	override, and a rental keeps its own length when it is moved."""
-	from datetime import timedelta
+	"""Rental core: a Resource needs no schedule (a Person still does), a multi-day rental is booked by an interval and
+	always waits for the owner, nothing else can take its time (another rental, an appointment, the staff override),
+	the interval rules hold on the server, DST ends are handled, a 31-day rental is one insert, and the rules of the
+	service (no collective, one Item, a fixed mode) hold."""
+	import time as clock
+	from datetime import datetime, timedelta, timezone
+	from zoneinfo import ZoneInfo
 
 	from common import insert, local_slot
 
-	from foss_booking.booking_core import cells, logic, service, tzrecheck
-	from foss_booking.booking_core.errors import SlotTaken
+	from foss_booking.booking_core import cells, service, tzrecheck
+	from foss_booking.booking_core.errors import BookingError, SlotTaken
 
 	frappe.set_user("Administrator")
-	made = {}
+	made = {"bookings": [], "events": [], "people": []}
+	kyiv = ZoneInfo("Europe/Kyiv")
+
+	def wall(*args):
+		return datetime(*args, tzinfo=kyiv).astimezone(timezone.utc)
+
+	def make_event(title, people, **extra):
+		values = {
+			"title": title,
+			"is_published": 1,
+			"booking_mode": "Rental",
+			"duration_minutes": 60,
+			"slot_step_minutes": 60,
+			"min_notice_minutes": 0,
+			"horizon_days": 700,
+			"specialists": [{"specialist": name} for name in people],
+			**extra,
+		}
+		doc = insert("Booking Event Type", **values)
+		made["events"].append(doc.name)
+		return doc
+
+	def rent(event, start, end, **kwargs):
+		result = service.book(event, start, booker, end=end, **kwargs)
+		made["bookings"].append(result["name"])
+		frappe.db.commit()
+		return result
+
+	def refused(call, error=BookingError):
+		try:
+			call()
+		except error as caught:
+			return caught
+		return None
+
 	crane = insert("Booking Specialist", title="ZZ Crane", kind="Resource", capacity=1)
-	made["crane"] = crane.name
+	made["people"].append(crane.name)
 	try:
 		insert("Booking Specialist", title="ZZ Nobody", kind="Person", capacity=1)
-		refused = False
+		person_refused = False
 	except frappe.ValidationError:
-		refused = True
-	R.check("rc a Resource saves with no schedule, a Person without one is refused", refused)
-	event = insert(
-		"Booking Event Type",
-		title="ZZ Rental",
-		is_published=1,
-		booking_mode="Rental",
-		duration_minutes=60,
-		slot_step_minutes=60,
-		min_notice_minutes=0,
-		horizon_days=365,
-		specialists=[{"specialist": crane.name}],
-	)
-	frappe.db.commit()
+		person_refused = True
+	R.check("rc a Resource saves with no schedule, a Person without one is refused", person_refused)
 	booker = {"name": "ZZ Rent", "email": "zz-rent@example.com", "language": "en"}
-	start = local_slot(12, 9)
-	day_after = lambda moment: (moment, moment + timedelta(days=1))
 	try:
-		night = service.get_free_slots(event.name, *day_after(local_slot(12, 0)))
+		rental = make_event("ZZ Rental", [crane.name])
+		appointment = make_event(
+			"ZZ Appt", [crane.name], booking_mode="Appointment", confirm_mode="Automatic"
+		)
+		frappe.db.commit()
+		R.check(
+			"rc a rental service is always approved by the owner and has the minimum as its duration",
+			frappe.db.get_value("Booking Event Type", rental.name, ["confirm_mode", "duration_minutes"])
+			== ("Owner approves", 60),
+		)
+		night = service.get_free_slots(
+			appointment.name, local_slot(12, 0), local_slot(12, 0) + timedelta(days=1)
+		)
 		R.check("rc a Resource with no schedule is offered round the clock", len(night) == 24, len(night))
-		made["booking"] = service.book(event.name, start, booker)["name"]
-		frappe.db.commit()
-		# stretch it to a week: what `book(end=)` will write
-		end = start + timedelta(days=7)
-		cells.delete_cells([made["booking"]])
-		cells.insert_cells(made["booking"], [(crane.name, 1)], logic.to_db(start), logic.to_db(end))
-		frappe.db.set_value(
-			"Booking",
-			made["booking"],
-			{
-				"end_utc": logic.to_db(end),
-				"blocked_end_utc": logic.to_db(end),
-				"duration_minutes": 7 * 24 * 60,
-			},
-		)
-		frappe.db.commit()
-		inside = service.get_free_slots(event.name, *day_after(local_slot(12, 0, weekday=5)))
-		R.check(
-			"rc the engine offers nothing inside a week-long rental, 5 days after it began (older than the margin)",
-			inside == [],
-			inside[:2],
-		)
-		R.check(
-			"rc ... and offers the day after it ends",
-			len(service.get_free_slots(event.name, *day_after(local_slot(13, 0, weekday=1)))) == 24,
-		)
-		try:
-			service.book(event.name, local_slot(12, 10, weekday=4), booker, override=True)
-			held = False
-		except SlotTaken:
-			held = True
-		R.check("rc the staff override cannot book inside a rental (the cell key holds)", held)
-		moved = local_slot(14, 9)
-		service.reschedule_booking(made["booking"], moved, by="Staff")
-		row = frappe.db.get_value(
-			"Booking", made["booking"], ["start_utc", "end_utc", "duration_minutes"], as_dict=True
-		)
-		R.check(
-			"rc a moved rental keeps its length (7 days) and its cells cover all of it",
-			row.duration_minutes == 7 * 24 * 60
-			and row.end_utc - row.start_utc == timedelta(days=7)
-			and frappe.db.count("Booking Slot Cell", {"booking": made["booking"]}) == 7 * 24 * 12,
-			(row, frappe.db.count("Booking Slot Cell", {"booking": made["booking"]})),
-		)
-		# the cost of the longest rental (31 days, a day of buffer each side): the insert, and the delete + insert that
-		# the confirmation by e-mail does again; the numbers are in the detail of the check (budget: 5 s each)
-		import time as clock
 
-		long_start = local_slot(20, 9)
-		long_end = long_start + timedelta(hours=744)
-		made["long"] = service.book(event.name, long_start, booker)["name"]
-		frappe.db.commit()
-		cells.delete_cells([made["long"]])
-		low, high = logic.to_db(long_start - timedelta(days=1)), logic.to_db(long_end + timedelta(days=1))
-		began = clock.perf_counter()
-		cells.insert_cells(made["long"], [(crane.name, 1)], low, high)
-		frappe.db.commit()
-		insert_seconds = clock.perf_counter() - began
-		began = clock.perf_counter()
-		cells.delete_cells([made["long"]])
-		cells.insert_cells(made["long"], [(crane.name, 1)], low, high)
-		frappe.db.commit()
-		rewrite_seconds = clock.perf_counter() - began
-		rows = frappe.db.count("Booking Slot Cell", {"booking": made["long"]})
-		R.check(
-			f"rc a 31-day rental: {rows} cells, insert {insert_seconds:.2f} s, delete and insert again {rewrite_seconds:.2f} s",
-			rows == 33 * 24 * 12 and insert_seconds < 5 and rewrite_seconds < 5,
-			(rows, insert_seconds, rewrite_seconds),
+		# a multi-day rental
+		start = local_slot(12, 9)
+		end = start + timedelta(days=3, hours=5)
+		first = rent(rental.name, start, end)
+		row = frappe.db.get_value(
+			"Booking",
+			first["name"],
+			["status", "duration_minutes", "end_utc", "price_snapshot"],
+			as_dict=True,
 		)
-		print(
-			f"TIMING 31-day rental: {rows} cells, insert {insert_seconds:.3f}s, rewrite {rewrite_seconds:.3f}s"
+		R.check(
+			"rc a multi-day rental: waits for the owner, real length, cells for the whole span, no service price",
+			first["status"] == "Pending confirmation"
+			and row.duration_minutes == (3 * 24 + 5) * 60
+			and frappe.db.count("Booking Slot Cell", {"booking": first["name"]}) == (3 * 24 + 5) * 12
+			and not row.price_snapshot,
+			(first, row),
+		)
+		inside = start + timedelta(days=3)  # more than the loader margin after the rental began
+		R.check(
+			"rc an overlapping rental is refused (SlotTaken)",
+			refused(
+				lambda: service.book(rental.name, inside, booker, end=inside + timedelta(hours=3)), SlotTaken
+			)
+			is not None,
+		)
+		R.check(
+			"rc an appointment inside a rental is refused, and the engine offers nothing there",
+			refused(lambda: service.book(appointment.name, inside, booker), SlotTaken) is not None
+			and service.get_free_slots(appointment.name, inside, inside + timedelta(hours=2)) == [],
+		)
+		R.check(
+			"rc the staff override cannot book inside a rental (the cell key holds), rental or appointment",
+			refused(
+				lambda: service.book(
+					rental.name,
+					inside,
+					booker,
+					end=inside + timedelta(hours=3),
+					override=True,
+					source="Staff",
+				),
+				SlotTaken,
+			)
+			is not None
+			and refused(
+				lambda: service.book(appointment.name, inside, booker, override=True, source="Staff"),
+				SlotTaken,
+			)
+			is not None,
+		)
+		after = rent(rental.name, end, end + timedelta(hours=4))
+		R.check("rc the time right after a rental is free", after["status"] == "Pending confirmation")
+
+		# the interval rules, on the server
+		bad = start + timedelta(days=10)
+		R.check(
+			"rc a rental without an end, and an appointment with one, are refused",
+			refused(lambda: service.book(rental.name, bad, booker)) is not None
+			and refused(lambda: service.book(appointment.name, bad, booker, end=bad + timedelta(hours=2)))
+			is not None,
+		)
+		R.check(
+			"rc a start or end off the step grid, and an end before the start, are refused",
+			refused(
+				lambda: service.book(
+					rental.name, bad + timedelta(minutes=30), booker, end=bad + timedelta(hours=3)
+				)
+			)
+			is not None
+			and refused(lambda: service.book(rental.name, bad, booker, end=bad - timedelta(hours=1)))
+			is not None,
+		)
+		crane2 = insert("Booking Specialist", title="ZZ Crane2", kind="Resource", capacity=1)
+		made["people"].append(crane2.name)
+		limited = make_event("ZZ Limited", [crane2.name], rental_min_hours=3, rental_max_hours=48)
+		frappe.db.commit()
+		base = local_slot(15, 9)
+		R.check(
+			"rc minimum and maximum hours are enforced by book (2 h and 49 h refused, 3 h and 48 h taken)",
+			refused(lambda: service.book(limited.name, base, booker, end=base + timedelta(hours=2)))
+			is not None
+			and refused(lambda: service.book(limited.name, base, booker, end=base + timedelta(hours=49)))
+			is not None
+			and rent(limited.name, base, base + timedelta(hours=3))["status"] == "Pending confirmation"
+			and rent(limited.name, base + timedelta(days=5), base + timedelta(days=7))["status"]
+			== "Pending confirmation",
+		)
+
+		# DST: billed time is real elapsed time; the repeated hour has two passes
+		spring = rent(rental.name, wall(2027, 3, 27, 12), wall(2027, 3, 28, 12))
+		autumn_first = rent(
+			rental.name, wall(2027, 10, 30, 12), datetime(2027, 10, 31, 0, tzinfo=timezone.utc)
+		)
+		minutes = {
+			name: frappe.db.get_value("Booking", name, "duration_minutes")
+			for name in (spring["name"], autumn_first["name"])
+		}
+		R.check(
+			"rc over the spring change 12:00 to 12:00 is 23 h; an end in the repeated autumn hour is accepted",
+			minutes[spring["name"]] == 23 * 60 and minutes[autumn_first["name"]] == 15 * 60,
+			minutes,
+		)
+		second_pass_end = datetime(2027, 10, 31, 1, tzinfo=timezone.utc)  # 03:00 the second time round
+		late = rent(limited.name, wall(2027, 10, 30, 14), second_pass_end)
+		R.check(
+			"rc the second pass of the repeated hour is a valid end (14 h, one more than the first pass gives)",
+			frappe.db.get_value("Booking", late["name"], "duration_minutes") == 14 * 60,
+		)
+
+		# a rental keeps its own length when it is moved; the daily re-check leaves it alone
+		moved_to = local_slot(14, 9)
+		service.reschedule_booking(first["name"], moved_to, by="Staff")
+		row = frappe.db.get_value(
+			"Booking", first["name"], ["start_utc", "end_utc", "duration_minutes"], as_dict=True
+		)
+		R.check(
+			"rc a moved rental keeps its length and its cells cover all of it",
+			row.duration_minutes == (3 * 24 + 5) * 60
+			and row.end_utc - row.start_utc == timedelta(minutes=row.duration_minutes)
+			and frappe.db.count("Booking Slot Cell", {"booking": first["name"]}) == (3 * 24 + 5) * 12,
+			row,
 		)
 		tzrecheck.recheck_future_bookings()
 		R.check(
 			"rc the daily time-zone re-check leaves the length of a rental alone",
-			frappe.db.get_value("Booking", made["booking"], "duration_minutes") == 7 * 24 * 60,
+			frappe.db.get_value("Booking", first["name"], "duration_minutes") == (3 * 24 + 5) * 60,
 		)
+
+		# the longest rental: 31 days, one insert (numbers in the check name)
+		crane3 = insert("Booking Specialist", title="ZZ Crane3", kind="Resource", capacity=1)
+		made["people"].append(crane3.name)
+		longest = make_event("ZZ Longest", [crane3.name], buffer_before=1440, buffer_after=1440)
+		frappe.db.commit()
+		long_start = local_slot(24, 9)
+		began = clock.perf_counter()
+		big = rent(longest.name, long_start, long_start + timedelta(hours=744))
+		book_seconds = clock.perf_counter() - began
+		rows = frappe.db.count("Booking Slot Cell", {"booking": big["name"]})
+		low = frappe.db.get_value("Booking", big["name"], "blocked_start_utc")
+		high = frappe.db.get_value("Booking", big["name"], "blocked_end_utc")
+		began = clock.perf_counter()
+		cells.delete_cells([big["name"]])
+		cells.insert_cells(big["name"], [(crane3.name, 1)], low, high)
+		frappe.db.commit()
+		rewrite_seconds = clock.perf_counter() - began
+		R.check(
+			f"rc a 31-day rental with a day of buffer each side: {rows} cells, book {book_seconds:.2f} s, delete and insert again {rewrite_seconds:.2f} s",
+			rows == 33 * 24 * 12 and book_seconds < 10 and rewrite_seconds < 5,
+			(rows, book_seconds, rewrite_seconds),
+		)
+		print(f"TIMING 31-day rental: {rows} cells, book {book_seconds:.3f}s, rewrite {rewrite_seconds:.3f}s")
+
+		# the rules of a rental service
+		def save(**values):
+			try:
+				make_event(**{"title": "ZZ Rule", "people": [crane.name], **values})
+				return False
+			except frappe.ValidationError:
+				return True
+
+		R.check(
+			"rc a collective rental, too long a rental with its buffers, and bad hours are refused at save",
+			save(assignment="Collective", people=[crane.name, crane2.name])
+			and save(buffer_before=2880, buffer_after=2880)
+			and save(rental_min_hours=5, rental_max_hours=3),
+		)
+		item = frappe.db.get_value("Item", {}, "name")
+		if item:
+			frappe.db.set_value("Booking Event Type", rental.name, {"item_doctype": "Item", "item": item})
+			R.check(
+				"rc one Item belongs to one rental service only",
+				save(title="ZZ Other", item_doctype="Item", item=item),
+			)
+			frappe.db.set_value("Booking Event Type", rental.name, {"item_doctype": None, "item": None})
+		doc = frappe.get_doc("Booking Event Type", rental.name)
+		doc.booking_mode = "Appointment"
+		try:
+			doc.save(ignore_permissions=True)
+			locked = False
+		except frappe.ValidationError:
+			locked = True
+		R.check("rc the booking mode cannot change while there are open bookings", locked)
 	finally:
-		for key in ("booking", "long"):
-			if made.get(key):
-				cells.delete_cells([made[key]])
-				frappe.delete_doc(
-					"Booking", made[key], force=True, ignore_permissions=True, delete_permanently=True
-				)
-		frappe.delete_doc("Booking Event Type", event.name, force=True, ignore_permissions=True)
-		frappe.delete_doc("Booking Specialist", crane.name, force=True, ignore_permissions=True)
+		frappe.db.rollback()
+		for name in made["bookings"]:
+			cells.delete_cells([name])
+			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
+		for name in made["events"]:
+			frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+		for name in made["people"]:
+			frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
 		_purge_mail_of("zz-rent@example.com")
 		frappe.db.commit()
