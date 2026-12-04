@@ -114,6 +114,9 @@ def test_the_website_cache_is_cleared_only_when_the_link_changes(frappe, monkeyp
 		doc._changed = {field: True}
 		doc.on_update()
 	assert len(calls) == 3
+	doc._changed = {"contact_email": True, "business_name": True}  # unrelated fields: no new clear
+	doc.on_update()
+	assert len(calls) == 3
 
 
 def test_a_fresh_install_turns_the_lead_on_only_with_erpnext(frappe, monkeypatch):
