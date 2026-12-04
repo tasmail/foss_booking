@@ -13,6 +13,8 @@ frappe.ui.form.on("Booking Settings", {
 		if (frappe.user.has_role("Booking Manager")) {
 			frm.add_custom_button(__("Preview slots"), () => preview_slots(frm));
 			frm.add_custom_button(__("Preview e-mail"), () => preview_email(frm));
+		}
+		if (frappe.user.has_role("Booking Manager") || frappe.user.has_role("System Manager")) {
 			frm.add_custom_button(__("Create demo data"), () => create_demo(false), __("Demo data"));
 			frm.add_custom_button(__("Remove demo data"), () => remove_demo(), __("Demo data"));
 		}

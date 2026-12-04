@@ -647,8 +647,14 @@ def _settings(reg, plan):
 	if not settings.languages_offered:
 		for code in LANGUAGES:
 			settings.append("languages_offered", {"language": code})
+	before = set(_settings_versions())
 	settings.save(ignore_permissions=True)
-	frappe.db.commit()
+	reg["settings_versions"] = sorted(set(_settings_versions()) - before)  # the demo's own rows, no others
+	_save(reg)
+
+
+def _settings_versions():
+	return frappe.get_all("Version", filters={"ref_doctype": "Booking Settings"}, pluck="name")
 
 
 def _bookings(reg, plan, events, people, questions, zone, now):
@@ -761,7 +767,9 @@ def _remove(reg):
 			if frappe.db.exists(doctype, name):
 				frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
 	if reg.get("before"):
+		seen = set(_settings_versions())
 		_restore(reg)
+		reg["settings_versions"] = [*reg.get("settings_versions", []), *set(_settings_versions()) - seen]
 	_forget(reg, names)
 	frappe.db.delete("DefaultValue", {"defkey": REGISTRY, "parent": "__global"})
 	frappe.db.commit()
@@ -778,8 +786,8 @@ def _forget(reg, bookings):
 			frappe.db.delete(
 				"Deleted Document", {"deleted_doctype": doctype, "deleted_name": ["in", docnames]}
 			)
-	if reg.get("started"):
-		frappe.db.delete("Version", {"ref_doctype": "Booking Settings", "creation": [">=", reg["started"]]})
+	if reg.get("settings_versions"):
+		frappe.db.delete("Version", {"name": ["in", reg["settings_versions"]]})
 
 
 def _restore(reg):

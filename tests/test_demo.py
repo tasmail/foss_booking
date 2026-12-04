@@ -228,3 +228,13 @@ def test_every_deletion_of_the_demo_is_permanent_and_by_registry_or_marker():
 	for call in calls:
 		keywords = {k.arg: getattr(k.value, "value", None) for k in call.keywords}
 		assert keywords.get("delete_permanently") is True, ast.dump(call)[:80]
+
+
+def test_the_force_flag_is_parsed_safely():
+	assert [demo._flag(v) for v in (1, "1", "true", 0, "0", "false", "", None)] == [True] * 3 + [False] * 5
+	assert demo._flag("maybe") is None
+
+
+def test_an_unclear_force_is_refused_before_anything_is_made():
+	answer = demo.create_demo_data("maybe")
+	assert answer["status"] == "refused" and answer["reason"] == "force" and answer["message"]

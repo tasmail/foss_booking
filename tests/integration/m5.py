@@ -161,7 +161,16 @@ def scenario_da():
 		specialist=N["anna"],
 	)
 	frappe.db.commit()
+	real_version = frappe.get_doc(  # a later, real edit of the settings: the removal must not touch it
+		{"doctype": "Version", "ref_doctype": "Booking Settings", "docname": "Booking Settings", "data": "{}"}
+	).insert(ignore_permissions=True)
+	frappe.db.commit()
 	removed = demo.remove_demo()
+	R.check(
+		"da a later real Version row of the settings survives the removal",
+		frappe.db.exists("Version", real_version.name),
+	)
+	frappe.delete_doc("Version", real_version.name, force=True, ignore_permissions=True)
 	R.check(
 		"da the real booking with a demo booker's name survives the removal",
 		removed["status"] == "removed" and frappe.db.exists("Booking", survivor["name"]),
