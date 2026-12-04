@@ -18,6 +18,12 @@ def columns(zone):
 			"fieldtype": "Data",
 			"width": 170,
 		},
+		{
+			"label": _("End ({0})").format(data.zone_text(zone)),
+			"fieldname": "end",
+			"fieldtype": "Data",
+			"width": 170,
+		},
 		{"label": _("Service"), "fieldname": "service", "fieldtype": "Data", "width": 160},
 		{"label": _("Specialist"), "fieldname": "specialists", "fieldtype": "Data", "width": 200},
 		{"label": _("Booker"), "fieldname": "booker", "fieldtype": "Data", "width": 160},
@@ -56,6 +62,7 @@ def execute(filters=None):
 		{
 			"name": r.name,
 			"start": data.local_text(r.start_utc, zone),
+			"end": data.local_text(r.end_utc, zone),
 			"service": logic.csv_safe(services.get(r.event_type, r.event_type)),
 			"specialists": logic.csv_safe(", ".join(names.get(n, n) for n in people[r.name])),
 			"booker": logic.csv_safe(r.booker_name),

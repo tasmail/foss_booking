@@ -619,9 +619,13 @@ def booking_view(doc, lang, token=None):
 		status == booking_logic.CONFIRMED
 		and closed_for_changes(get_datetime(doc.start_utc), now, event.cancel_cutoff_hours)
 	)
-	can_move = status in (*REQUESTABLE, booking_logic.NEEDS_ATTENTION) and not (
-		status == booking_logic.CONFIRMED
-		and closed_for_changes(get_datetime(doc.start_utc), now, event.reschedule_cutoff_hours)
+	can_move = (
+		event.booking_mode != "Rental"
+		and status in (*REQUESTABLE, booking_logic.NEEDS_ATTENTION)
+		and not (
+			status == booking_logic.CONFIRMED
+			and closed_for_changes(get_datetime(doc.start_utc), now, event.reschedule_cutoff_hours)
+		)
 	)
 	return {
 		"public_id": doc.public_id,

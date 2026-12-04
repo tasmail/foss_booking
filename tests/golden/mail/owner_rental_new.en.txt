@@ -1,0 +1,23 @@
+Acme Studio
+
+New rental request
+
+Customer: Anna Example.
+Please decide on the request.
+
+Service: Consultation
+Specialist: Sam Specialist
+From: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
+Until: Tuesday, 2 March 2027, 15:00 (Kyiv, UTC+2)
+Duration: 3 d 5 h
+Place: Main street 1
+Billed hours: 77
+Total (without VAT): 539 000 UAH
+Booking number: x7k2-m9qa-4wzd
+
+Open in the Desk: https://example.com/app/booking/SAMPLE
+
+-- 
+hello@example.com
+Open Monday to Friday
+This is a notice from the booking system of Acme Studio.

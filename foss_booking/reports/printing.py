@@ -58,7 +58,16 @@ def foss_booking_slip(name):
 	specialists = data.titles(
 		"Booking Specialist", [doc.specialist, *[row.specialist for row in doc.get("specialist_rows") or []]]
 	)
+	event = frappe.get_cached_doc("Booking Event Type", doc.event_type)
+	billed = 0
+	if (
+		event.booking_mode == "Rental" and doc.duration_minutes
+	):  # the hours a rental is billed for (no price yet)
+		from foss_booking.rental import pricing
+
+		billed = pricing.billable_hours(doc.duration_minutes, event.rental_min_hours or 1)
 	return {
+		"billed_hours": billed,
 		"lang": lang,
 		"business": settings.business_name or "",
 		"contact": settings.contact_email or "",
@@ -67,7 +76,11 @@ def foss_booking_slip(name):
 		"specialists": ", ".join(dict.fromkeys(specialists.values())),
 		"status": _(doc.status, lang),
 		"start": layout.format_when(logic.aware(start), zone, "UTC", lang),
-		"until": f"{logic.to_local(end, zone):%H:%M}",
+		"until": (
+			f"{logic.to_local(end, zone):%H:%M}"
+			if not logic.runs_over_days(logic.to_local(start, zone), logic.to_local(end, zone))
+			else layout.format_when(logic.aware(end), zone, "UTC", lang)  # a rental over days: the date too
+		),
 		"guest_start": guest_text,
 		"duration": layout.duration_phrase(doc.duration_minutes, layout.words(lang))
 		if doc.duration_minutes

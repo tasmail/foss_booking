@@ -98,7 +98,12 @@ def test_the_html_has_no_script_no_remote_resource_and_every_link_is_ours_or_mai
 	for tag, attrs in found.attrs:
 		assert "src" not in attrs, "no image without a logo"
 		if "href" in attrs:
-			assert attrs["href"].startswith(PREFIX) or attrs["href"].startswith("mailto:"), attrs["href"]
+			desk = kind == "owner_rental_new" and attrs["href"].startswith(
+				f"{BASE}/app/booking/"
+			)  # the staff notice
+			assert attrs["href"].startswith(PREFIX) or attrs["href"].startswith("mailto:") or desk, attrs[
+				"href"
+			]
 	assert '<meta name="color-scheme" content="light dark">' in html
 	assert "prefers-color-scheme:dark" in html and 'name="viewport"' in html
 	assert html.count("<h1") == 1 and f'lang="{language}"' in html
@@ -507,7 +512,7 @@ def test_only_status_kinds_have_a_coloured_headline_and_a_new_booking_is_neutral
 		html = mail(kind).html
 		heading = re.search(r'<h1 class="fb-accent-(\w+)" style="[^"]*color:(#\w+);', html)
 		expected = {"confirmation": "success", "owner_update": "success", "cancelled": "danger"}
-		expected |= {"owner_cancelled": "danger", "owner_attention": "warn"}
+		expected |= {"owner_cancelled": "danger", "owner_attention": "warn", "rental_declined": "danger"}
 		name = expected.get(kind, "text")
 		assert heading.group(1) == name, kind
 		assert heading.group(2) == design.default_tokens()["light"][name]

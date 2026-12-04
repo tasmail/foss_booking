@@ -16,6 +16,7 @@
   "specialist",
   "seat",
   "duration_minutes",
+  "billed_hours",
   "location_snapshot",
   "what_col",
   "start_utc",
@@ -165,6 +166,15 @@
    "fieldtype": "Int",
    "label": "Duration (minutes)",
    "permlevel": 1
+  },
+  {
+   "fieldname": "billed_hours",
+   "fieldtype": "Int",
+   "label": "Billed hours",
+   "is_virtual": 1,
+   "read_only": 1,
+   "depends_on": "eval:doc.billed_hours",
+   "description": "A rental is billed in whole hours, at least the minimum of the service."
   },
   {
    "fieldname": "location_snapshot",

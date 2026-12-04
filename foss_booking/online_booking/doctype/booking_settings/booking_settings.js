@@ -80,6 +80,9 @@ const MAIL_KINDS = [
 	"export_link",
 	"erase_link",
 	"owner_attention",
+	"rental_received",
+	"rental_declined",
+	"owner_rental_new",
 ];
 
 // Shows the designed mail of a sample booking in a sandboxed frame (no script runs in it). The form values that are

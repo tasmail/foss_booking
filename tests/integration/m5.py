@@ -1134,3 +1134,230 @@ def scenario_sc():
 					frappe.db.rollback()
 		_purge_mail_of("zz-scope@example.com")
 		frappe.db.commit()
+
+
+def scenario_rm():
+	"""The mails and papers of a rental: the request, the owner's notice, the approval with the calendar file for the whole
+	interval, a staff move, a decline, the reminder, the slip, the Desk form, the customer page and the reports."""
+	from datetime import timedelta
+
+	from common import insert, local_slot, read_mails, set_settings
+
+	from foss_booking.booking_core import cells, service
+	from foss_booking.notify import send
+	from foss_booking.online_booking.doctype.booking.booking import Booking
+	from foss_booking.online_booking.report.booking_list import booking_list
+	from foss_booking.online_booking.report.load_by_specialist import load_by_specialist
+	from foss_booking.online_booking.report.upcoming_day_list import upcoming_day_list
+	from foss_booking.pages import service as pages
+	from foss_booking.reports import printing
+
+	frappe.set_user("Administrator")
+	made = {"bookings": [], "events": [], "people": []}
+	keep = frappe.db.get_single_value("Booking Settings", "contact_email")
+	keep_language = frappe.db.get_single_value("Booking Settings", "default_language")
+	set_settings(contact_email="zz-owner@example.com", default_language="en")
+	crane = insert("Booking Specialist", title="ZZ Mail Crane", kind="Resource", capacity=1)
+	made["people"].append(crane.name)
+	currency = "UAH" if frappe.db.exists("Currency", "UAH") else None
+	event = insert(
+		"Booking Event Type",
+		title="ZZ Mail Rental",
+		is_published=1,
+		booking_mode="Rental",
+		duration_minutes=180,
+		slot_step_minutes=60,
+		rental_min_hours=3,
+		min_notice_minutes=0,
+		horizon_days=700,
+		price=450,
+		currency=currency,
+		specialists=[{"specialist": crane.name}],
+	)
+	made["events"].append(event.name)
+	frappe.db.commit()
+	booker = {"name": "ZZ Mail Renter", "email": "zz-mail-renter@example.com", "language": "en"}
+	start = local_slot(44, 9)
+	end = start + timedelta(days=3, hours=5)
+
+	def mails(name):
+		return read_mails(name)
+
+	try:
+		first = service.book(event.name, start, booker, end=end)
+		made["bookings"].append(first["name"])
+		frappe.db.commit()
+		got = mails(first["name"])
+		customer = [m for m in got if "zz-mail-renter@example.com" in m["to"]]
+		owner = [m for m in got if "zz-owner@example.com" in m["to"]]
+		R.check(
+			"rm the customer gets 'request received' with From and Until, nothing promised and no price",
+			len(customer) == 1
+			and "rental request is received" in customer[0]["subject"]
+			and "From:" in customer[0]["plain"]
+			and "Until:" in customer[0]["plain"]
+			and "3 d 5 h" in customer[0]["plain"]
+			and "nothing is confirmed" in customer[0]["plain"].lower()
+			and "Total" not in customer[0]["plain"]
+			and "VAT" not in customer[0]["plain"]
+			and "Reschedule" not in customer[0]["plain"],
+			[m["subject"] for m in got],
+		)
+		R.check(
+			"rm the owner gets 'new rental request' with From, Until, the billed hours, the total without VAT and a Desk link",
+			len(owner) == 1
+			and "New rental request" in owner[0]["subject"]
+			and "Billed hours: 77" in owner[0]["plain"]
+			and "Total (without VAT)" in owner[0]["plain"]
+			and f"/app/booking/{first['name']}" in owner[0]["plain"]
+			and owner[0]["ics"] is not None
+			and owner[0]["ics"].end == end
+			and "STATUS:TENTATIVE" in owner[0]["ics_text"],
+			[(m["subject"], m["to"]) for m in got],
+		)
+
+		service.approve_booking(first["name"])
+		frappe.db.commit()
+		after = [m for m in mails(first["name"]) if "zz-mail-renter@example.com" in m["to"]][1:]
+		confirmed = after[0] if after else None
+		R.check(
+			"rm the approval mail says From and Until, has a calendar file for the whole interval and no reschedule button",
+			confirmed is not None
+			and "From:" in confirmed["plain"]
+			and "Until:" in confirmed["plain"]
+			and confirmed["ics"] is not None
+			and confirmed["ics"].start == start
+			and confirmed["ics"].end == end
+			and "Reschedule" not in confirmed["plain"],
+			confirmed
+			and {
+				"from": "From:" in confirmed["plain"],
+				"until": "Until:" in confirmed["plain"],
+				"ics": confirmed["ics"] and (confirmed["ics"].start, confirmed["ics"].end),
+				"resched": "Reschedule" in confirmed["plain"],
+				"cancel": "Cancel booking" in confirmed["plain"],
+			},
+		)
+		uid, sequence = confirmed["ics"].uid, confirmed["ics"].sequence
+		send.send_for(first["name"], "confirmation", token="zz-token")  # a mail with live links
+		frappe.db.commit()
+		linked = [m for m in mails(first["name"]) if "zz-mail-renter@example.com" in m["to"]][-1]
+		R.check(
+			"rm the calendar file of a rental offers cancel but no reschedule address",
+			linked["ics"] is not None
+			and "Cancel: " in linked["ics"].description
+			and "Reschedule" not in linked["ics"].description
+			and "/reschedule" not in linked["ics"].description,
+			linked["ics"] and linked["ics"].description[-200:],
+		)
+
+		# a staff move keeps the length; the mail and the calendar file say the new from and until
+		moved_to = local_slot(46, 9)
+		service.reschedule_booking(first["name"], moved_to, by="Staff")
+		frappe.db.commit()
+		moved = [m for m in mails(first["name"]) if "zz-mail-renter@example.com" in m["to"]][-1]
+		R.check(
+			"rm a staff move: the mail says the new from and until, the same calendar event with a higher sequence",
+			moved["ics"] is not None
+			and moved["ics"].start == moved_to
+			and moved["ics"].end == moved_to + (end - start)
+			and moved["ics"].uid == uid
+			and moved["ics"].sequence > sequence
+			and "Until:" in moved["plain"],
+			(moved["ics"], uid, sequence),
+		)
+
+		# the reminder is before the START and shows the interval
+		queued = send.send_for(first["name"], "reminder")
+		frappe.db.commit()
+		reminder = [m for m in mails(first["name"]) if "Reminder" in m["subject"]]
+		R.check(
+			"rm the reminder of a confirmed rental shows From and Until",
+			bool(queued) and bool(reminder) and "Until:" in reminder[-1]["plain"],
+		)
+
+		# the customer page cannot move a rental; the slip, the Desk form, the reports
+		doc = frappe.get_doc("Booking", first["name"])
+		view = pages.booking_view(doc, "en")
+		slip = printing.foss_booking_slip(first["name"])
+		R.check(
+			"rm the customer page offers no move for a rental; the slip shows the date of the end and the billed hours",
+			view["can_move"] is False
+			and view["rental"]
+			and view["until"]
+			and slip["billed_hours"] == 77
+			and len(slip["until"]) > 8,
+			(view["can_move"], slip["billed_hours"], slip["until"]),
+		)
+		R.check(
+			"rm the Desk form computes the billed hours of a rental (77) and none for an appointment",
+			doc.billed_hours == 77,
+			doc.billed_hours,
+		)
+		zone = frappe.db.get_single_value("Booking Settings", "business_time_zone")
+		middle = moved_to + timedelta(days=1, hours=2)
+		local_day = middle.astimezone(__import__("zoneinfo").ZoneInfo(zone)).date().isoformat()
+		first_day = moved_to.astimezone(__import__("zoneinfo").ZoneInfo(zone)).date().isoformat()
+		_cols, rows, _msg = booking_list.execute(
+			frappe._dict(from_date=first_day, to_date=first_day, specialist=crane.name)
+		)[:3]
+		listed = [r for r in rows if r["name"] == first["name"]]
+		R.check(
+			"rm the Booking List has an End column for a rental",
+			bool(listed) and listed[0].get("end"),
+			listed,
+		)
+		_c, day_rows, _m = upcoming_day_list.execute(frappe._dict(date=local_day))[:3]
+		on = [r for r in day_rows if r["name"] == first["name"]]
+		R.check(
+			"rm the day list shows a rental that is on today (started days ago) with the date of its end",
+			bool(on) and " - " in on[0]["time"],
+			on,
+		)
+		_f, _l, load = load_by_specialist.load_rows(
+			frappe._dict(from_date=local_day, to_date=local_day, specialist=crane.name), zone
+		)
+		R.check(
+			"rm the load report counts one day of a multi-day rental in full (1440 min), not zero",
+			load and load[0]["booked"] == 1440,
+			load,
+		)
+
+		# a request that the owner turns down
+		second_start = local_slot(48, 9)
+		second = service.book(event.name, second_start, booker, end=second_start + timedelta(hours=6))
+		made["bookings"].append(second["name"])
+		frappe.db.commit()
+		service.cancel_booking(second["name"], by="Staff")
+		frappe.db.commit()
+		declined = [m for m in mails(second["name"]) if "zz-mail-renter@example.com" in m["to"]][-1]
+		R.check(
+			"rm turning down a waiting request (a staff cancel) sends the 'declined' wording",
+			"declined" in declined["subject"].lower() and declined["ics"] is None,
+			declined["subject"],
+		)
+		service.cancel_booking(first["name"], by="Staff")
+		frappe.db.commit()
+		cancelled = [m for m in mails(first["name"]) if "zz-mail-renter@example.com" in m["to"]][-1]
+		R.check(
+			"rm cancelling a confirmed rental is a plain cancellation with a CANCEL file",
+			"cancelled" in cancelled["subject"].lower() and cancelled["ics"] is not None,
+			cancelled["subject"],
+		)
+		R.check(
+			"rm the Booking class exposes the billed hours without a column", hasattr(Booking, "billed_hours")
+		)
+	finally:
+		frappe.db.rollback()
+		for name in made["bookings"]:
+			cells.delete_cells([name])
+			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
+		for name in made["events"]:
+			frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+		for name in made["people"]:
+			frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
+		set_settings(contact_email=keep or "", default_language=keep_language)
+		_purge_mail_of("zz-mail-renter@example.com")
+		frappe.db.sql("delete from `tabEmail Queue Recipient` where recipient = 'zz-owner@example.com'")
+		frappe.db.sql("delete from `tabEmail Queue` where message like '%zz-owner@example.com%'")
+		frappe.db.commit()

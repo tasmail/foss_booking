@@ -6,7 +6,7 @@ the time off.
 """
 
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from statistics import median
 
 from foss_booking.engine.slots import expand_windows, intersect_intervals, merge_intervals
@@ -54,6 +54,23 @@ def card(value, fieldtype, report, **route_options):
 def day_counts(counts):
 	"""`(day of the month, total)` per period: a short label that stays readable with thirty bars."""
 	return [(str(c["start"].day), c["total"]) for c in counts]
+
+
+def runs_over_days(start, end):
+	"""True when the local `end` is on a later day than the local `start` and is not just an appointment that ends
+	at midnight (`23:30-00:00` stays a time range; a rental of 24 hours or more always shows the date). Naive local datetimes."""
+	if end.date() <= start.date():
+		return False
+	return not (end.time() == time(0) and end - start < timedelta(days=1))
+
+
+def time_text(start, end):
+	"""`10:00-12:00`; `10:00 - 04.03 12:00` (the date of the end too, day.month) for a rental that runs over days.
+	`start`, `end` are `YYYY-MM-DD HH:MM`."""
+	first, last = (datetime.strptime(v, "%Y-%m-%d %H:%M") for v in (start, end))
+	if runs_over_days(first, last):
+		return f"{start[11:]} - {end[8:10]}.{end[5:7]} {end[11:]}"
+	return f"{start[11:]}-{end[11:]}"
 
 
 # --- periods -------------------------------------------------------------------------------------------------------
