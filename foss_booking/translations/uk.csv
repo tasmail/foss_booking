@@ -384,7 +384,7 @@ Enter a valid phone number.,Введіть дійсний номер телеф�
 Enter a valid date and time.,Введіть дійсну дату й час.
 The answers are not valid.,Відповіді недійсні.
 This service does not exist.,Такої послуги не існує.
-"A booking is changed with the buttons Approve, Reschedule booking, Cancel booking, Mark as completed and Mark as no-show; its status, time, specialist and seat cannot be edited.","Запис змінюється кнопками «Схвалити», «Перенести запис», «Скасувати запис», «Позначити як виконаний» і «Позначити як неявку»; його статус, час, спеціаліст і місце не редагуються."
+"A booking is changed with the buttons Approve, Reschedule booking, Cancel booking, Mark as completed and Mark as no-show; its status, time, specialist and seat cannot be edited.","Запис змінюють кнопками «Підтвердити», «Перенести запис», «Скасувати запис», «Позначити виконаним» і «Позначити неявку»; його статус, час, спеціаліста та місце редагувати не можна."
 E-mail not sent,Лист не надіслано
 An e-mail of this booking could not be queued; the booking itself is valid.,Лист цього запису не вдалося поставити в чергу; сам запис дійсний.
 Created (UTC),Створено (UTC)
