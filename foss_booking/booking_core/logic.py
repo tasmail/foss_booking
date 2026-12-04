@@ -50,7 +50,9 @@ TRANSITIONS = {
 	NO_SHOW: {COMPLETED},
 }
 TZ_RULES, LATE_PAYMENT = "tz_rules", "late_payment"
-MAX_CELLS = 300  # cells of one participant: a day is 288 and one more when the start is off the grid
+MAX_CELLS = (
+	9600  # cells of one participant: 33 days (a rental of 31 days with a day of buffer each side is 9504)
+)
 MAX_ROWS = 10_000  # the chunk size of `frappe.db.bulk_insert`: one booking must stay ONE statement
 COLLECTIVE_MODE = "collective"  # the engine's mode names (`rules.ENGINE_MODES`)
 DUPLICATE, DEADLOCK, TIMEOUT = "duplicate", "deadlock", "timeout"
@@ -129,7 +131,7 @@ def cell_starts(start, end):
 	first = start.replace(minute=start.minute - start.minute % CELL, second=0, microsecond=0)
 	count = -(-int((end - first).total_seconds()) // (CELL * 60))
 	if count > MAX_CELLS:
-		raise ValueError("a booking cannot block more than a day")
+		raise ValueError("a booking cannot block more than 9600 cells")
 	return [first + timedelta(minutes=CELL * index) for index in range(count)]
 
 

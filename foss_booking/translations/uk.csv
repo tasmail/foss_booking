@@ -646,3 +646,7 @@ Minimum hours must be at least 1.,Мінімум годин — щонаймен
 "The step must be a multiple of {cell} minutes, up to a day.",Крок має бути кратним {cell} хв і не більшим за добу.
 Maximum hours must be a whole number up to {hours}.,Максимум годин — ціле число до {hours}.
 Maximum hours must not be below the minimum.,Максимум годин не може бути меншим за мінімум.
+"An appointment has a fixed duration; a rental is by the hour, the customer picks the start and the end.",Запис має сталу тривалість; оренда погодинна: клієнт сам обирає початок і кінець.
+Appointment,Запис на прийом
+Booking mode,Тип запису
+Rental,Оренда

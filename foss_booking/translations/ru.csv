@@ -646,3 +646,7 @@ Minimum hours must be at least 1.,Минимум часов — не менее 
 "The step must be a multiple of {cell} minutes, up to a day.",Шаг должен быть кратен {cell} мин и не больше суток.
 Maximum hours must be a whole number up to {hours}.,Максимум часов — целое число до {hours}.
 Maximum hours must not be below the minimum.,Максимум часов не может быть меньше минимума.
+"An appointment has a fixed duration; a rental is by the hour, the customer picks the start and the end.",Запись имеет фиксированную длительность; аренда почасовая: клиент сам выбирает начало и конец.
+Appointment,Запись на приём
+Booking mode,Тип записи
+Rental,Аренда

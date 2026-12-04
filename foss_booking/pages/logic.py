@@ -492,9 +492,12 @@ def group_by_day(slots, zone_name):
 def duration_text(minutes, language):
 	"""`30 min`, `1 h`, `1 h 30 min` in the language."""
 	text = STRINGS.get(language) or STRINGS["en"]
-	hours, rest = divmod(int(minutes or 0), 60)
-	parts = ([text["hours"].format(n=hours)] if hours else []) + (
-		[text["minutes"].format(n=rest)] if rest or not hours else []
+	days, minutes = divmod(int(minutes or 0), 1440)
+	hours, rest = divmod(minutes, 60)
+	parts = (
+		([text["days"].format(n=days)] if days else [])
+		+ ([text["hours"].format(n=hours)] if hours else [])
+		+ ([text["minutes"].format(n=rest)] if rest or not (hours or days) else [])
 	)
 	return " ".join(parts)
 

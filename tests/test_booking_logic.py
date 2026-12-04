@@ -121,8 +121,10 @@ def test_an_empty_or_huge_range_is_refused():
 	with pytest.raises(ValueError):
 		logic.cell_starts(D, D)
 	with pytest.raises(ValueError):
-		logic.cell_starts(D, D + timedelta(days=2))
+		logic.cell_starts(D, D + timedelta(days=34))
 	assert len(logic.cell_starts(D, D + timedelta(days=1))) == 288
+	assert len(logic.cell_starts(D, D + timedelta(hours=744))) == 8928  # the longest rental
+	assert len(logic.cell_starts(D, D + timedelta(days=33))) == 9504
 
 
 def test_cells_of_all_participants_are_in_one_fixed_order():

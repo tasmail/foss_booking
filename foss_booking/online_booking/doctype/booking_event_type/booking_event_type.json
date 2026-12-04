@@ -26,6 +26,7 @@
   "location_text",
   "video_link",
   "team_section",
+  "booking_mode",
   "assignment",
   "confirm_mode",
   "specialists",
@@ -170,6 +171,15 @@
    "fieldname": "team_section",
    "fieldtype": "Section Break",
    "label": "Specialists"
+  },
+  {
+   "fieldname": "booking_mode",
+   "fieldtype": "Select",
+   "label": "Booking mode",
+   "options": "Appointment\nRental",
+   "default": "Appointment",
+   "in_standard_filter": 1,
+   "description": "An appointment has a fixed duration; a rental is by the hour, the customer picks the start and the end."
   },
   {
    "fieldname": "assignment",

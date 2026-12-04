@@ -299,9 +299,10 @@ def check_team(assignment, members, published=False):
 				raise RuleError(MSG_TEAM_CAPACITY, specialist=specialist, seats=capacity)
 
 
-def check_schedule_chosen(schedule):
-	"""A specialist has exactly one schedule (plan 1.2: no date-range rows in this release)."""
-	if not schedule:
+def check_schedule_chosen(schedule, kind="Person"):
+	"""A person has exactly one schedule (plan 1.2: no date-range rows in this release); a Resource (a machine) may have
+	none and is then available round the clock."""
+	if not schedule and kind != "Resource":
 		raise RuleError(MSG_NO_SCHEDULE)
 
 

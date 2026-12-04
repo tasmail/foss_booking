@@ -19,7 +19,7 @@ class BookingSpecialist(Document):
 	def validate(self):
 		prepare_slug(self)
 		with rule_errors():
-			check_schedule_chosen(self.schedule)
+			check_schedule_chosen(self.schedule, self.kind)
 			check_minutes(label(self, "capacity"), self.capacity, positive=True, maximum=MAX_CAPACITY)
 			check_specialist_seats(
 				self.name, self.capacity, [] if self.is_new() else self.collective_services()
