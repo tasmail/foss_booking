@@ -562,17 +562,46 @@ def scenario_rc():
 			and frappe.db.count("Booking Slot Cell", {"booking": made["booking"]}) == 7 * 24 * 12,
 			(row, frappe.db.count("Booking Slot Cell", {"booking": made["booking"]})),
 		)
+		# the cost of the longest rental (31 days, a day of buffer each side): the insert, and the delete + insert that
+		# the confirmation by e-mail does again; the numbers are in the detail of the check (budget: 5 s each)
+		import time as clock
+
+		long_start = local_slot(20, 9)
+		long_end = long_start + timedelta(hours=744)
+		made["long"] = service.book(event.name, long_start, booker)["name"]
+		frappe.db.commit()
+		cells.delete_cells([made["long"]])
+		low, high = logic.to_db(long_start - timedelta(days=1)), logic.to_db(long_end + timedelta(days=1))
+		began = clock.perf_counter()
+		cells.insert_cells(made["long"], [(crane.name, 1)], low, high)
+		frappe.db.commit()
+		insert_seconds = clock.perf_counter() - began
+		began = clock.perf_counter()
+		cells.delete_cells([made["long"]])
+		cells.insert_cells(made["long"], [(crane.name, 1)], low, high)
+		frappe.db.commit()
+		rewrite_seconds = clock.perf_counter() - began
+		rows = frappe.db.count("Booking Slot Cell", {"booking": made["long"]})
+		R.check(
+			f"rc a 31-day rental: {rows} cells, insert {insert_seconds:.2f} s, delete and insert again {rewrite_seconds:.2f} s",
+			rows == 33 * 24 * 12 and insert_seconds < 5 and rewrite_seconds < 5,
+			(rows, insert_seconds, rewrite_seconds),
+		)
+		print(
+			f"TIMING 31-day rental: {rows} cells, insert {insert_seconds:.3f}s, rewrite {rewrite_seconds:.3f}s"
+		)
 		tzrecheck.recheck_future_bookings()
 		R.check(
 			"rc the daily time-zone re-check leaves the length of a rental alone",
 			frappe.db.get_value("Booking", made["booking"], "duration_minutes") == 7 * 24 * 60,
 		)
 	finally:
-		if made.get("booking"):
-			cells.delete_cells([made["booking"]])
-			frappe.delete_doc(
-				"Booking", made["booking"], force=True, ignore_permissions=True, delete_permanently=True
-			)
+		for key in ("booking", "long"):
+			if made.get(key):
+				cells.delete_cells([made[key]])
+				frappe.delete_doc(
+					"Booking", made[key], force=True, ignore_permissions=True, delete_permanently=True
+				)
 		frappe.delete_doc("Booking Event Type", event.name, force=True, ignore_permissions=True)
 		frappe.delete_doc("Booking Specialist", crane.name, force=True, ignore_permissions=True)
 		_purge_mail_of("zz-rent@example.com")
