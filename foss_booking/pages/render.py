@@ -424,19 +424,20 @@ def _manage_page(lang, view, notice="", error="", action="", status=200, picker=
 
 
 def _reschedule_picker(view, params, lang):
+	"""The picker of the manage page. Its month and day controls are POST buttons that carry the booking number and the
+	token in the form (never in an address), so they work without a script; a month button (`goto`) or a day button
+	(`pick`) says what to show."""
 	event = frappe.get_cached_doc("Booking Event Type", view["slug"])
 	specialist = view["specialist"] if event.assignment == "Customer chooses" else None
-	query = {"lang": lang}
-	return service.picker(
-		event,
-		specialist,
-		params.get("month"),
-		params.get("day"),
-		view["zone"],
-		lang,
-		query=query,
-		form="fb-move",
+	goto = params.get("goto")
+	month = goto or params.get("month")
+	day = None if goto else (params.get("pick") or params.get("day"))
+	picker = service.picker(
+		event, specialist, month, day, view["zone"], lang, query={"lang": lang}, form="fb-move"
 	)
+	picker["post"] = {"id": view["public_id"], "t": view["token"], "lang": lang, "do": "reschedule"}
+	picker["post_action"] = f"/{service.route()}/manage"
+	return picker
 
 
 def route_manage(params, lang, post):
@@ -568,7 +569,7 @@ def _data_page(lang, path, step, answer=""):
 	return page, chrome
 
 
-def _error_page(lang, status, message, back="", label=""):
+def _error_page(lang, status, message, code="", back="", label=""):
 	chrome = _chrome(lang, logic.TOKEN, False, _("Something went wrong"), path="/" + service.route())
 	page = Page(
 		"booking/error.html",
@@ -576,8 +577,14 @@ def _error_page(lang, status, message, back="", label=""):
 		kind=logic.TOKEN,
 		heading=_("Something went wrong") if status >= 500 else _("This page is not available"),
 		message=message,
-		back=back or f"/{service.route()}?lang={lang}",
-		back_label=label or _("Back to the booking page"),
+		back=back
+		or (
+			f"/{service.route()}/new-link?lang={lang}"
+			if code == "invalid_link"
+			else f"/{service.route()}?lang={lang}"
+		),
+		back_label=label
+		or (_("Ask for a new link") if code == "invalid_link" else _("Back to the booking page")),
 	)
 	return page, chrome
 
@@ -638,12 +645,12 @@ class BookingPageRenderer(BaseRenderer):
 		try:
 			return self._respond(*dispatch(self.path))
 		except PublicError as err:
-			failure = (err.status, err.message)
+			failure = (err.status, err.message, err.code)
 		except Exception:  # noqa: BLE001 - a stack trace is never shown; the Error Log has it
 			frappe.db.rollback()
 			frappe.log_error(title="Booking: public page failed")
 			frappe.db.commit()
-			failure = (500, _("The booking system could not answer. Please try again in a moment."))
+			failure = (500, _("The booking system could not answer. Please try again in a moment."), "")
 		return self._respond(*_error_page(service.request_language(_params().get("lang")), *failure))
 
 	def _respond(self, result, chrome):

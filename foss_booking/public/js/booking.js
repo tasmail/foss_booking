@@ -117,11 +117,11 @@
 
 	/* one tab stop in the calendar (the selected day, else the first); the arrow keys move inside it */
 	function roving(active) {
-		var days = Array.prototype.slice.call(document.querySelectorAll("a[data-fb-day].fb-day"));
+		var days = Array.prototype.slice.call(document.querySelectorAll(".fb-day[data-fb-day]"));
 		if (!days.length) {
 			return;
 		}
-		var keep = active || document.querySelector("a.fb-day.is-selected") || days[0];
+		var keep = active || document.querySelector(".fb-day.is-selected") || days[0];
 		days.forEach(function (link) {
 			link.setAttribute("tabindex", link === keep ? "0" : "-1");
 		});
@@ -206,7 +206,7 @@
 	}
 
 	document.addEventListener("click", function (event) {
-		var link = event.target.closest && event.target.closest("a[data-fb-month], a[data-fb-day]");
+		var link = event.target.closest && event.target.closest("a[data-fb-month], a[data-fb-day], button[data-fb-month], button[data-fb-day]");
 		if (!link || !picker() || event.metaKey || event.ctrlKey || event.shiftKey || event.button) {
 			return;
 		}
@@ -228,12 +228,12 @@
 
 	/* the arrow keys move between the days that have free times; Page Up and Page Down change the month */
 	document.addEventListener("keydown", function (event) {
-		var day = event.target.closest && event.target.closest("a[data-fb-day].fb-day");
+		var day = event.target.closest && event.target.closest(".fb-day[data-fb-day]");
 		if (!day) {
 			return;
 		}
 		if (event.key === "PageUp" || event.key === "PageDown") {
-			var month = document.querySelector('a.fb-nav[data-fb-dir="' + (event.key === "PageUp" ? "prev" : "next") + '"]');
+			var month = document.querySelector('.fb-nav[data-fb-dir="' + (event.key === "PageUp" ? "prev" : "next") + '"]');
 			if (month) {
 				event.preventDefault();
 				month.click();
@@ -246,13 +246,13 @@
 		var found = null;
 		if (event.key in steps) {
 			for (var index = here + steps[event.key]; index >= 0 && index < cells.length; index += steps[event.key]) {
-				found = cells[index].querySelector("a[data-fb-day]");
+				found = cells[index].querySelector("[data-fb-day]");
 				if (found) {
 					break;
 				}
 			}
 		} else if (event.key === "Home" || event.key === "End") {
-			var days = Array.prototype.slice.call(document.querySelectorAll("a[data-fb-day].fb-day"));
+			var days = Array.prototype.slice.call(document.querySelectorAll(".fb-day[data-fb-day]"));
 			found = event.key === "Home" ? days[0] : days[days.length - 1];
 		} else {
 			return;

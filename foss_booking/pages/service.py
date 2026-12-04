@@ -50,9 +50,7 @@ LIMITS = {  # kind: (requests, seconds) per client address
 	"data": (10, 3600),
 }
 REQUESTABLE = (booking_logic.PENDING_CONFIRMATION, booking_logic.CONFIRMED)
-LISTED_BOOKINGS = (
-	10  # the "your bookings" page renews and shows at most this many open bookings of an address
-)
+LISTED_BOOKINGS = 10  # open bookings of an address shown and renewed at once
 LINKS_TTL = 24 * 3600  # the one-time address of the "your bookings" mail works for one day
 FIELDS = {  # the message of a refused booking -> the form field it is about
 	MSG_NAME: "name",
@@ -661,6 +659,7 @@ def open_bookings(email_hash, public_id=""):
 			"end_utc",
 			"erasure_status",
 			"booker_email",
+			"booker_email_hash",
 			"booker_name",
 		],
 		order_by="start_utc",
@@ -687,6 +686,10 @@ def process_link_request(public_id, email_hash, language=None):
 		return 0
 	cap = settings().max_mails_per_recipient_per_day or 6
 	if not hit("link", subject=f"mail:{email_hash}", limit=cap, seconds=24 * 3600):
+		return 0
+	if not send._within_rate_limit(
+		rows[0], settings()
+	):  # the link mail counts in the same daily cap as every mail
 		return 0
 	nonce, nonce_hash = privacy_logic.new_link_token()
 	frappe.cache().set_value(

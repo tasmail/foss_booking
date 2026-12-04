@@ -24,7 +24,7 @@ FIXED = {
 	"business_name": "Acme Studio",
 	"contact_email": "hello@example.com",
 	"footer_text": "Open Monday to Friday",
-	"brand_colour": "#b3261e",
+	"brand_colour": "",
 	"base": BASE,
 	"zone": "Europe/Kyiv",
 	"now": NOW,

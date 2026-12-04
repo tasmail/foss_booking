@@ -120,6 +120,7 @@ def app_text(*parts):
 
 def reset_counters():
 	frappe.cache().delete_keys("foss_booking:public:")
+	frappe.cache().delete_keys("foss_booking:mails:")
 
 
 def hidden(html, form_id):
@@ -1040,6 +1041,45 @@ def scenario_pd():
 		and 'form="fb-move"' in picker.text
 		and frappe.db.get_value("Booking", mname, "start_utc") is not None,
 	)
+	# N3: the picker of the manage page works without a script: its month and day controls POST the booking
+	nj = confirmed_booking("pd5", 8, 9)
+	state = {"id": nj["public_id"], "t": nj["token"], "do": "reschedule", "lang": "en"}
+	first = http_call("POST", "/book/manage", state)
+	month = re.search(r'data-month="(\d{4}-\d{2})"', first.text).group(1)
+	nxt = re.search(r'name="goto" value="(\d{4}-\d{2})" data-fb-month="[^"]+" data-fb-dir="next"', first.text)
+	R.check(
+		"pd the reschedule picker has POST buttons (month and day), and no address with the token in it",
+		bool(nxt)
+		and 'name="pick"' in first.text
+		and not re.search(r'href="[^"]*(\bt=|#id=)', first.text)
+		and "?month=" not in first.text,
+		first.status,
+	)
+	second = http_call("POST", "/book/manage", {**state, "goto": nxt.group(1), "month": month})
+	R.check(
+		"pd the month button shows the next month (the booking and the token kept in the form)",
+		second.status == 200
+		and f'data-month="{nxt.group(1)}"' in second.text
+		and 'name="pick"' in second.text
+		and f'value="{nj["public_id"]}"' in second.text,
+		second.status,
+	)
+	day = re.search(r'name="pick" value="(\d{4}-\d{2}-\d{2})"', second.text).group(1)
+	third = http_call("POST", "/book/manage", {**state, "pick": day, "month": nxt.group(1)})
+	slots = re.findall(r'name="start" value="([0-9TZ:-]+)"', third.text)
+	R.check(
+		"pd the day button shows the times of that day",
+		third.status == 200 and len(slots) > 3 and day in third.text,
+		(third.status, len(slots)),
+	)
+	before_move = frappe.db.get_value("Booking", nj["name"], "start_utc")
+	moved_nj = http_call("POST", "/book/manage", {**state, "do": "reschedule_confirm", "start": slots[2]})
+	frappe.db.rollback()
+	R.check(
+		"pd the no-JS reschedule end to end: another month, another day, a time, confirm: the booking moved",
+		moved_nj.status == 200 and frappe.db.get_value("Booking", nj["name"], "start_utc") != before_move,
+		moved_nj.status,
+	)
 	target = page_time(8, 14)
 	R.check(
 		"pd a wrong token cannot move the booking",
@@ -1317,6 +1357,27 @@ def scenario_pe():
 	)
 	del hashlib
 	# the cap blocks the mail: nothing changes
+	# S-low: the link mail counts in the SAME daily cap as every mail of the address
+	from foss_booking.notify import send as notify_send
+
+	set_settings(max_mails_per_recipient_per_day=6)
+	reset_counters()
+	frappe.db.rollback()
+	row = frappe.get_doc("Booking", name)
+	for _ in range(5):  # five booking mails today
+		notify_send._within_rate_limit(row, frappe.get_cached_doc("Booking Settings"))
+	shared = [pages.process_link_request("", digest, "en") for _ in range(4)]
+	R.check(
+		"pe five booking mails and the cap 6: only ONE link mail the same day, then none (the separate link counter is an extra limit)",
+		shared == [1, 0, 0, 0] and token_hashes(names) == after,
+		shared,
+	)
+	dead = http_call("POST", "/book/my-bookings/" + "a" * 43, {"lang": "en"})
+	R.check(
+		"pe the dead one-time address page offers to ask for a new link (neutral, the same for any dead address)",
+		dead.status == 404 and "/book/new-link?lang=en" in dead.text and "Ask for a new link" in dead.text,
+		dead.status,
+	)
 	set_settings(max_mails_per_recipient_per_day=2)
 	reset_counters()
 	frappe.db.rollback()

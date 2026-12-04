@@ -294,6 +294,17 @@ def test_the_finished_booking_address_is_signed_and_bound_to_the_service():
 	assert logic.check_done("other", value, "haircut") is None
 	assert logic.check_done("secret", value.replace("hold", "ok", 1), "haircut") is None
 	assert logic.check_done("secret", value.replace("abcd2345wxyz", "other"), "haircut") is None
+	assert (
+		logic.sign_done("secret", "haircut", "ok", 1, "A-b.c d!").split(".")[2] == "bcd"
+	)  # letters and digits only
+	for odd in (
+		"A-b",
+		"x" * 21,
+		"a b",
+		"é",
+	):  # even with a genuine mac, a number outside the charset is refused
+		mac = logic._mac("secret", 5, f"done:haircut:hold:{odd}")
+		assert logic.check_done("secret", f"hold.5.{odd}.{mac}", "haircut") is None, odd
 	for broken in (
 		None,
 		"",
@@ -334,3 +345,29 @@ def test_the_default_danger_tone_is_far_from_the_default_brand_in_hue_and_keeps_
 		gap = abs(hue(defaults[mode]["brand"]) - hue(defaults[mode]["danger"]))
 		assert min(gap, 360 - gap) >= 25, (mode, gap)
 	assert not tokens.failing_pairs(defaults)
+
+
+def test_the_lost_link_page_lists_at_most_ten_bookings_and_shares_the_daily_mail_cap():
+	service = read(strings.PACKAGE / "pages" / "service.py")
+	assert re.search(r"^LISTED_BOOKINGS = 10\b", service, re.MULTILINE)
+	assert "[:LISTED_BOOKINGS]" in service  # the cap is applied to the rows
+	job = service[service.index("def process_link_request") : service.index("def my_bookings")]
+	assert "send._within_rate_limit(" in job and job.index("_within_rate_limit") < job.index(
+		"send_bookings_link"
+	)
+
+
+def test_the_pickers_of_the_manage_page_post_the_booking_and_never_put_the_token_in_an_address():
+	picker = read(TEMPLATES[0].parent / "_picker.html")
+	for needle in ('name="goto"', 'name="pick"', "hidden(p.post)", 'data-month="{{ p.month }}"'):
+		assert needle in picker
+	render = read(strings.PACKAGE / "pages" / "render.py")
+	reschedule = render[render.index("def _reschedule_picker") : render.index("def route_manage")]
+	assert 'picker["post"]' in reschedule and 'picker["post_action"]' in reschedule
+	assert "href" not in reschedule.replace("post_action", "")  # no address is built from the token there
+
+
+def test_a_dead_one_time_address_offers_a_new_link_and_the_other_errors_the_booking_page():
+	render = read(strings.PACKAGE / "pages" / "render.py")
+	error_page = render[render.index("def _error_page") : render.index("def embed_script")]
+	assert error_page.count('code == "invalid_link"') == 2 and "new-link" in error_page

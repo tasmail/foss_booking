@@ -542,16 +542,38 @@ legend {
 	font-variant-numeric: tabular-nums;
 }
 
-a.fb-day {
+a.fb-day,
+button.fb-day {
 	color: var(--fb-brand-text);
 	font-weight: 700;
 	border: 1px solid var(--fb-brand-text);
 }
 
-a.fb-day.is-selected {
+a.fb-day.is-selected,
+button.fb-day.is-selected {
 	background: var(--fb-brand);
 	border-color: var(--fb-brand);
 	color: var(--fb-on-brand);
+}
+
+button.fb-day,
+button.fb-nav {
+	font: inherit;
+	cursor: pointer;
+	background: none;
+}
+
+button.fb-day {
+	width: 100%;
+	padding: 0;
+}
+
+button.fb-nav {
+	border: 0;
+}
+
+.fb-calform {
+	margin: 0;
 }
 
 .fb-day.is-off {
