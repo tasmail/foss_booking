@@ -94,3 +94,51 @@ def test_the_public_rental_page_names_the_rate_of_the_quote():
 	service = read("pages/service.py")
 	body = service[service.index("def rental_from_text") : service.index("def _service_row")]
 	assert "rates.rate_of(event)" in body and "event.price" not in body
+
+
+def test_a_route_that_the_script_cannot_frame_gets_the_plain_link_only(frappe):
+	for route in ("a/b", "shop.v2", ""):
+		html = webshop.marker("crane", route, "en")
+		assert "foss-rental-link" in html and "data-foss-rental" not in html and "<script" not in html
+	assert "data-foss-rental" in webshop.marker("crane", "book-now_1", "en")
+
+
+def test_the_hook_adds_the_marker_once(frappe, monkeypatch):
+	import sys
+
+	monkeypatch.setitem(
+		sys.modules,
+		"foss_booking.pages.service",
+		types.SimpleNamespace(is_enabled=lambda: True, route=lambda: "book"),
+	)
+	monkeypatch.setattr(webshop, "rental_slug", lambda code: "crane")
+	frappe.local.lang = "en"
+	data = {"item_code": "CRANE", "website_content": ""}
+	item = types.SimpleNamespace(
+		doctype="Website Item", website_content="", get=lambda k, d=None: data.get(k, d)
+	)
+	item.get = lambda k, d=None: item.website_content if k == "website_content" else data.get(k, d)
+	webshop.mark_rental_item({"doc": item})
+	webshop.mark_rental_item({"doc": item})
+	assert item.website_content.count("data-foss-rental") == 1
+
+
+def test_a_saved_or_deleted_rental_service_makes_the_cached_pages_again(monkeypatch):
+	import sys
+
+	calls = []
+	fake = types.ModuleType("frappe.website.utils")
+	fake.clear_website_cache = lambda *a, **k: calls.append(1)
+	monkeypatch.setitem(sys.modules, "frappe.website.utils", fake)
+	webshop.clear_product_pages(types.SimpleNamespace(), "on_update")
+	webshop.clear_product_pages(types.SimpleNamespace(), "on_trash")
+	assert len(calls) == 2
+	hooks = read("hooks.py")
+	events = hooks[hooks.index('"Booking Event Type": {') :]
+	assert '"on_update": "foss_booking.webshop.clear_product_pages"' in events
+	assert '"on_trash": "foss_booking.webshop.clear_product_pages"' in events
+
+
+def test_our_assets_are_not_loaded_on_every_page():
+	hooks = read("hooks.py")
+	assert "web_include_js" not in hooks and "web_include_css" not in hooks  # only the marker loads them

@@ -2538,7 +2538,7 @@ def scenario_ww():
 					"Item Price",
 					item_code=code,
 					price_list="Test USD List",
-					price_list_rate=7,
+					price_list_rate=7000 if code.endswith("CRANE") else 7,
 					currency="USD",
 				)
 				web = make_website_item(item, save=False)
@@ -2589,11 +2589,21 @@ def scenario_ww():
 				and "rental_widget" not in ordinary.text,
 				ordinary.status,
 			)
-			public = m4.http_call("GET", f"/book/{event.name}?lang=en").text
+			seen = {}
+			for label, path in (
+				("page", f"/book/{event.name}?lang=en"),
+				("embed", f"/book/embed/{event.name}?lang=en"),
+				("list", "/book?lang=en"),
+				("embed list", "/book/embed?lang=en"),
+			):
+				seen[label] = m4.http_call("GET", path).text.replace("\u00a0", " ")
 			R.check(
-				"ww the public rental page and the product page show the same hourly price (the Item Price, not the price field)",
-				"7 USD per hour" in public and "1 USD per hour" not in public,
-				public[public.find("from ") : public.find("from ") + 40],
+				"ww every renderer (page, embed page, list, embed list) names the Item Price, 7 000 USD per hour, never the price field",
+				all("7 000 USD per hour" in text and "1 USD per hour" not in text for text in seen.values()),
+				{
+					k: [line.strip() for line in v.splitlines() if "per hour" in line][:2]
+					for k, v in seen.items()
+				},
 			)
 			frappe.db.set_value("Booking Event Type", event.name, "is_published", 0)
 			frappe.db.commit()

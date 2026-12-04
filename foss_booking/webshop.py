@@ -14,6 +14,9 @@ import frappe
 from frappe import _
 
 SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+ROUTE = re.compile(
+	r"^[A-Za-z0-9_-]+$"
+)  # the form is framed only for a plain one-word public route (the script checks the same)
 LANGUAGES = ("uk", "ru", "en")
 ASSET_PATH = "/assets/foss_booking"
 
@@ -38,10 +41,14 @@ def marker(slug, route, lang):
 	page = f"{base}/{slug}?lang={lang}"
 	frame = f"{base}/embed/{slug}?lang={lang}"
 	title = _("Request this machine")
+	link = f'<p class="foss-rental-link"><a class="btn btn-primary" href="{escape(page)}">{escape(title)}</a></p>'
+	if not ROUTE.match(
+		route
+	):  # a public route with a slash or a dot: the plain link only, no script is loaded
+		return f'<div class="foss-rental">{link}</div>'
 	return (
 		f'<div class="foss-rental" data-foss-rental data-frame="{escape(frame)}" '
-		f'data-title="{escape(title)}">'
-		f'<p class="foss-rental-link"><a class="btn btn-primary" href="{escape(page)}">{escape(title)}</a></p></div>'
+		f'data-title="{escape(title)}">{link}</div>'
 		f'<link rel="stylesheet" href="{ASSET_PATH}/css/rental_widget.css">'
 		f'<script src="{ASSET_PATH}/js/rental_widget.js" defer></script>'
 	)
@@ -56,6 +63,8 @@ def mark_rental_item(context):
 
 	if not service.is_enabled():
 		return
+	if "foss-rental" in (doc.get("website_content") or ""):
+		return  # the hook ran twice on this document
 	slug = rental_slug(doc.get("item_code"))
 	if slug:
 		doc.website_content = (doc.get("website_content") or "") + marker(
