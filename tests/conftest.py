@@ -77,6 +77,9 @@ class _Db:
 	def get_single_value(self, doctype, field):
 		return self.fake.values.get((doctype, doctype, field))
 
+	def set_single_value(self, doctype, field, value):
+		self.fake.values[(doctype, doctype, field)] = value
+
 	def escape(self, value):
 		return "'" + str(value) + "'"
 

@@ -220,3 +220,13 @@ def test_the_notice_and_the_snapshot_use_what_the_booking_stored():
 	assert (row["price_snapshot"], row["rate_snapshot"], row["rental_billable_hours"]) == (21000, 7000, 3)
 	plain = booking_values()[1]
 	assert (plain["rate_snapshot"], plain["rental_billable_hours"]) == (0, 0)
+
+
+def test_install_and_migrate_store_the_type_of_the_price_list_link():
+	import frappe
+
+	from foss_booking import install
+
+	install.ensure_price_list_type()
+	assert frappe.db.get_single_value("Booking Settings", "rental_price_list_doctype") == "Price List"
+	assert "ensure_price_list_type()" in Path(install.__file__).read_text().split("def after_migrate")[1]
