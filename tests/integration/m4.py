@@ -518,6 +518,7 @@ def scenario_pa():
 	own = insert("Web Page", title="ZZ shadow", route="book", published=1, main_section="x")
 	frappe.db.commit()
 	frappe.local.message_log = []
+	frappe.local.lang = "en"
 	doc = frappe.get_doc("Booking Settings")
 	doc.save(ignore_permissions=True)
 	said = " ".join(str(m) for m in frappe.local.message_log)
