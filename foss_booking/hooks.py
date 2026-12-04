@@ -9,6 +9,9 @@ app_license = "mit"
 
 required_apps = ["frappe"]
 
+# The kit (`website_kit`) reads this to put "Online booking" in its menu; see `integration.py`.
+website_kit_partners = "foss_booking.integration.kit_contribution"
+
 after_install = ["foss_booking.install.after_install"]
 after_migrate = ["foss_booking.install.after_migrate"]
 

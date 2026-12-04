@@ -36,6 +36,7 @@ import frappe
 
 from foss_booking.booking_core import logic
 from foss_booking.design import tokens as design
+from foss_booking.integration import effective_colour
 from foss_booking.notify import content, layout
 from foss_booking.rules import KINDS, LANGUAGES
 
@@ -162,7 +163,11 @@ def _design(settings, language):
 	default language when this one is empty)."""
 	base = frappe.utils.get_url()
 	tokens = design.apply_brand(
-		design.default_tokens(), settings.brand_colour, settings.logo, settings.business_name, base
+		design.default_tokens(),
+		effective_colour(settings.brand_colour),
+		settings.logo,
+		settings.business_name,
+		base,
 	)
 	texts = {code: settings.get(f"footer_text_{code}") for code in LANGUAGES}
 	return tokens, content.pick_footer(texts, language, settings.default_language)

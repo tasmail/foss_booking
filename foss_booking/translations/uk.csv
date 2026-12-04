@@ -630,3 +630,5 @@ The confirmation was not understood.,Підтвердження не розпі�
 The number the customer sees on the booking page and in the mails.,"Номер, який клієнт бачить на сторінці запису та в листах."
 Only a cancelled or completed booking can be deleted.,Видалити можна лише скасований або виконаний запис.
 Reschedule booking,Перенести запис
+Switched on at the first install when ERPNext is installed; later changes are yours.,"Увімкнено під час першого встановлення, якщо встановлено ERPNext; подальші зміни ваші."
+Online booking,Запис онлайн

@@ -6,6 +6,7 @@ import frappe
 from frappe import _
 
 from foss_booking.engine.tz import first_instant, load_zone, next_day_start
+from foss_booking.integration import effective_colour
 from foss_booking.notify.content import pick_footer
 from foss_booking.notify.sample import sample_mail
 from foss_booking.preview_core import OVERRIDE_KEYS, preview
@@ -194,6 +195,7 @@ def preview_email(kind="confirmation", language=None, brand_colour=None, logo=No
 	texts = {**saved, **(frappe.parse_json(footers) if footers else {})}
 	with rule_errors():
 		check_brand_colour(colour)
+		colour = effective_colour(colour)  # an empty colour resolves like the pages do
 		check_logo(picture, picture and frappe.db.get_value("File", {"file_url": picture}, "file_size"))
 	mail = sample_mail(
 		kind,

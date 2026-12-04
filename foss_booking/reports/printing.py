@@ -9,6 +9,7 @@ from frappe import _
 
 from foss_booking.design import tokens as design
 from foss_booking.engine.tz import load_zone
+from foss_booking.integration import effective_colour
 from foss_booking.notify import layout
 from foss_booking.reports import data, logic
 
@@ -23,7 +24,7 @@ def _look(settings):
 	"""`(logo, accent)`: the owner's logo (an https address or none) and the brand colour made readable on white."""
 	tokens = design.apply_brand(
 		design.default_tokens(),
-		settings.brand_colour,
+		effective_colour(settings.brand_colour),
 		settings.logo,
 		settings.business_name,
 		frappe.utils.get_url(),

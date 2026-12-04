@@ -396,7 +396,8 @@
    "fieldname": "create_lead",
    "fieldtype": "Check",
    "label": "Create a Lead for a confirmed booker",
-   "default": "0"
+   "default": "0",
+   "description": "Switched on at the first install when ERPNext is installed; later changes are yours."
   },
   {
    "fieldname": "create_invoice_for_paid",

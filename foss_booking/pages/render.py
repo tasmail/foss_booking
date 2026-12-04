@@ -23,6 +23,7 @@ from werkzeug.wrappers import Response
 
 from foss_booking.design import tokens as design
 from foss_booking.engine.tz import UTC
+from foss_booking.integration import effective_colour
 from foss_booking.notify import content, layout
 from foss_booking.pages import logic, service
 from foss_booking.pages.service import PublicError
@@ -98,7 +99,9 @@ def _chrome(
 	"""The context every template shares: the design tokens, the brand, the language links, the headers inputs."""
 	s = service.settings()
 	base = frappe.utils.get_url()
-	tokens = design.apply_brand(design.default_tokens(), s.brand_colour, s.logo, s.business_name, base)
+	tokens = design.apply_brand(
+		design.default_tokens(), effective_colour(s.brand_colour), s.logo, s.business_name, base
+	)
 	prefix = "/" + service.route()
 	origins = logic.clean_origins([row.origin for row in s.embed_allowed_origins])
 	query = {key: value for key, value in (query or {}).items() if key in KEEP and value}

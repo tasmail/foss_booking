@@ -101,6 +101,8 @@ def _make_frappe():
 	fake.translated = {}
 	fake.inserted, fake.saved, fake.rows, fake.values, fake.docs = [], [], {}, {}, {}
 	fake.roles = []
+	fake.apps = []
+	fake.get_installed_apps = lambda: fake.apps
 
 	def throw(message, exc=None):
 		raise (exc or ValidationError)(message)
@@ -138,7 +140,7 @@ FRAPPE = _make_frappe()
 @pytest.fixture(autouse=True)
 def frappe():
 	FRAPPE.db.roles.clear()
-	for name in ("inserted", "saved", "roles"):
+	for name in ("inserted", "saved", "roles", "apps"):
 		getattr(FRAPPE, name).clear()
 	for name in ("rows", "values", "docs", "translated"):
 		getattr(FRAPPE, name).clear()

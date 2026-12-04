@@ -52,6 +52,14 @@ class BookingSettings(Document):
 				raise RuleError(MSG_ROUTE_RESERVED, route=self.public_route)
 			warn(MSG_ROUTE_SHADOWS, route=self.public_route)
 
+	def on_update(self):
+		"""Pages of the website (the menu of `website_kit` holds the link) are cached: drop them when the link changes.
+		`bench` or `db_set` edits do not run this; clear the website cache by hand after them."""
+		if any(self.has_value_changed(name) for name in ("enabled", "public_route", "allow_indexing")):
+			from frappe.website.utils import clear_website_cache
+
+			clear_website_cache()
+
 	def validate(self):
 		with rule_errors():
 			if self.business_time_zone:

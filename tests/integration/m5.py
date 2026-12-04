@@ -381,3 +381,99 @@ def scenario_sr():
 	frappe.delete_doc("Booking", name, force=True, delete_permanently=True)
 	frappe.db.commit()
 	R.check("sr a cancelled booking can be deleted", not frappe.db.exists("Booking", name))
+
+
+def scenario_ik():
+	"""The kit hooks: the colour default (explicit wins, kit fills an empty one, a broken kit changes nothing), the
+	menu entry for the kit, and the website cache that is cleared when the link changes."""
+	from common import set_settings
+
+	from foss_booking import integration
+	from foss_booking.design import tokens
+	from foss_booking.notify import send
+	from foss_booking.pages import render
+
+	frappe.set_user("Administrator")
+	keep = frappe.db.get_single_value("Booking Settings", "brand_colour")
+	was = {
+		k: frappe.db.get_single_value("Booking Settings", k)
+		for k in ("enabled", "public_route", "allow_indexing")
+	}
+	real_hooks, real_attr = frappe.get_hooks, frappe.get_attr
+
+	def with_kit(colour, broken=False):
+		def hooks(name=None, *args, **kwargs):
+			if name == integration.HOOK:
+				return ["kit.colour"]
+			return real_hooks(name, *args, **kwargs)
+
+		def attr(path):
+			if path == "kit.colour":
+				if broken:
+					raise RuntimeError("no kit settings")
+				return lambda: colour
+			return real_attr(path)
+
+		frappe.get_hooks, frappe.get_attr = hooks, attr
+
+	def brand():
+		frappe.clear_cache(doctype="Booking Settings")
+		settings = frappe.get_cached_doc("Booking Settings")
+		page = tokens.apply_brand(
+			tokens.default_tokens(), integration.effective_colour(settings.brand_colour), None, "X"
+		)
+		mail, _footer = send._design(settings, "en")
+		return page["light"]["band"], mail["light"]["band"]
+
+	try:
+		set_settings(brand_colour="")
+		R.check("ik no kit: the app's own brand", brand() == (tokens.default_tokens()["light"]["band"],) * 2)
+		with_kit("#0a7d5a")
+		R.check(
+			"ik the kit colour fills an empty brand colour (pages and mails)", brand() == ("#0a7d5a",) * 2
+		)
+		set_settings(brand_colour="#b4621f")
+		R.check("ik an explicit colour wins over the kit", brand() == ("#b4621f",) * 2)
+		set_settings(brand_colour="")
+		with_kit(None, broken=True)
+		R.check("ik a broken kit changes nothing", brand() == (tokens.default_tokens()["light"]["band"],) * 2)
+		with_kit("#0a7d5a")
+		chrome = render._chrome("en", "page", False, "T")
+		R.check("ik the public page chrome carries the kit colour", "#0a7d5a" in str(chrome), None)
+	finally:
+		frappe.get_hooks, frappe.get_attr = real_hooks, real_attr
+		set_settings(brand_colour=keep or "")
+
+	set_settings(enabled=0)
+	R.check("ik the menu entry is none while booking is off", integration.kit_contribution("en") is None)
+	set_settings(enabled=1, public_route="book", allow_indexing=1)
+	entry = integration.kit_contribution("uk")
+	R.check(
+		"ik the menu entry: label, route path, indexable, embed",
+		entry
+		and entry["path"] == "/book"
+		and entry["indexable"] is True
+		and entry["embed"] == "/book/embed.js"
+		and entry["label"] == "Запис онлайн",
+		entry,
+	)
+	import frappe.website.utils as website_utils
+
+	calls, real_clear = [], website_utils.clear_website_cache
+	website_utils.clear_website_cache = lambda *a, **k: calls.append(1)
+	try:
+		doc = frappe.get_doc("Booking Settings")
+		doc.allow_indexing = 0
+		doc.save(ignore_permissions=True)
+		doc = frappe.get_doc("Booking Settings")
+		doc.contact_email = "zz-ik@example.com"
+		doc.save(ignore_permissions=True)
+		doc = frappe.get_doc("Booking Settings")
+		doc.contact_email = None
+		doc.save(ignore_permissions=True)
+	finally:
+		website_utils.clear_website_cache = real_clear
+	R.check(
+		"ik the website cache is cleared when the link changes, not for other fields", len(calls) == 1, calls
+	)
+	set_settings(**was)
