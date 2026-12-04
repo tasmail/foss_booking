@@ -39,6 +39,7 @@ AUDIENCES = {
 	"owner_attention": (STAFF,),
 	"rental_received": (BOOKER,),
 	"rental_declined": (BOOKER,),
+	"rental_expired": (BOOKER,),
 	"owner_rental_new": (STAFF,),
 }
 # The ICS method of a kind; a kind that is not listed carries no calendar file.
@@ -56,6 +57,7 @@ STAGES = {
 	"hold": (
 		"confirm_link",
 	),  # the booker must confirm the address first: the ONLY mail an unverified address gets
+	"expired_request": ("rental_expired",),  # a rental request the owner did not decide in time
 	"waiting": ("owner_new",),  # the address is confirmed, the owner decides
 	"confirmed": ("confirmation", "owner_new"),
 	"approved": ("confirmation", "owner_update"),  # the owner approved: the staff files change to CONFIRMED
@@ -338,10 +340,13 @@ def pick_footer(texts, language, default):
 # --- rules around the mails --------------------------------------------------------------------------------------
 
 
-def booker_may_receive(kind, status, hold_expires_at):
-	"""An address that has not confirmed (a hold with an expiry, or an Expired booking) gets only the confirm link;
-	a reminder goes only to a Confirmed booking."""
-	if status == "Expired" or (status == "Pending confirmation" and hold_expires_at is not None):
+def booker_may_receive(kind, status, hold_expires_at, owner_pending=False):
+	"""An address that has not confirmed (a hold with an expiry, or an Expired booking) gets only the confirm link; a
+	rental request that expired while it waited for the owner (`owner_pending`) is told so; a request that waits for the
+	owner under a deadline (`owner_pending`) is confirmed. A reminder goes only to a Confirmed booking."""
+	if status == "Expired":
+		return kind == "rental_expired" if owner_pending else kind == "confirm_link"
+	if status == "Pending confirmation" and hold_expires_at is not None and not owner_pending:
 		return kind == "confirm_link"
 	return kind != "reminder" or status == "Confirmed"
 

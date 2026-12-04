@@ -25,6 +25,7 @@ def expire_holds(now=None):
 		{"holds": logic.HOLDS, "now": now, "limit": BATCH},
 	)
 	if not names:
+		_announce_expired()  # also the ones another booking's step A expired first
 		return 0
 
 	def work():
@@ -32,6 +33,7 @@ def expire_holds(now=None):
 			return cells.expire_locked(cells.lock_bookings(names), now)
 
 	expired = cells.retry_deadlock(work)
+	_announce_expired()
 	if len(names) == BATCH:
 		frappe.enqueue(
 			"foss_booking.booking_core.jobs.expire_holds",
@@ -40,3 +42,17 @@ def expire_holds(now=None):
 			deduplicate=True,
 		)
 	return len(expired)
+
+
+def _announce_expired(limit=50):
+	"""Tell the booker of each rental request that expired while it waited for the owner (`owner_pending_since` is still
+	set on an Expired booking), then clear the marker. One indexed query when there is nothing to tell."""
+	from foss_booking.notify import send
+
+	for name in frappe.db.sql_list(
+		"select name from `tabBooking` where status = %(status)s and owner_pending_since is not null limit %(limit)s",
+		{"status": logic.EXPIRED, "limit": limit},
+	):
+		send.after_expired(name)
+		frappe.db.set_value("Booking", name, "owner_pending_since", None, update_modified=False)
+		frappe.db.commit()

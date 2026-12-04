@@ -13,6 +13,7 @@ Duration: 3 d 5 h
 Place: Main street 1
 Billed hours: 77
 Total (without VAT): 539 000 UAH
+Decide by: Friday, 26 February 2027, 22:00 (Kyiv, UTC+2)
 Booking number: x7k2-m9qa-4wzd
 
 Open in the Desk: https://example.com/app/booking/SAMPLE

@@ -1,0 +1,21 @@
+Acme Studio
+
+Your rental request has expired
+
+Hello Anna Example,
+
+The business did not answer your rental request in time, so it is released and nothing is booked. You are welcome to send a new request.
+
+Service: Consultation
+Specialist: Sam Specialist
+From: Saturday, 27 February 2027, 08:00 (London, UTC+0)
+Until: Tuesday, 2 March 2027, 13:00 (London, UTC+0)
+Time in our zone: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
+Duration: 3 d 5 h
+Place: Main street 1
+Booking number: x7k2-m9qa-4wzd
+
+-- 
+hello@example.com
+Open Monday to Friday
+You received this e-mail because a booking was made with this address: Acme Studio.

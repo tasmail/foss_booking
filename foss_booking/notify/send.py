@@ -208,6 +208,11 @@ def _context(doc, settings, kind, audience, language, links, names, zones, own_p
 		rental=rental,
 		billed_hours=billed,
 		total_text=total,
+		decide_by=(
+			logic.from_db(frappe.utils.get_datetime(doc.hold_expires_at))
+			if rental and kind == "owner_rental_new" and doc.owner_pending_since and doc.hold_expires_at
+			else None
+		),
 	)
 	return layout.MailContext(
 		language=language,
@@ -253,7 +258,9 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 			return []
 		if not doc.booker_email:
 			return []
-		if not content.booker_may_receive(kind, doc.status, doc.hold_expires_at):
+		if not content.booker_may_receive(
+			kind, doc.status, doc.hold_expires_at, bool(doc.owner_pending_since)
+		):
 			return []
 		recipients = [doc.booker_email]
 		language = content.language_chain(doc.booker_language, offered, settings.default_language)
@@ -471,6 +478,12 @@ def after_cancel(name, declined=False):
 	notify(name, "declined" if declined else "cancelled")
 
 
+def after_expired(name):
+	"""A rental request the owner did not decide in time was released: the booker is told (no promise, a new request is
+	welcome)."""
+	notify(name, "expired_request")
+
+
 def after_approve(name):
 	"""After `approve_booking`: the booker gets the confirmation; the staff were told when the booking was made."""
 	notify(name, "approved")
@@ -486,8 +499,10 @@ def after_reschedule(result):
 	if result["status"] == logic.CONFIRMED:
 		stage = "rescheduled"
 	elif result["status"] == logic.PENDING_CONFIRMATION:
-		hold = frappe.db.get_value("Booking", result["name"], "hold_expires_at")
-		stage = "hold" if hold else "manage"
+		hold, since = frappe.db.get_value(
+			"Booking", result["name"], ["hold_expires_at", "owner_pending_since"]
+		)
+		stage = "hold" if hold and not since else "manage"
 	else:
 		return
 	notify(result["name"], stage, result.get("token"))

@@ -2158,3 +2158,260 @@ def scenario_re():
 		for address in addresses:
 			_purge_mail_of(address)
 		set_settings(rental_price_list=keep or "", create_lead=keep_lead or 0)
+
+
+def scenario_rd():
+	"""The decision deadline of a rental request: set by the e-mail confirmation, approve within it (with the order),
+	expiry frees every cell and tells the customer, approve after it is refused, appointments and hours = 0 as before."""
+	import time
+	from datetime import timedelta, timezone
+
+	from common import insert, local_slot, read_mails, set_settings
+
+	from foss_booking.booking_core import cells, jobs, service
+	from foss_booking.booking_core.errors import BookingError
+
+	if "erpnext" not in frappe.get_installed_apps():
+		return
+	frappe.set_user("Administrator")
+	made = {"bookings": [], "events": [], "people": [], "items": []}
+	keep = {
+		f: frappe.db.get_single_value("Booking Settings", f)
+		for f in ("rental_price_list", "confirm_by_email", "owner_decision_hours", "contact_email")
+	}
+	set_settings(
+		rental_price_list="Test USD List",
+		confirm_by_email=1,
+		owner_decision_hours=48,
+		contact_email="zz-owner@example.com",
+	)
+	frappe.get_doc(
+		{
+			"doctype": "Item",
+			"item_code": "ZZ-DL-ITEM",
+			"item_name": "ZZ Deadline Item",
+			"item_group": "All Item Groups",
+			"stock_uom": "Hour",
+			"is_stock_item": 0,
+		}
+	).insert(ignore_permissions=True)
+	made["items"].append("ZZ-DL-ITEM")
+	insert(
+		"Item Price", item_code="ZZ-DL-ITEM", price_list="Test USD List", price_list_rate=5, currency="USD"
+	)
+	crane = insert("Booking Specialist", title="ZZ Deadline Crane", kind="Resource", capacity=1)
+	made["people"].append(crane.name)
+	event = insert(
+		"Booking Event Type",
+		title="ZZ Deadline Rental",
+		is_published=1,
+		booking_mode="Rental",
+		duration_minutes=60,
+		slot_step_minutes=60,
+		rental_min_hours=1,
+		rental_max_hours=744,
+		min_notice_minutes=0,
+		horizon_days=700,
+		price=1,
+		currency="USD",
+		item_doctype="Item",
+		item="ZZ-DL-ITEM",
+		specialists=[{"specialist": crane.name}],
+	)
+	made["events"].append(event.name)
+	frappe.db.commit()
+	addresses = [f"zz-deadline-{c}@example.com" for c in "abcd"]
+
+	def request(address, week, days=1):
+		start = local_slot(week, 9)
+		got = service.book(
+			event.name,
+			start,
+			{"name": "ZZ Deadline Renter", "email": address, "language": "en"},
+			end=start + timedelta(days=days),
+		)
+		made["bookings"].append(got["name"])
+		frappe.db.commit()
+		return got["name"]
+
+	def row(name):
+		return frappe.db.get_value(
+			"Booking", name, ["status", "hold_expires_at", "owner_pending_since", "sales_order"], as_dict=True
+		)
+
+	def cell_count(name):
+		return frappe.db.count("Booking Slot Cell", {"booking": name})
+
+	try:
+		# the e-mail confirmation starts the deadline; before it the hold is the e-mail's
+		a = request(addresses[0], 70)
+		before = row(a)
+		R.check(
+			"rd a new request waits for the e-mail: a hold, no marker",
+			before.status == "Pending confirmation"
+			and before.hold_expires_at
+			and not before.owner_pending_since,
+			before,
+		)
+		service.activate_booking(a)
+		after = row(a)
+		hours = (after.hold_expires_at - after.owner_pending_since).total_seconds() / 3600
+		R.check(
+			"rd the e-mail confirmation gives a 48-hour deadline and the marker",
+			after.owner_pending_since and abs(hours - 48) < 0.01,
+			after,
+		)
+		service.activate_booking(a)  # the link clicked twice
+		R.check("rd a second click changes nothing", row(a) == after, row(a))
+
+		# approve within the deadline: Confirmed, hold and marker cleared, the draft order once
+		service.approve_booking(a)
+		frappe.db.commit()
+		done = row(a)
+		R.check(
+			"rd approving within the deadline confirms it, clears the deadline and makes the draft order once",
+			done.status == "Confirmed"
+			and not done.hold_expires_at
+			and not done.owner_pending_since
+			and bool(done.sales_order),
+			done,
+		)
+
+		# a long rental: expiry frees every cell, the customer is told, approving afterwards is refused
+		b = request(addresses[1], 74, days=31)
+		service.activate_booking(b)
+		cells_before = cell_count(b)
+		hold = row(b).hold_expires_at
+		try:
+			service.approve_booking(b, now=hold.replace(tzinfo=timezone.utc) + timedelta(minutes=1))
+			late = "accepted"
+		except BookingError as err:
+			late = str(err)
+		R.check(
+			"rd approving after the deadline is refused with a clear message and creates nothing",
+			"expired" in late and row(b).status == "Pending confirmation" and not row(b).sales_order,
+			(late, row(b)),
+		)
+		started = time.time()
+		freed = jobs.expire_holds(now=hold.replace(tzinfo=timezone.utc) + timedelta(minutes=1))
+		print(f"TIMING expiry of a 31-day rental: {cells_before} cells, {time.time() - started:.2f}s")
+		frappe.db.commit()
+		gone = row(b)
+		mails = [m for m in read_mails(b) if addresses[1] in m["to"] and "expired" in m["subject"].lower()]
+		R.check(
+			"rd the expiry frees every cell of a multi-day rental and tells the customer once (From and Until, no promise)",
+			freed >= 1
+			and cells_before > 8000
+			and cell_count(b) == 0
+			and gone.status == "Expired"
+			and not gone.owner_pending_since
+			and len(mails) == 1
+			and "From:" in mails[0]["plain"]
+			and "Until:" in mails[0]["plain"],
+			(freed, cells_before, cell_count(b), gone, [m["subject"] for m in mails]),
+		)
+		jobs.expire_holds()
+		R.check(
+			"rd the job runs again: no second mail",
+			len([m for m in read_mails(b) if addresses[1] in m["to"] and "expired" in m["subject"].lower()])
+			== 1,
+		)
+		try:
+			service.approve_booking(b)
+			again = "accepted"
+		except BookingError as err:
+			again = str(err)
+		R.check(
+			"rd approving an expired request is refused", "expired" in again and not row(b).sales_order, again
+		)
+
+		# the machine can be requested again after the expiry
+		c = request(addresses[2], 74, days=31)
+		R.check("rd the freed span can be requested again", row(c).status == "Pending confirmation")
+
+		# another request for the same span, made after the deadline, frees it first (step A); the customer is still told
+		e = request(addresses[2], 82, days=2)
+		service.activate_booking(e)
+		late_now = row(e).hold_expires_at.replace(tzinfo=timezone.utc) + timedelta(hours=1)
+		start = local_slot(82, 9)
+		taker = service.book(
+			event.name,
+			start,
+			{"name": "ZZ Deadline Taker", "email": addresses[3], "language": "en"},
+			end=start + timedelta(days=2),
+			now=late_now,
+		)
+		made["bookings"].append(taker["name"])
+		frappe.db.commit()
+		R.check(
+			"rd a new request after the deadline takes the span (the old one is expired by then)",
+			row(e).status == "Expired" and row(taker["name"]).status == "Pending confirmation",
+			(row(e), row(taker["name"])),
+		)
+		jobs.expire_holds()
+		told = [m for m in read_mails(e) if addresses[2] in m["to"] and "expired" in m["subject"].lower()]
+		R.check(
+			"rd ... and the job still tells its customer, once",
+			len(told) == 1 and not row(e).owner_pending_since,
+		)
+
+		# owner_decision_hours = 0 keeps the old behaviour: no deadline, no marker
+		set_settings(owner_decision_hours=0)
+		d = request("zz-deadline-e@example.com", 80)
+		addresses.append("zz-deadline-e@example.com")
+		service.activate_booking(d)
+		zero = row(d)
+		R.check(
+			"rd owner_decision_hours 0: after the e-mail it waits with no expiry and no marker, as before",
+			zero.status == "Pending confirmation"
+			and not zero.hold_expires_at
+			and not zero.owner_pending_since,
+			zero,
+		)
+		service.approve_booking(d)
+		R.check("rd ... and it can be approved", row(d).status == "Confirmed")
+
+		# an appointment that needs approval has no deadline (Release 1)
+		if N.get("approval"):
+			set_settings(owner_decision_hours=48)
+			slot = local_slot(3, 14, weekday=4)
+			who = {"name": "ZZ Deadline Appt", "email": "zz-deadline-appt@example.com", "language": "en"}
+			appt = service.book(N["approval"], slot, who)
+			made["bookings"].append(appt["name"])
+			frappe.db.commit()
+			service.activate_booking(appt["name"])
+			plain = row(appt["name"])
+			R.check(
+				"rd an appointment that needs approval waits with no deadline and no marker (the deadline is for rentals)",
+				plain.status == "Pending confirmation"
+				and not plain.hold_expires_at
+				and not plain.owner_pending_since,
+				plain,
+			)
+			service.approve_booking(appt["name"])
+			R.check("rd ... and is approved as before", row(appt["name"]).status == "Confirmed")
+	finally:
+		frappe.db.rollback()
+		for name in made["bookings"]:
+			frappe.db.set_value("Booking", name, "sales_order", None)
+		for order in frappe.get_all("Sales Order Item", filters={"item_code": "ZZ-DL-ITEM"}, pluck="parent"):
+			frappe.delete_doc("Sales Order", order, force=True, ignore_permissions=True)
+		for name in made["bookings"]:
+			customer = frappe.db.get_value("Booking", name, "customer")
+			cells.delete_cells([name])
+			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
+			if customer and frappe.db.exists("Customer", customer):
+				frappe.delete_doc("Customer", customer, force=True, ignore_permissions=True)
+		for name in made["events"]:
+			frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+		for name in made["people"]:
+			frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
+		for code in made["items"]:
+			for price in frappe.get_all("Item Price", filters={"item_code": code}, pluck="name"):
+				frappe.delete_doc("Item Price", price, force=True, ignore_permissions=True)
+			frappe.delete_doc("Item", code, force=True, ignore_permissions=True)
+		for name in frappe.get_all("Contact", filters={"first_name": ["like", "ZZ Deadline%"]}, pluck="name"):
+			frappe.delete_doc("Contact", name, force=True, ignore_permissions=True, delete_permanently=True)
+		for address in [*addresses, "zz-deadline-appt@example.com"]:
+			_purge_mail_of(address)
+		set_settings(**{k: (v if v is not None else 0) for k, v in keep.items()})

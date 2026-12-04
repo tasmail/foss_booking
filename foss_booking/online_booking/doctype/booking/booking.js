@@ -11,8 +11,15 @@ frappe.ui.form.on("Booking", {
 				callback: () => frm.reload_doc(),
 			});
 		const manager = frappe.user.has_role("Booking Manager") || frappe.user.has_role("System Manager");
+		if (manager && frm.doc.status === "Pending confirmation" && frm.doc.owner_pending_since && frm.doc.hold_expires_at) {
+			frm.dashboard.add_comment(
+				__("Waiting for your decision until {0}", [frappe.datetime.str_to_user(frm.doc.hold_expires_at)]),
+				"orange",
+				true
+			);
+		}
 		const open = ["Pending confirmation", "Pending payment", "Confirmed", "Needs attention"];
-		if (manager && frm.doc.status === "Pending confirmation" && !frm.doc.hold_expires_at) {
+		if (manager && frm.doc.status === "Pending confirmation" && (!frm.doc.hold_expires_at || frm.doc.owner_pending_since)) {
 			frm.add_custom_button(__("Approve"), () => call("approve"), __("Actions"));
 		}
 		if (["Confirmed", "Needs attention"].includes(frm.doc.status)) {

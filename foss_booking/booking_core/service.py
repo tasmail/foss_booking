@@ -16,6 +16,7 @@ from frappe.utils import get_datetime
 
 from foss_booking.booking_core import cells, erp, logic, order
 from foss_booking.booking_core.errors import (
+	MSG_DECISION_EXPIRED,
 	MSG_NO_APPROVAL,
 	MSG_NO_SPECIALIST,
 	MSG_NOT_BOOKABLE,
@@ -195,6 +196,13 @@ def _check_email_limits(settings, booker, now):
 	)
 
 
+def _decision_hours(settings):
+	"""The hours the owner has to decide on a rental request (`Booking Settings.owner_decision_hours`, 48 when never
+	set, 0 = no deadline)."""
+	hours = settings.owner_decision_hours
+	return 48 if hours is None else hours
+
+
 def _price_snapshot(event, priced=None):
 	"""The price on the booking: the price of an appointment; a rental has the total of its hours (`priced`, none
 	when the service has no rate)."""
@@ -237,6 +245,7 @@ def _insert_booking(ctx, plan, win, state, booker, answers, source, through, pri
 		currency=(priced.currency if priced else event.currency) or None,
 		rental=priced.quote if priced else None,
 		consent_at=logic.to_db(datetime.now(UTC)),
+		owner_pending_since=ctx.owner_pending_since,
 	)
 	doc = frappe.get_doc(values)
 	doc.flags.via_core = True
@@ -370,6 +379,11 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 		db_now,
 		settings.email_confirmation_hold_minutes or 15,
 	)
+	waits_at_once = state == (logic.PENDING_CONFIRMATION, None)  # no e-mail step: it waits for the owner now
+	if is_rental and waits_at_once:
+		deadline = logic.owner_deadline(db_now, _decision_hours(settings))
+		if deadline:
+			state, ctx.owner_pending_since = (logic.PENDING_CONFIRMATION, deadline), db_now
 	ranked = _ranked(ctx, candidates, chosen)
 	plans = logic.attempt_plans(ctx.mode, ranked, {name: ctx.capacity(name) for name in ranked})
 	need_email = not override and (
@@ -558,18 +572,26 @@ def _activate_locked(name, paid, now):
 			return _attention(doc)
 		if status in (logic.CONFIRMED, logic.NEEDS_ATTENTION):
 			return _result(doc, False)
-	elif status == logic.CONFIRMED or (status == logic.PENDING_CONFIRMATION and hold is None):
+	elif status == logic.CONFIRMED or logic.awaits_owner(status, hold, doc.owner_pending_since):
 		return _result(doc, False)  # a repeated confirmation; or already confirmed and waiting for approval
 	elif status not in logic.HOLDS:
 		raise HoldEnded
-	approval = frappe.db.get_value("Booking Event Type", row.event_type, "confirm_mode") == "Owner approves"
-	waits_for_owner = approval and not paid
+	mode, confirm_mode = frappe.db.get_value(
+		"Booking Event Type", row.event_type, ["booking_mode", "confirm_mode"]
+	)
+	waits_for_owner = (confirm_mode == "Owner approves" or mode == "Rental") and not paid
 	if not waits_for_owner:
 		logic.check_transition(status, logic.CONFIRMED)
 	cells.delete_cells([name])
 	cells.insert_cells(name, people, get_datetime(doc.blocked_start_utc), get_datetime(doc.blocked_end_utc))
 	if waits_for_owner:
-		doc.hold_expires_at = None  # the e-mail is confirmed; the owner decides, nothing expires
+		# the e-mail is confirmed; the owner decides. A rental has a deadline (the hold stays, as a deadline, and the
+		# marker says the e-mail is confirmed); anything else waits without an expiry
+		deadline = logic.owner_deadline(now, _decision_hours(frappe.get_cached_doc("Booking Settings")))
+		if mode == "Rental" and deadline:
+			doc.hold_expires_at, doc.owner_pending_since = deadline, now
+		else:
+			doc.hold_expires_at = None
 	else:
 		doc.status, doc.hold_expires_at = logic.CONFIRMED, None
 	doc.save(ignore_permissions=True)
@@ -650,18 +672,26 @@ def _order_due(name):
 	)
 
 
-def approve_booking(name):
-	"""The owner approves a booking that waits for approval (its e-mail confirmed, no expiry): it becomes Confirmed."""
+def approve_booking(name, now=None):
+	"""The owner approves a booking that waits for approval (its e-mail confirmed; a rental has a deadline): it becomes
+	Confirmed. After the deadline the request is refused (the expiry job frees its cells)."""
+	db_now = logic.to_db(_aware(now))
 
 	def work():
 		with cells.unit_of_work():
 			status, hold = cells.lock_bookings([name])[name]
 			if status == logic.CONFIRMED and _order_due(name):
 				return None  # approved before; the order did not come, try again (below), no second mail
-			if status != logic.PENDING_CONFIRMATION or hold is not None:
+			since, event_type = frappe.db.get_value("Booking", name, ["owner_pending_since", "event_type"])
+			rental_gone = status == logic.EXPIRED and (
+				frappe.db.get_value("Booking Event Type", event_type, "booking_mode") == "Rental"
+			)
+			if rental_gone or (since and hold is not None and hold < db_now):
+				raise BookingError(MSG_DECISION_EXPIRED)
+			if not logic.awaits_owner(status, hold, since):
 				raise BookingError(MSG_NO_APPROVAL)
 			doc = _locked(name)
-			doc.status = logic.CONFIRMED
+			doc.status, doc.hold_expires_at, doc.owner_pending_since = logic.CONFIRMED, None, None
 			# the files of the waiting booking (TENTATIVE) become CONFIRMED: a new revision
 			doc.ics_sequence = (doc.ics_sequence or 0) + 1
 			doc.save(ignore_permissions=True)
@@ -702,14 +732,13 @@ def cancel_booking(name, by="Staff", reason="", now=None):
 			doc = _locked(name)
 			logic.check_transition(doc.status, logic.CANCELLED)
 			_cutoff(doc, "cancel_cutoff_hours", by, now)
-			if doc.status in (logic.CONFIRMED, logic.NEEDS_ATTENTION) or (
-				doc.status == logic.PENDING_CONFIRMATION and doc.hold_expires_at is None
-			):
+			waiting = logic.awaits_owner(doc.status, doc.hold_expires_at, doc.owner_pending_since)
+			if doc.status in (logic.CONFIRMED, logic.NEEDS_ATTENTION) or waiting:
 				told.append(True)
-			if doc.status == logic.PENDING_CONFIRMATION and doc.hold_expires_at is None and by == "Staff":
+			if waiting and by == "Staff":
 				declined.append(True)
 			cells.delete_cells([name])
-			doc.status, doc.hold_expires_at = logic.CANCELLED, None
+			doc.status, doc.hold_expires_at, doc.owner_pending_since = logic.CANCELLED, None, None
 			doc.cancelled_by, doc.cancel_reason = by, reason or ""
 			doc.ics_sequence = (doc.ics_sequence or 0) + 1
 			doc.save(ignore_permissions=True)

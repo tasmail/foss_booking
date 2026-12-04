@@ -21,6 +21,7 @@ STRINGS = {
 			"rental_received": "Ваш запит на оренду отримано",
 			"rental_declined": "Запит на оренду відхилено",
 			"owner_rental_new": "Новий запит на оренду",
+			"rental_expired": "Термін розгляду запиту на оренду минув",
 		},
 		"button": {
 			"confirm": "Підтвердити адресу",
@@ -44,6 +45,7 @@ STRINGS = {
 			"until": "До",
 			"billed": "До оплати, год",
 			"total": "Сума (без ПДВ)",
+			"decide_by": "Рішення до",
 		},
 		"minutes": "{n} хв",
 		"days": "{n} дн",
@@ -95,6 +97,7 @@ STRINGS = {
 			"rental_received": "Ваш запрос на аренду получен",
 			"rental_declined": "Запрос на аренду отклонён",
 			"owner_rental_new": "Новый запрос на аренду",
+			"rental_expired": "Срок рассмотрения запроса на аренду истёк",
 		},
 		"button": {
 			"confirm": "Подтвердить адрес",
@@ -118,6 +121,7 @@ STRINGS = {
 			"until": "До",
 			"billed": "К оплате, ч",
 			"total": "Сумма (без НДС)",
+			"decide_by": "Решение до",
 		},
 		"minutes": "{n} мин",
 		"days": "{n} дн",
@@ -169,6 +173,7 @@ STRINGS = {
 			"rental_received": "Your rental request is received",
 			"rental_declined": "Your rental request is declined",
 			"owner_rental_new": "New rental request",
+			"rental_expired": "Your rental request has expired",
 		},
 		"button": {
 			"confirm": "Confirm e-mail address",
@@ -192,6 +197,7 @@ STRINGS = {
 			"until": "Until",
 			"billed": "Billed hours",
 			"total": "Total (without VAT)",
+			"decide_by": "Decide by",
 		},
 		"minutes": "{n} min",
 		"days": "{n} d",
