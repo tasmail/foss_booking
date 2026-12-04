@@ -124,6 +124,38 @@ ALIASES = {  # names that browsers still send, and their current IANA names
 }
 
 
+REGIONS = frozenset(
+	{
+		"Africa",
+		"America",
+		"Antarctica",
+		"Arctic",
+		"Asia",
+		"Atlantic",
+		"Australia",
+		"Europe",
+		"Indian",
+		"Pacific",
+	}
+)
+LEGACY = frozenset(  # old Australian names that stay valid in `zoneinfo` but are not offered
+	f"Australia/{name}"
+	for name in (
+		"ACT",
+		"Canberra",
+		"LHI",
+		"NSW",
+		"North",
+		"Queensland",
+		"South",
+		"Tasmania",
+		"Victoria",
+		"West",
+		"Yancowinna",
+	)
+)
+
+
 def valid_zone(name):
 	"""The IANA name the visitor's browser sent when `zoneinfo` knows it (a renamed zone under its current name), else
 	None (the business zone is used)."""
@@ -154,11 +186,7 @@ def zone_options(names, instant, current):
 	"""`[(name, label)]` for the zone select: the region zones plus UTC, sorted by label, with the current one
 	included even when it is an unusual name."""
 	chosen = {
-		name
-		for name in names
-		if "/" in name
-		and name not in ALIASES
-		and not name.startswith(("Etc/", "SystemV/", "posix/", "right/"))
+		name for name in names if name.split("/")[0] in REGIONS and name not in ALIASES and name not in LEGACY
 	}
 	chosen |= {"UTC", current}
 	rows = [(name, zone_label(load_zone(name), instant)) for name in chosen if valid_zone(name)]

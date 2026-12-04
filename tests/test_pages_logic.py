@@ -62,13 +62,23 @@ def test_two_names_of_one_clock_are_the_same_clock_and_two_zones_are_not():
 def test_zone_options_are_labelled_without_the_raw_id_and_hide_etc_and_old_names():
 	rows = dict(
 		logic.zone_options(
-			["Europe/Kyiv", "Europe/Kiev", "Etc/GMT+5", "posix/Europe/Kyiv", "Asia/Kolkata", "UTC", "Bad"],
+			[
+				"Europe/Kyiv",
+				"Europe/Kiev",
+				"Etc/GMT+5",
+				"posix/Europe/Kyiv",
+				"US/Alaska",
+				"Australia/ACT",
+				"Asia/Kolkata",
+				"UTC",
+				"Bad",
+			],
 			datetime(2027, 1, 1, tzinfo=UTC),
 			"Etc/GMT+5",
 		)
 	)
 	assert rows["Europe/Kyiv"] == "Kyiv, UTC+2"
-	assert "Europe/Kiev" not in rows and "posix/Europe/Kyiv" not in rows
+	assert not {"Europe/Kiev", "posix/Europe/Kyiv", "US/Alaska", "Australia/ACT"} & set(rows)
 	assert rows["Asia/Kolkata"] == "Kolkata, UTC+5:30"
 	assert rows["Etc/GMT+5"] == "UTC-5"  # the zone the visitor has is kept, labelled by its offset only
 	assert rows["UTC"] == "UTC"

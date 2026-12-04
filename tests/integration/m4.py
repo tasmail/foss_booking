@@ -1214,6 +1214,7 @@ def scenario_pg():
 		location_text=XSS[1],
 		specialists=[{"specialist": N["anna"]}],
 		questions=[{"question": question.name}, {"question": check.name}],
+		translations=[{"language": "en", "field": "title", "text": XSS[0] + " " + XSS[1]}],
 	)
 	frappe.db.set_value("Booking Specialist", N["anna"], "title", f"ZZ anna {XSS[1]}")
 	set_settings(
