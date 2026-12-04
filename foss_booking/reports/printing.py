@@ -65,7 +65,9 @@ def foss_booking_slip(name):
 	):  # the hours a rental is billed for (no price yet)
 		from foss_booking.rental import pricing
 
-		billed = pricing.billable_hours(doc.duration_minutes, event.rental_min_hours or 1)
+		billed = doc.rental_billable_hours or pricing.billable_hours(
+			doc.duration_minutes, event.rental_min_hours or 1
+		)
 	return {
 		"billed_hours": billed,
 		"lang": lang,

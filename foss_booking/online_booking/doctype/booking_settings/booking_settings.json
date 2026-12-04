@@ -62,6 +62,8 @@
   "data_mail_limit_per_day",
   "create_lead",
   "create_invoice_for_paid",
+  "rental_price_list_doctype",
+  "rental_price_list",
   "data_col",
   "paid_bookings_retention",
   "retention_applies_to_paid",
@@ -412,6 +414,22 @@
    "fieldtype": "Check",
    "label": "Create an invoice for a paid booking",
    "default": "0"
+  },
+  {
+   "fieldname": "rental_price_list_doctype",
+   "fieldtype": "Select",
+   "label": "Price list type",
+   "options": "Price List",
+   "default": "Price List",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "rental_price_list",
+   "fieldtype": "Dynamic Link",
+   "label": "Price list of rentals",
+   "description": "ERPNext only, and only when the Webshop has no price list of its own: the selling Price List whose Item Price is the hourly price of a rental service linked to an Item (the price valid today, for everybody; pricing rules are not applied). Without an Item the price field of the service is the hourly price. A price per Day or per unit with no Hour row in the Item is read as the price per hour. The price shown on the page and the price stored on the booking are computed separately by the server; the form sends no amount.",
+   "options": "rental_price_list_doctype"
   },
   {
    "fieldname": "data_col",

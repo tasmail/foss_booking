@@ -21,7 +21,17 @@ LINK_HOURS = 24  # a one-time link works for one day
 REQUEST_KEEP_DAYS = 7  # a request row is kept this long after its link expired
 ERASED = "[erased]"  # the name of an erased booker (a Booking needs a name)
 KEEP_PAID = "Do not erase paid bookings at all"
-KEPT_FIELDS = ("price_snapshot", "currency", "payment_status", "start_utc", "end_utc", "status", "public_id")
+KEPT_FIELDS = (
+	"price_snapshot",
+	"rate_snapshot",
+	"rental_billable_hours",
+	"currency",
+	"payment_status",
+	"start_utc",
+	"end_utc",
+	"status",
+	"public_id",
+)
 FUTURE_STATUSES = ("Pending confirmation", "Pending payment", "Confirmed", "Needs attention")
 EXPORT_VERSION = 1
 MSG_REQUEST_SENT = (

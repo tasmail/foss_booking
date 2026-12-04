@@ -86,7 +86,7 @@ def test_the_quote_says_hours_rate_and_the_rule_in_plain_words_without_vat():
 	words = body[body.index("def rental_quote_text") : body.index("def rental_check")]
 	assert "A started hour is billed as a whole hour. The minimum is {0} h." in words
 	assert "Billed: {0} h at {1} per hour = {2}" in words
-	assert not re.search(r'_\("[^"]*VAT', words) and "pricing.quote(minutes, event.price, min_hours)" in words
+	assert not re.search(r'_\("[^"]*VAT', words) and "rates.price(event, minutes)" in words
 
 
 def test_the_open_requests_cap_is_a_setting_with_a_safe_default():

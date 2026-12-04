@@ -60,3 +60,26 @@ def quote(minutes, rate, min_hours=1):
 		context.prec = len(rate.as_tuple().digits) + len(str(billable)) + 2
 		net = rate * billable
 	return Quote(minutes, hours, billable, rate, net)
+
+
+HOUR = "Hour"
+
+
+def hourly_rate(rate, price_uom, stock_uom, conversions=None):
+	"""The hourly rate of an Item Price. `rate` is per `price_uom` (the Item Price's own UOM, else the Item's
+	`stock_uom`); `conversions` is `{uom: stock units in one uom}` (the Item's UOM table). A price in Hour is used as it
+	is; a price in another UOM is converted through the Hour row of the table when there is one (a unit that is hired
+	per hour); with no Hour row the price is taken as the hourly price (the owner's convention: the Item's price is
+	what one hour costs)."""
+	rate = to_rate(rate)
+	price_uom = price_uom or stock_uom
+	if price_uom == HOUR:
+		return rate
+	conversions = {uom: to_rate(factor) for uom, factor in (conversions or {}).items() if factor}
+	per_hour = conversions.get(HOUR)
+	if not per_hour:
+		return rate
+	own = Decimal(1) if price_uom == stock_uom else conversions.get(price_uom)
+	if not own:
+		return rate
+	return rate / own * per_hour

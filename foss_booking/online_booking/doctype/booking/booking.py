@@ -21,6 +21,8 @@ class Booking(Document):
 	@property
 	def billed_hours(self):
 		"""The hours a rental is billed for (rounded up, at least the minimum of the service); None for anything else."""
+		if self.rental_billable_hours:
+			return self.rental_billable_hours  # what the price was made of at the request
 		if not (self.duration_minutes and self.event_type):
 			return None
 		mode, minimum = frappe.db.get_value(
