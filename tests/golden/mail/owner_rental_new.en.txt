@@ -6,7 +6,7 @@ Customer: Anna Example.
 Please decide on the request.
 
 Service: Consultation
-Specialist: Sam Specialist
+Machine: Sam Specialist
 From: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
 Until: Tuesday, 2 March 2027, 15:00 (Kyiv, UTC+2)
 Duration: 3 d 5 h

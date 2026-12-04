@@ -218,3 +218,25 @@ def test_only_a_range_past_the_midnight_shows_the_date_of_its_end():
 	assert 'if rental and kind == "owner_rental_new":' in read(
 		"notify/send.py"
 	)  # only the owner sees the total
+
+
+def test_a_rental_names_its_unit_a_machine_everywhere_and_an_appointment_a_specialist():
+	for language, word, old in (
+		("en", "Machine:", "Specialist:"),
+		("uk", "Техніка:", "Спеціаліст:"),
+		("ru", "Техника:", "Специалист:"),
+	):
+		rental = mail("rental_received", language, rental=True)
+		assert word in rental.text and old not in rental.text
+	assert (
+		"Specialist:" in mail("confirmation", "en").text and "Machine:" not in mail("confirmation", "en").text
+	)
+	assert STRINGS["uk"]["label"]["machine"] == "Техніка" and STRINGS["ru"]["label"]["machine"] == "Техника"
+	macros = read("templates/booking/_macros.html")
+	assert '_("Machine") if view.rental else' in macros  # the result and manage pages
+	slip = read("online_booking/print_format/booking_confirmation_slip/booking_confirmation_slip.json")
+	assert '_(\\"Machine\\" if s.rental else \\"Specialist\\", s.lang)' in slip
+	assert '"rental": event.booking_mode == "Rental"' in read("reports/printing.py")
+	assert 'frm.set_df_property("specialist", "label", __("Machine"))' in read(
+		"online_booking/doctype/booking/booking.js"
+	)

@@ -7,7 +7,7 @@ Hello Anna Example,
 We received your rental request. The business will review it and write to you; nothing is confirmed yet.
 
 Service: Consultation
-Specialist: Sam Specialist
+Machine: Sam Specialist
 From: Saturday, 27 February 2027, 08:00 (London, UTC+0)
 Until: Tuesday, 2 March 2027, 13:00 (London, UTC+0)
 Time in our zone: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
