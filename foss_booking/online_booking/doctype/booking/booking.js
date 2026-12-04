@@ -20,6 +20,29 @@ frappe.ui.form.on("Booking", {
 			frm.add_custom_button(__("Mark as no-show"), () => call("mark_no_show"), __("Actions"));
 		}
 		if (open.includes(frm.doc.status)) {
+			frm.add_custom_button(
+				__("Reschedule booking"),
+				() =>
+					frappe.prompt(
+						[
+							{
+								fieldname: "start",
+								fieldtype: "Data",
+								label: __("Start (business time zone, YYYY-MM-DD HH:MM)"),
+								reqd: 1,
+							},
+						],
+						(values) =>
+							frappe.call({
+								method: "foss_booking.booking_core.actions.reschedule",
+								args: { name: frm.doc.name, start: values.start },
+								freeze: true,
+								callback: () => frm.reload_doc(),
+							}),
+						__("Reschedule booking")
+					),
+				__("Actions")
+			);
 			frm.add_custom_button(__("Cancel booking"), () => call("cancel"), __("Actions"));
 		}
 	},

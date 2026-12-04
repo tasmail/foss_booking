@@ -384,7 +384,7 @@ Enter a valid phone number.,Введите действительный номе
 Enter a valid date and time.,Введите действительную дату и время.
 The answers are not valid.,Ответы недействительны.
 This service does not exist.,Такой услуги не существует.
-"A booking is changed with the buttons Approve, Cancel booking, Mark as completed and Mark as no-show; its status, time, specialist and seat cannot be edited.","Запись изменяют кнопками «Подтвердить», «Отменить запись», «Отметить выполненной» и «Отметить неявку»; её статус, время, специалиста и место редактировать нельзя."
+"A booking is changed with the buttons Approve, Reschedule booking, Cancel booking, Mark as completed and Mark as no-show; its status, time, specialist and seat cannot be edited.","Запись изменяют кнопками «Подтвердить», «Перенести запись», «Отменить запись», «Отметить выполненной» и «Отметить неявку»; её статус, время, специалиста и место редактировать нельзя."
 E-mail not sent,Письмо не отправлено
 An e-mail of this booking could not be queued; the booking itself is valid.,Письмо этой записи не удалось поставить в очередь; сама запись действительна.
 Created (UTC),Создано (UTC)
@@ -628,3 +628,5 @@ Real bookings use the demo services or specialists. The demo data was not remove
 The confirmation was not understood.,Подтверждение не распознано.
 "This site already has real bookings. Creating the demo data on a live site overwrites the public settings (business name, brand colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until you remove it. The real bookings stay as they are. Create it anyway?","На этом сайте уже есть реальные записи. Создание демо-данных на рабочем сайте перезаписывает публичные настройки (название бизнеса, цвет бренда, текст согласия, подвал, контактную почту, язык по умолчанию) и публикует три услуги, доступные для записи, пока вы их не удалите. Реальные записи не меняются. Всё равно создать?"
 The number the customer sees on the booking page and in the mails.,"Номер, который клиент видит на странице записи и в письмах."
+Only a cancelled or completed booking can be deleted.,Удалить можно только отменённую или выполненную запись.
+Reschedule booking,Перенести запись

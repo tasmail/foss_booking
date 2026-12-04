@@ -10,7 +10,7 @@ frappe.ui.form.on("Booking Settings", {
 		if (!frm.doc.business_time_zone) {
 			frm.dashboard.add_comment(__("Choose the business time zone."), "red", true);
 		}
-		if (frappe.user.has_role("Booking Manager")) {
+		if (frappe.user.has_role("Booking Manager") || frappe.user.has_role("System Manager")) {
 			frm.add_custom_button(__("Preview slots"), () => preview_slots(frm));
 			frm.add_custom_button(__("Preview e-mail"), () => preview_email(frm));
 		}

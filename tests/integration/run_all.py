@@ -2571,6 +2571,7 @@ SCENARIOS = {
 	"pj": m4.with_pages(m4.scenario_pj),
 	"pk": m4.with_pages(m4.scenario_pk),
 	"da": m5.scenario_da,
+	"sr": m5.scenario_sr,
 }
 
 

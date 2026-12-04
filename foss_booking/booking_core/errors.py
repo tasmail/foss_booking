@@ -24,9 +24,10 @@ MSG_TIME = "Enter a valid date and time."
 MSG_ANSWERS = "The answers are not valid."
 MSG_NO_EVENT = "This service does not exist."
 MSG_CORE_ONLY = (
-	"A booking is changed with the buttons Approve, Cancel booking, Mark as completed and Mark as no-show; "
+	"A booking is changed with the buttons Approve, Reschedule booking, Cancel booking, Mark as completed and Mark as no-show; "
 	"its status, time, specialist and seat cannot be edited."
 )
+MSG_DELETE = "Only a cancelled or completed booking can be deleted."
 MSG_VIA_CORE = "Create a booking with the New booking button of the booking list."
 
 

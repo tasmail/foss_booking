@@ -384,7 +384,7 @@ Enter a valid phone number.,Введіть дійсний номер телеф�
 Enter a valid date and time.,Введіть дійсну дату й час.
 The answers are not valid.,Відповіді недійсні.
 This service does not exist.,Такої послуги не існує.
-"A booking is changed with the buttons Approve, Cancel booking, Mark as completed and Mark as no-show; its status, time, specialist and seat cannot be edited.","Запис змінюють кнопками «Підтвердити», «Скасувати запис», «Позначити виконаним» і «Позначити неявку»; його статус, час, спеціаліста та місце редагувати не можна."
+"A booking is changed with the buttons Approve, Reschedule booking, Cancel booking, Mark as completed and Mark as no-show; its status, time, specialist and seat cannot be edited.","Запис змінюють кнопками «Підтвердити», «Перенести запис», «Скасувати запис», «Позначити виконаним» і «Позначити неявку»; його статус, час, спеціаліста та місце редагувати не можна."
 E-mail not sent,Лист не надіслано
 An e-mail of this booking could not be queued; the booking itself is valid.,Лист цього запису не вдалося поставити в чергу; сам запис дійсний.
 Created (UTC),Створено (UTC)
@@ -628,3 +628,5 @@ Real bookings use the demo services or specialists. The demo data was not remove
 The confirmation was not understood.,Підтвердження не розпізнано.
 "This site already has real bookings. Creating the demo data on a live site overwrites the public settings (business name, brand colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until you remove it. The real bookings stay as they are. Create it anyway?","На цьому сайті вже є справжні записи. Створення демо-даних на робочому сайті перезаписує публічні налаштування (назву бізнесу, колір бренду, текст згоди, підвал, контактну пошту, мову за замовчуванням) і публікує три послуги, доступні для запису, доки ви їх не видалите. Справжні записи не змінюються. Усе одно створити?"
 The number the customer sees on the booking page and in the mails.,"Номер, який клієнт бачить на сторінці запису та в листах."
+Only a cancelled or completed booking can be deleted.,Видалити можна лише скасований або виконаний запис.
+Reschedule booking,Перенести запис
