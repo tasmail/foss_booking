@@ -26,7 +26,12 @@ def columns(zone):
 		{"label": _("Status"), "fieldname": "status", "fieldtype": "Data", "width": 130},
 		{"label": _("Source"), "fieldname": "source", "fieldtype": "Data", "width": 80},
 		{"label": _("Duration (min)"), "fieldname": "duration", "fieldtype": "Int", "width": 120},
-		{"label": _("Created ({0})").format(zone), "fieldname": "created", "fieldtype": "Data", "width": 170},
+		{
+			"label": _("Created ({0})").format(data.zone_text(zone)),
+			"fieldname": "created",
+			"fieldtype": "Data",
+			"width": 200,
+		},
 	]
 
 

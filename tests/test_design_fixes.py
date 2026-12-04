@@ -112,3 +112,9 @@ def test_the_force_argument_never_raises():
 		None,
 		None,
 	]
+
+
+def test_no_report_label_shows_a_raw_zone_name():
+	"""`Created (Europe/Kyiv)` was a raw IANA id: every label gets the friendly zone text (`Kyiv, UTC+2`)."""
+	for path in (PACKAGE / "online_booking/report").glob("*/*.py"):
+		assert ".format(zone)" not in path.read_text(encoding="utf-8"), path.name

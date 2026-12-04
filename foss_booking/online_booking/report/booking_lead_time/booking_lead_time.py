@@ -21,7 +21,12 @@ def bucket_label(index):
 def columns(zone):
 	return [
 		{"label": _("Booking"), "fieldname": "name", "fieldtype": "Link", "options": "Booking", "width": 170},
-		{"label": _("Created ({0})").format(zone), "fieldname": "created", "fieldtype": "Data", "width": 170},
+		{
+			"label": _("Created ({0})").format(data.zone_text(zone)),
+			"fieldname": "created",
+			"fieldtype": "Data",
+			"width": 200,
+		},
 		{
 			"label": _("Start ({0})").format(data.zone_text(zone)),
 			"fieldname": "start",
