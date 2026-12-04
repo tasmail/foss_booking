@@ -1,0 +1,27 @@
+{% from "booking/_macros.html" import summary, hidden %}
+<section class="fb-result" data-fb-result tabindex="-1">
+	{% if result.confirmed %}
+	<h1>{{ _("Your booking is confirmed") }}</h1>
+	{% elif result.hold %}
+	<h1>{{ _("Check your e-mail") }}</h1>
+	<p>{{ _("We sent a message to your address. Open it and confirm the booking within {0} minutes, or the time will be released.").format(result.hold_minutes) }}</p>
+	{% elif result.waiting %}
+	<h1>{{ _("Your request is received") }}</h1>
+	<p>{{ _("The booking is waiting for the business to approve it. You will get a message when it is decided.") }}</p>
+	{% else %}
+	<h1>{{ _("Your booking") }}</h1>
+	{% endif %}
+	{{ summary(result, page) }}
+	{% if result.confirmed and result.token %}
+	<div class="fb-actions">
+		<a class="fb-btn fb-primary" href="{{ page.route }}/manage#id={{ result.public_id }}&amp;t={{ result.token }}"{% if page.embed %} target="_blank" rel="noopener"{% endif %}>{{ _("Manage booking") }}</a>
+		{% if result.can_calendar %}
+		<form method="post" action="{{ page.route }}/manage">
+			{{ hidden({"id": result.public_id, "t": result.token, "do": "ics", "lang": page.lang}) }}
+			<button class="fb-btn" type="submit">{{ _("Add to calendar") }}</button>
+		</form>
+		{% endif %}
+	</div>
+	<p class="fb-note">{{ _("We also sent this link to your e-mail.") }}</p>
+	{% endif %}
+</section>

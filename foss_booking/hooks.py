@@ -23,6 +23,18 @@ has_permission = {
 	"Booking Availability Schedule": "foss_booking.permissions.has_schedule_permission",
 }
 
+# The public pages answer every path under the public route of Booking Settings (`pages/render.py`); the JSON
+# endpoints get their headers here. A CAPTCHA (for example `frappe_guard`) can refuse a booking form: list a function
+# `check(form: dict, client_address: str) -> bool` in `foss_booking_form_checks` of the hooks of its app; False refuses.
+page_renderer = ["foss_booking.pages.render.BookingPageRenderer"]
+after_request = ["foss_booking.pages.api.add_headers"]
+doc_events = {
+	"Booking": {
+		"on_update": "foss_booking.pages.service.booking_changed",
+		"on_trash": "foss_booking.pages.service.booking_changed",
+	}
+}
+
 scheduler_events = {
 	"cron": {
 		"*/5 * * * *": [

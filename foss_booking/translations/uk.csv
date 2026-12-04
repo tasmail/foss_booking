@@ -502,3 +502,90 @@ Footer text (Ukrainian),Текст у підвалі листа (українс�
 The logo file is too large; use an image of at most 1 MB.,Файл логотипа завеликий; використайте зображення до 1 МБ.
 "The logo must be a PNG, JPG, GIF or WEBP image; mail programs do not show SVG.","Логотип має бути зображенням PNG, JPG, GIF або WEBP; поштові програми не показують SVG."
 Duration,Тривалість
+Add to calendar,Додати до календаря
+Allow search engines to index the list of services,Дозволити пошуковим системам індексувати список послуг
+Being checked by the business,Перевіряється бізнесом
+Book,Записатися
+Book an appointment,Запис онлайн
+Booking number,Номер запису
+Cancel this booking?,Скасувати цей запис?
+Check your e-mail,Перевірте пошту
+Choose a day with free times.,Оберіть день із вільним часом.
+Choose a new time,Оберіть новий час
+Choose a time,Обрати час
+Choose a time first.,Спершу оберіть час.
+Choose a time on {0},Оберіть час: {0}
+Choose another time,Обрати інший час
+Code from the e-mail,Код з листа
+Comment,Коментар
+Confirm booking,Підтвердити запис
+Confirm your booking,Підтвердьте запис
+Delete my data,Видалити мої дані
+Did not come,Не з’явився
+Download,Завантажити
+Download my data,Завантажити мої дані
+E-mail,Ел. пошта
+"Enter the booking number and the e-mail address of the booking. If they match, we send a new link to that address.","Введіть номер запису та адресу ел. пошти, вказану в записі. Якщо вони збігаються, ми надішлемо нове посилання на цю адресу."
+Enter the details from your e-mail,Введіть дані з листа
+Get a new link,Отримати нове посилання
+I agree to the processing of my data for this booking.,Я погоджуюсь на обробку моїх даних для цього запису.
+I lost my link,Я загубив посилання
+"If these details match a booking, we have sent a new link to its address.","Якщо дані збігаються із записом, ми надіслали нове посилання на його адресу."
+Keep the booking,Залишити запис
+Leave this field empty,Залиште це поле порожнім
+Loading times...,Завантаження часу…
+Manage booking,Керувати записом
+Move the booking,Перенести запис
+My data,Мої дані
+Next month,Наступний місяць
+Off by default: the booking pages are not offered to search engines. The pages of a booking link are never indexed.,За замовчуванням вимкнено: сторінки запису не пропонуються пошуковим системам. Сторінки за посиланням із листа не індексуються ніколи.
+Open my booking,Відкрити мій запис
+Open the booking page,Відкрити сторінку запису
+Please agree to the terms to continue.,"Щоб продовжити, погодьтеся з умовами."
+Press the button to confirm your e-mail address and complete the booking.,"Натисніть кнопку, щоб підтвердити адресу ел. пошти й завершити запис."
+Press the button to delete the data we keep about your bookings. Your future bookings will be cancelled. This cannot be undone.,"Натисніть кнопку, щоб видалити дані про ваші записи. Майбутні записи буде скасовано. Це неможливо скасувати."
+Press the button to download a copy of the data we keep about your bookings. The link works only once.,"Натисніть кнопку, щоб завантажити копію даних про ваші записи. Посилання працює лише один раз."
+Previous month,Попередній місяць
+Print,Друк
+Privacy policy,Політика конфіденційності
+Reschedule,Перенести
+Send a new link,Надіслати нове посилання
+Send me my data,Надіслати мені мої дані
+Sending...,Надсилання…
+Show times,Показати час
+Skip to the content,Перейти до змісту
+Some parts of this page work better with JavaScript turned on.,Частина цієї сторінки працює краще з увімкненим JavaScript.
+Something went wrong,Щось пішло не так
+Something went wrong. Please try again.,Щось пішло не так. Спробуйте ще раз.
+Terms,Умови
+The booking form could not be loaded here. Open the page in a new window.,Форму запису тут не вдалося завантажити. Відкрийте сторінку в новому вікні.
+The booking is waiting for the business to approve it. You will get a message when it is decided.,"Запис очікує на схвалення. Ви отримаєте повідомлення, коли буде ухвалено рішення."
+The booking system could not answer. Please try again in a moment.,Система запису не змогла відповісти. Спробуйте за хвилину.
+The business time zone is {0}.,Часовий пояс бізнесу: {0}.
+The connection failed. Please try again.,З’єднання не вдалося. Спробуйте ще раз.
+The form could not be sent. Please reload the page and try again.,Форму не вдалося надіслати. Перезавантажте сторінку й спробуйте ще раз.
+There are no free times at the moment. Please check again later.,Наразі вільного часу немає. Зазирніть пізніше.
+There are no services to book at the moment.,Наразі немає послуг для запису.
+This form has expired. Please reload the page and try again.,Термін дії форми минув. Перезавантажте сторінку й спробуйте ще раз.
+This link is not valid or is no longer valid.,Це посилання недійсне або вже не діє.
+This page does not exist.,Цієї сторінки не існує.
+This page is not available,Ця сторінка недоступна
+Time in our time zone,Час за нашим поясом
+Times are shown in {0}.,Час показано в поясі {0}.
+Too many requests. Please try again in a while.,Забагато запитів. Спробуйте трохи згодом.
+Waiting for confirmation,Очікує підтвердження
+Waiting for payment,Очікує оплати
+We also sent this link to your e-mail.,Ми також надіслали це посилання на вашу пошту.
+"We sent a message to your address. Open it and confirm the booking within {0} minutes, or the time will be released.","Ми надіслали лист на вашу адресу. Відкрийте його й підтвердьте запис протягом {0} хв, інакше час буде звільнено."
+With: {0},Спеціалісти: {0}
+"Yes, cancel the booking","Так, скасувати запис"
+You can ask for a copy of your data or ask us to delete it. We will send a message with a link to your e-mail address.,Ви можете попросити копію ваших даних або їх видалення. Ми надішлемо лист із посиланням на вашу адресу ел. пошти.
+Your booking,Ваш запис
+Your booking is cancelled,Ваш запис скасовано
+Your booking is confirmed,Ваш запис підтверджено
+Your booking is moved. We sent the new details to your e-mail.,Ваш запис перенесено. Ми надіслали нові дані на вашу пошту.
+Your details,Ваші дані
+Your request is received,Ваш запит отримано
+Your time zone,Ваш часовий пояс
+{0}: {1} free times,{0}: вільних місць — {1}
+{slug} is used by the booking pages; choose another address part.,{slug} використовується сторінками запису; оберіть іншу частину адреси.

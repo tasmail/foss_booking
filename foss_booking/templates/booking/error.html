@@ -1,0 +1,8 @@
+{% extends "booking/base.html" %}
+{% block content %}
+<section class="fb-result">
+	<h1>{{ heading }}</h1>
+	<p>{{ message }}</p>
+	{% if back %}<p><a class="fb-btn" href="{{ back }}">{{ back_label }}</a></p>{% endif %}
+</section>
+{% endblock %}

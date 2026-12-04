@@ -13,9 +13,9 @@ Time in our zone: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
 Duration: 30 min
 Place: Main street 1
 
-Manage booking: https://example.com/book/manage?id=SAMPLE&t=preview
-Cancel booking: https://example.com/book/manage?id=SAMPLE&t=preview&do=cancel
-Reschedule booking: https://example.com/book/manage?id=SAMPLE&t=preview&do=reschedule
+Manage booking: https://example.com/book/manage#id=SAMPLE&t=preview
+Cancel booking: https://example.com/book/manage#id=SAMPLE&t=preview&do=cancel
+Reschedule booking: https://example.com/book/manage#id=SAMPLE&t=preview&do=reschedule
 
 You can cancel up to 24 h before the start and reschedule up to 12 h before the start.
 

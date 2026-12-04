@@ -246,15 +246,15 @@ def test_every_shipped_text_renders_in_every_language_without_leftovers():
 
 def test_links_with_a_token_are_the_manage_confirm_cancel_and_reschedule_addresses():
 	links = content.build_links("https://shop.test/", "/book/", "pid1", "tok_en-1")
-	assert links["manage_link"] == "https://shop.test/book/manage?id=pid1&t=tok_en-1"
-	assert links["confirm_link"] == "https://shop.test/book/confirm?id=pid1&t=tok_en-1"
+	assert links["manage_link"] == "https://shop.test/book/manage#id=pid1&t=tok_en-1"
+	assert links["confirm_link"] == "https://shop.test/book/confirm#id=pid1&t=tok_en-1"
 	assert links["cancel_link"] == links["manage_link"] + "&do=cancel"
 	assert links["reschedule_link"] == links["manage_link"] + "&do=reschedule"
 
 
 def test_links_without_a_token_hold_only_the_id_and_no_live_link():
 	links = content.build_links("https://shop.test", "book", "pid1")
-	assert links["manage_link"] == "https://shop.test/book/manage?id=pid1"
+	assert links["manage_link"] == "https://shop.test/book/manage#id=pid1"
 	assert links["confirm_link"] == links["cancel_link"] == links["reschedule_link"] == ""
 	assert "t=" not in links["manage_link"]
 

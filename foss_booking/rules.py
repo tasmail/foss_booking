@@ -47,6 +47,7 @@ RESERVED_ROUTES = frozenset(
 	"""admin api app assets cart checkout desk error files login logout me method orders private products
 	public search signup socket.io update-password website""".split()  # noqa: SIM905
 )
+RESERVED_SLUGS = frozenset({"confirm", "manage", "embed", "my-data", "new-link"})  # paths of the public pages
 DAY = 24 * 60
 LANGUAGES = ("uk", "ru", "en")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -93,6 +94,7 @@ MSG_NO_SCHEDULE = "Choose a schedule for the specialist."
 MSG_TIME_OFF_ORDER = "A time off must end after it starts."
 MSG_SLUG = "The address part {slug} may use only lower-case letters, digits and single hyphens."
 MSG_SLUG_EMPTY = "Enter the address part (slug); it cannot be made from this title."
+MSG_SLUG_RESERVED = "{slug} is used by the booking pages; choose another address part."
 MSG_NEEDS_ZONE = "Choose the business time zone before the public pages are opened."
 MSG_REMINDER = "A reminder must be a positive number of minutes before the start, and each one only once."
 MSG_DATA_LINK_REQUIRED = "The text of {kind} must contain the placeholder {placeholder}."
@@ -376,6 +378,8 @@ def check_slug(slug):
 		raise RuleError(MSG_SLUG_EMPTY)
 	if not _SLUG.fullmatch(slug):
 		raise RuleError(MSG_SLUG, slug=slug)
+	if slug in RESERVED_SLUGS:
+		raise RuleError(MSG_SLUG_RESERVED, slug=slug)
 
 
 def check_booking_times(start, end, blocked_start=None, blocked_end=None, seat=1, status=None, duration=0):

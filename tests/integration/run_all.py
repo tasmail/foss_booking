@@ -10,7 +10,7 @@ expiry and `activate_booking`, g cancel and reschedule, h seats, i ERPNext link,
 the database, l staff action and Specialist actions, m limits, tokens, webhook, approval, n schema and job, o guards and hostile input, p limits under parallel requests; and (M3b)
 q every mail kind in the Email Queue with its recipients, language, ICS and token link, r no mail on a clash and a failing
 queue leaves the booking, s reminders exactly once with parallel workers, t purge, hostile names, rate limit, u reminders and purge on a site with an east and a west system zone, v a reschedule that
-changes the specialist and one to the same time; (M3c) w the SSRF matrix and the limits of the feed fetcher on a local HTTPS server, x the feed into the slots, the fail policy, the job, the Desk button and the final re-check of book, y guest requests, links, export and rate limits, z erasure (every table, a crash after each step, the owner's choices), zc two confirms and two jobs at the same moment, za the retention and purge job, zb the tz recheck; (M3d) zm the designed mail in the Email Queue, zn the Preview e-mail action, zr the seven script reports (numbers, permissions, CSV), zx EXPLAIN of the report queries on 50 000 rows, zw the Workspace with its number cards and charts, zp the print formats, zo the carried-over items of the M3c review. The
+changes the specialist and one to the same time; (M3c) w the SSRF matrix and the limits of the feed fetcher on a local HTTPS server, x the feed into the slots, the fail policy, the job, the Desk button and the final re-check of book, y guest requests, links, export and rate limits, z erasure (every table, a crash after each step, the owner's choices), zc two confirms and two jobs at the same moment, za the retention and purge job, zb the tz recheck; (M3d) zm the designed mail in the Email Queue, zn the Preview e-mail action, zr the seven script reports (numbers, permissions, CSV), zx EXPLAIN of the report queries on 50 000 rows, zw the Workspace with its number cards and charts, zp the print formats, zo the carried-over items of the M3c review; (M4, in `m4.py`, against a real `bench serve`) pa routes, headers, indexing and enabled off, pb GET changes nothing, pc the form booking and every refusal, pd the manage page, pe send me a new link, pf language and time zone, pg hostile markup in every page, ph the embed, pi hygiene of every page, pj the JSON endpoints, the slot cache and the limits. The
 fixtures are named `ZZ ...` and removed at the end. Exit code 1 when a check fails.
 """
 
@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 import frappe
 import m3c
 import m3d
+import m4
 from common import (
 	PREFIX,
 	UTC,
@@ -2557,6 +2558,16 @@ SCENARIOS = {
 	"zw": m3d.scenario_zw,
 	"zp": m3d.scenario_zp,
 	"zo": m3d.scenario_zo,
+	"pa": m4.with_pages(m4.scenario_pa),
+	"pb": m4.with_pages(m4.scenario_pb),
+	"pc": m4.with_pages(m4.scenario_pc),
+	"pd": m4.with_pages(m4.scenario_pd),
+	"pe": m4.with_pages(m4.scenario_pe),
+	"pf": m4.with_pages(m4.scenario_pf),
+	"pg": m4.with_pages(m4.scenario_pg),
+	"ph": m4.with_pages(m4.scenario_ph),
+	"pi": m4.with_pages(m4.scenario_pi),
+	"pj": m4.with_pages(m4.scenario_pj),
 }
 
 
@@ -2570,6 +2581,7 @@ def main(argv):
 	N.update(names)
 	m3c.bind(R, N, SITE, SITES)
 	m3d.bind(R, N)
+	m4.bind(R, N, SITE, SITES)
 	started, since = time.time(), frappe.utils.now()
 	try:
 		for key in only:
@@ -2586,6 +2598,7 @@ def main(argv):
 		m3c.stop_server()
 		m3c.teardown(since)
 		teardown(since)
+		m4.cleanup(since)
 	print(f"\n{len(R.lines) - R.failed} passed, {R.failed} failed in {time.time() - started:.0f}s")
 	return 1 if R.failed else 0
 

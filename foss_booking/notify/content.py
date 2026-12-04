@@ -184,22 +184,26 @@ def render_mail(rows, kind, chain, values, own_prefix=None):
 # --- links -------------------------------------------------------------------------------------------------------
 
 
+def fragment(public_id, token=None, action=""):
+	"""The fragment of a link to a public page: `#id=..&t=..[&do=..]`. A fragment never reaches a server log or a
+	`Referer` header, so the token stays out of every log; the page script moves it into a form (a POST)."""
+	pairs = [("id", public_id)] + ([("t", token)] if token else []) + ([("do", action)] if action else [])
+	return "#" + urlencode(pairs, quote_via=quote)
+
+
 def build_links(base, route, public_id, token=None):
-	"""The addresses of the public pages (placeholders until M4 builds them): `/<route>/manage?id=..&t=..` and its
-	`do=cancel` and `do=reschedule` forms, and `/<route>/confirm?id=..&t=..`. Without a token (a reminder, a notice
-	to the staff) the manage address carries only the id and `confirm_link` is empty: the page offers a new link."""
+	"""The addresses of the public pages: `/<route>/manage#id=..&t=..` and its `do=cancel` and `do=reschedule`
+	forms, and `/<route>/confirm#id=..&t=..`. Without a token (a reminder, a notice to the staff) the manage address
+	carries only the id and `confirm_link` is empty: the page offers a new link."""
 	root = f"{base.rstrip('/')}/{route.strip('/')}"
-	query = {"id": public_id}
-	if token:
-		query["t"] = token
-	manage = f"{root}/manage?{urlencode(query, quote_via=quote)}"
+	manage = f"{root}/manage{fragment(public_id, token)}"
 	if not token:
 		return {"manage_link": manage, "confirm_link": "", "cancel_link": "", "reschedule_link": ""}
 	return {
 		"manage_link": manage,
-		"confirm_link": f"{root}/confirm?{urlencode(query, quote_via=quote)}",
-		"cancel_link": f"{manage}&do=cancel",
-		"reschedule_link": f"{manage}&do=reschedule",
+		"confirm_link": f"{root}/confirm{fragment(public_id, token)}",
+		"cancel_link": f"{root}/manage{fragment(public_id, token, 'cancel')}",
+		"reschedule_link": f"{root}/manage{fragment(public_id, token, 'reschedule')}",
 	}
 
 

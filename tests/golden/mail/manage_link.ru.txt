@@ -13,9 +13,9 @@ Acme Studio
 Длительность: 30 мин
 Место: Main street 1
 
-Управлять записью: https://example.com/book/manage?id=SAMPLE&t=preview
-Отменить запись: https://example.com/book/manage?id=SAMPLE&t=preview&do=cancel
-Перенести запись: https://example.com/book/manage?id=SAMPLE&t=preview&do=reschedule
+Управлять записью: https://example.com/book/manage#id=SAMPLE&t=preview
+Отменить запись: https://example.com/book/manage#id=SAMPLE&t=preview&do=cancel
+Перенести запись: https://example.com/book/manage#id=SAMPLE&t=preview&do=reschedule
 
 Можно отменить за 24 ч, перенести за 12 ч до начала.
 

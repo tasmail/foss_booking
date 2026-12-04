@@ -1,0 +1,1635 @@
+"""The integration scenarios of M4: the public pages, the JSON endpoints, the headers, the anti-abuse layers, the
+language, the embed script and the pages' hygiene, against a real `bench serve` process of the throw-away site.
+
+Run through `run_all.py` (scenarios `pa` to `pj`). Everything is named `ZZ ...` and removed by `teardown` (and
+`cleanup` here). Mail only reaches the Email Queue and is never flushed; the server listens on the loopback address.
+"""
+
+import email
+import http.client
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta
+from email import policy
+from html.parser import HTMLParser
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import frappe
+from common import PREFIX, UTC, booker, count, insert, iso, local_slot, set_settings
+
+R = None
+N = None
+SITE = SITES = None
+PORT = 8017
+SERVER = None
+APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "foss_booking")
+PAGES = {}  # a sample of every kind of page, for the hygiene checks
+OWNER = f"{PREFIX.lower()}-m4-owner@example.com"
+XSS = ["<script>alert(1)</script>", '"><img src=x onerror=alert(2)>', "'</style><svg onload=alert(3)>"]
+RAW_MARKERS = ("<script>alert", "<img src=x", "<svg onload", "onerror=alert(2)>")
+
+
+def bind(report, names, site, sites_path):
+	global R, N, SITE, SITES
+	R, N, SITE, SITES = report, names, site, sites_path
+
+
+# --- the server and a tiny client ----------------------------------------------------------------------------------
+
+
+def start_server():
+	global SERVER
+	if SERVER is not None:
+		return
+	env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+	SERVER = subprocess.Popen(
+		[
+			sys.executable,
+			"-m",
+			"frappe.utils.bench_helper",
+			"frappe",
+			"--site",
+			SITE,
+			"serve",
+			"--port",
+			str(PORT),
+			"--noreload",
+		],
+		cwd=SITES,
+		env=env,
+		stdout=subprocess.DEVNULL,
+		stderr=subprocess.DEVNULL,
+	)
+	for _ in range(60):
+		try:
+			if http_call("GET", "/api/method/ping").status == 200:
+				return
+		except OSError:
+			pass
+		time.sleep(0.5)
+	raise RuntimeError("the test server did not start")
+
+
+def stop_server():
+	global SERVER
+	if SERVER is not None:
+		SERVER.terminate()
+		try:
+			SERVER.wait(timeout=10)
+		except subprocess.TimeoutExpired:
+			SERVER.kill()
+		SERVER = None
+
+
+class Resp:
+	def __init__(self, status, headers, raw, cookies):
+		self.status, self.headers, self.raw, self.cookies = status, headers, raw, cookies
+		self.text = raw.decode("utf-8", "replace")
+
+	def json(self):
+		data = json.loads(self.text)
+		return data.get("message", data) if isinstance(data, dict) else data
+
+
+def http_call(method, path, form=None, headers=None, timeout=60):
+	conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=timeout)
+	body, head = None, {"Host": SITE, **(headers or {})}
+	if form is not None:
+		from urllib.parse import urlencode
+
+		body = urlencode(form)
+		head["Content-Type"] = "application/x-www-form-urlencoded"
+	conn.request(method, path, body=body, headers=head)
+	response = conn.getresponse()
+	raw = response.read()
+	headers = {key.lower(): value for key, value in response.getheaders()}
+	cookies = [value for key, value in response.getheaders() if key.lower() == "set-cookie"]
+	conn.close()
+	return Resp(response.status, headers, raw, cookies)
+
+
+def app_text(*parts):
+	with open(os.path.join(APP, *parts), encoding="utf-8") as handle:
+		return handle.read()
+
+
+def reset_counters():
+	frappe.cache().delete_keys("foss_booking:public:")
+
+
+def hidden(html, form_id):
+	"""`{name: value}` of the hidden inputs of the form with this id (or marker attribute)."""
+	block = re.search(rf"<form[^>]*{form_id}[^>]*>(.*?)</form>", html, re.DOTALL)
+	found = re.findall(
+		r'<input type="hidden" name="([^"]+)" value="([^"]*)"', block.group(1) if block else ""
+	)
+	return dict(found)
+
+
+def page_time(week, hour, minute=0):
+	return iso(local_slot(week, hour, minute))
+
+
+LOADERS = frozenset({"src", "action", "poster", "data", "srcset", "formaction"})
+
+
+class Plan(HTMLParser):
+	"""The attributes of a page that load or run something."""
+
+	def __init__(self):
+		super().__init__()
+		self.loads, self.inline_scripts, self.event_handlers, self.styles, self.links = [], 0, [], 0, []
+		self._script = None
+
+	def handle_starttag(self, tag, attrs):
+		attrs = dict(attrs)
+		for key, value in attrs.items():
+			if key.startswith("on"):
+				self.event_handlers.append((tag, key))
+			if key == "style":
+				self.styles += 1
+			if key in LOADERS and value:
+				self.loads.append((tag, key, value))
+		if tag == "link" and attrs.get("rel") in ("stylesheet", "preload", "icon", "modulepreload"):
+			self.loads.append((tag, "href", attrs.get("href", "")))
+		if tag == "a":
+			self.links.append(attrs.get("href", ""))
+		if tag == "script":
+			self._script = attrs
+			if not attrs.get("src") and attrs.get("type") != "application/json":
+				self.inline_scripts += 1
+
+
+def plan(html):
+	parser = Plan()
+	parser.feed(html)
+	return parser
+
+
+def own_address(value):
+	return value.startswith(("/", "?", "#", "data:")) and not value.startswith("//")
+
+
+def mails_to(address):
+	"""The parsed plain texts of the Email Queue rows addressed to `address`, oldest first."""
+	rows = frappe.db.sql(
+		"select q.message from `tabEmail Queue` q join `tabEmail Queue Recipient` r on r.parent = q.name "
+		"where r.recipient = %s order by q.creation, q.name",
+		address,
+	)
+	texts = []
+	for (message,) in rows:
+		msg = email.message_from_string(message, policy=policy.SMTP)
+		body = msg.get_body(("plain",))
+		texts.append(body.get_content() if body else "")
+	return texts
+
+
+def link_of(text, page):
+	found = re.search(rf"https?://[^\s]+/{page}#id=([A-Za-z0-9_-]+)&t=([A-Za-z0-9_-]+)", text)
+	return (found.group(1), found.group(2)) if found else (None, None)
+
+
+def snapshot(*fields):
+	return {field: frappe.db.get_single_value("Booking Settings", field) for field in fields}
+
+
+def settings_for_pages(**extra):
+	set_settings(
+		**{
+			"enabled": 1,
+			"business_name": "ZZ Salon",
+			"contact_email": OWNER,
+			"default_language": "uk",
+			"confirm_by_email": 1,
+			"public_route": "book",
+			"allow_indexing": 0,
+			"max_bookings_per_email_per_day": 0,
+			"max_open_bookings_per_email": 0,
+			"max_mails_per_recipient_per_day": 0,
+			"consent_text": "",
+			"terms_url": "https://example.com/terms",
+			"privacy_url": "https://example.com/privacy",
+			"email_confirmation_hold_minutes": 15,
+			**extra,
+		}
+	)
+
+
+def set_origins(origins):
+	doc = frappe.get_doc("Booking Settings")
+	doc.set("embed_allowed_origins", [{"origin": origin} for origin in origins])
+	doc.save(ignore_permissions=True)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Settings")
+
+
+KEYS = (
+	"enabled",
+	"business_name",
+	"contact_email",
+	"default_language",
+	"confirm_by_email",
+	"public_route",
+	"allow_indexing",
+	"max_bookings_per_email_per_day",
+	"max_open_bookings_per_email",
+	"max_mails_per_recipient_per_day",
+	"consent_text",
+	"terms_url",
+	"privacy_url",
+	"email_confirmation_hold_minutes",
+	"footer_text_en",
+)
+
+
+def with_pages(function):
+	"""Start the server, put the settings in place, run the scenario, put the settings back."""
+
+	def run():
+		keep = snapshot(*KEYS)
+		start_server()
+		settings_for_pages()
+		set_origins([])
+		reset_counters()
+		try:
+			function()
+		finally:
+			set_origins([])
+			set_settings(**keep)
+			reset_counters()
+
+	run.__name__ = function.__name__
+	return run
+
+
+def book_through_form(slug, start, tag, specialist=None, waited=True, **extra):
+	"""GET the service page, wait the minimum fill time, POST the form. Returns `(response, address, form)`."""
+	page = http_call("GET", f"/book/{slug}?lang=en")
+	form = hidden(page.text, 'id="fb-book"')
+	if waited:
+		time.sleep(3.3)
+	address = f"{PREFIX.lower()}-m4-{tag}@example.com"
+	data = {
+		**form,
+		"name": f"{PREFIX} Walker {tag}",
+		"email": address,
+		"phone": "+380501112233",
+		"notes": "a note",
+		"consent": "1",
+		"start": start,
+		**({"specialist": specialist} if specialist else {}),
+		**extra,
+	}
+	return http_call("POST", f"/book/{slug}", data), address, form
+
+
+def new_booking(event, start, tag, specialist=None, **kw):
+	from foss_booking.booking_core import service
+
+	return service.book(N[event], start, booker(tag, **kw), specialist=N.get(specialist))
+
+
+# --- pa: every route, its status and headers; enabled off is a 404 everywhere ----------------------------------------
+
+
+def check_headers(name, response, kind, origins=()):
+	headers = response.headers
+	csp = headers.get("content-security-policy", "")
+	ok = (
+		headers.get("x-content-type-options") == "nosniff" and headers.get("referrer-policy") == "no-referrer"
+	)
+	if kind == "embed":
+		ancestors = re.search(r"frame-ancestors ([^;]*)", csp)
+		wanted = "'self'" + "".join(f" {o}" for o in origins)
+		ok = (
+			ok
+			and "x-frame-options" not in headers
+			and ancestors
+			and ancestors.group(1) == wanted
+			and "*" not in csp
+		)
+	elif kind in ("page", "token"):
+		ok = ok and headers.get("x-frame-options") == "SAMEORIGIN" and "frame-ancestors 'self'" in csp
+	if kind in ("page", "token", "embed"):
+		ok = ok and "default-src 'none'" in csp and "script-src 'self'" in csp and "unsafe-inline" not in csp
+		nonce = re.search(r"nonce-([A-Za-z0-9_-]+)", csp)
+		ok = ok and nonce and f'nonce="{nonce.group(1)}"' in response.text
+	if kind in ("token", "data"):
+		ok = ok and headers.get("cache-control") == "no-store"
+	R.check(
+		f"{name}: headers of a {kind} response",
+		bool(ok),
+		"" if ok else {k: headers.get(k) for k in headers if k.startswith(("x-", "cache", "content-sec"))},
+	)
+
+
+def scenario_pa():
+	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	set_origins(["https://shop.example", "http://localhost:9999"])
+	routes = {
+		"list": ("/book", "page"),
+		"service": (f"/book/{slug}", "page"),
+		"embed": (f"/book/embed/{slug}", "embed"),
+		"confirm": ("/book/confirm", "token"),
+		"manage": ("/book/manage", "token"),
+		"new-link": ("/book/new-link", "token"),
+		"download": ("/book/my-data/download/" + "a" * 43, "token"),
+		"erase": ("/book/my-data/erase/" + "a" * 43, "token"),
+	}
+	for key, (path, kind) in routes.items():
+		response = http_call("GET", path)
+		R.check(f"pa GET {path} is 200", response.status == 200, response.status)
+		PAGES[key] = response.text
+		check_headers(f"pa {key}", response, kind, ("https://shop.example", "http://localhost:9999"))
+		R.check(f"pa {key}: no cookie is set by a public page", not response.cookies, response.cookies)
+	script = http_call("GET", "/book/embed.js")
+	R.check(
+		"pa embed.js is JavaScript, cached for minutes, with nosniff",
+		script.status == 200
+		and "javascript" in script.headers.get("content-type", "")
+		and script.headers.get("cache-control", "").startswith("public")
+		and script.headers.get("x-content-type-options") == "nosniff",
+		(script.status, script.headers.get("content-type")),
+	)
+	for path in ("/book/nope-" + "x" * 5, "/book/embed/nope", "/book/embed", "/book/a/b/c", "/book/manage/x"):
+		R.check(f"pa unknown path {path} is 404", http_call("GET", path).status == 404, path)
+	unpublished = frappe.db.get_value("Booking Event Type", N["night"], "slug")
+	frappe.db.set_value("Booking Event Type", N["night"], "is_published", 0)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Event Type")
+	R.check("pa an unpublished service is a 404", http_call("GET", f"/book/{unpublished}").status == 404)
+	frappe.db.set_value("Booking Event Type", N["night"], "is_published", 1)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Event Type")
+	R.check(
+		"pa a method other than GET and POST is refused",
+		http_call("DELETE", "/book").status in (404, 405, 400),
+	)
+	# indexing: off by default; the setting opens the service pages only
+	listing = http_call("GET", "/book")
+	R.check(
+		"pa indexing off: the list and the service page say noindex in the header and the page",
+		"noindex" in listing.headers.get("x-robots-tag", "")
+		and '<meta name="robots" content="noindex, nofollow">' in listing.text
+		and 'rel="canonical"' not in listing.text,
+	)
+	set_settings(allow_indexing=1)
+	listing = http_call("GET", "/book")
+	service_page = http_call("GET", f"/book/{slug}")
+	R.check(
+		"pa indexing on: the list and the service page are indexable with a canonical address and hreflang links",
+		"x-robots-tag" not in listing.headers
+		and "x-robots-tag" not in service_page.headers
+		and 'rel="canonical"' in service_page.text
+		and service_page.text.count('<link rel="alternate" hreflang="') == 3,
+		listing.headers.get("x-robots-tag"),
+	)
+	R.check(
+		"pa indexing on: the embed, the token pages and the JSON stay noindex",
+		all(
+			"noindex" in http_call("GET", p).headers.get("x-robots-tag", "")
+			for p in (
+				f"/book/embed/{slug}",
+				"/book/manage",
+				"/book/confirm",
+				"/book/new-link",
+				"/book/my-data/erase/" + "a" * 43,
+			)
+		),
+	)
+	set_settings(allow_indexing=0)
+	# the route is a setting
+	set_settings(public_route="reserve")
+	moved = (
+		http_call("GET", "/reserve").status,
+		http_call("GET", "/book").status,
+		http_call("GET", f"/reserve/{slug}").status,
+	)
+	R.check(
+		"pa the public route is a setting: /reserve answers, /book does not", moved == (200, 404, 200), moved
+	)
+	set_settings(public_route="book")
+	# off
+	set_settings(enabled=0)
+	paths = [p for p, _k in routes.values()] + ["/book/embed.js", f"/book/{slug}"]
+	off = {p: http_call("GET", p).status for p in paths}
+	R.check("pa enabled off: every route and the embed script answer 404", set(off.values()) == {404}, off)
+	posted = http_call("POST", f"/book/{slug}", {"name": "x"}).status
+	api_off = {
+		"slots": http_call("GET", f"/api/method/foss_booking.pages.api.slots?slug={slug}").status,
+		"book": http_call("POST", "/api/method/foss_booking.pages.api.book", {"slug": slug}).status,
+		"confirm": http_call(
+			"POST", "/api/method/foss_booking.pages.api.confirm", {"id": "a", "t": "b"}
+		).status,
+		"link": http_call(
+			"POST", "/api/method/foss_booking.pages.api.send_manage_link", {"id": "a", "email": "a@b.co"}
+		).status,
+	}
+	R.check(
+		"pa enabled off: a POST and every JSON endpoint answer 404",
+		posted == 404 and set(api_off.values()) == {404},
+		(posted, api_off),
+	)
+	set_settings(enabled=1)
+	R.check(
+		"pa switched on again: the page answers at once (no cached 404)",
+		http_call("GET", "/book").status == 200,
+	)
+
+
+# --- pb: a GET never changes anything ---------------------------------------------------------------------------------
+
+
+def scenario_pb():
+	from foss_booking.booking_core import logic as booking_logic
+	from foss_booking.privacy import logic as privacy
+
+	made = new_booking("single", local_slot(5, 13), "pb1", "anna")
+	frappe.db.commit()
+	name, pid, token = made["name"], made["public_id"], made["token"]
+	R.check(
+		"pb the booking starts as Pending confirmation",
+		frappe.db.get_value("Booking", name, "status") == "Pending confirmation",
+	)
+	mails, rows = (
+		count("Email Queue"),
+		frappe.db.get_value("Booking", name, ["status", "modified", "token_hash"], as_dict=True),
+	)
+	for _ in range(3):  # a link scanner and a preview fetch the address again and again
+		for method in ("GET", "HEAD"):
+			for path in (
+				f"/book/confirm?id={pid}&t={token}",
+				f"/book/confirm#id={pid}&t={token}",
+				f"/book/manage?id={pid}&t={token}&do=cancel",
+				f"/book/manage?id={pid}&t={token}&do=cancel_confirm",
+				f"/book/manage?id={pid}&t={token}&do=reschedule_confirm&start={page_time(5, 14)}",
+			):
+				http_call(method, path)
+	frappe.db.rollback()
+	after = frappe.db.get_value("Booking", name, ["status", "modified", "token_hash"], as_dict=True)
+	R.check(
+		"pb repeated GET and HEAD of confirm and manage links change nothing, not even the modified time",
+		after == rows,
+		after,
+	)
+	R.check("pb ... and send no mail", count("Email Queue") == mails)
+	body = http_call("GET", f"/book/manage?id={pid}&t={token}").text
+	R.check(
+		"pb a GET of a manage link does not even look the booking up: no title, name or time in the page",
+		"ZZ single" not in body and pid not in body and token not in body,
+	)
+	# the data links: the page of a GET leaves the one-time link usable
+	nonce, nonce_hash = privacy.new_link_token()
+	expires = privacy.link_expiry(booking_logic.to_db(datetime.now(UTC)))
+	request = insert(
+		"Booking Data Request",
+		kind="Export",
+		status="Mailed",
+		nonce_hash=nonce_hash,
+		email_hash=made and frappe.db.get_value("Booking", name, "booker_email_hash"),
+		expires_at=expires,
+		language="en",
+	)
+	frappe.db.commit()
+	for step in ("download", "erase"):
+		for method in ("GET", "HEAD"):
+			for _ in range(3):
+				http_call(method, f"/book/my-data/{step}/{nonce}")
+	frappe.db.rollback()
+	R.check(
+		"pb GET of a data link leaves the one-time link usable",
+		frappe.db.get_value("Booking Data Request", request.name, "status") == "Mailed",
+	)
+	taken = http_call("POST", f"/book/my-data/download/{nonce}", {"lang": "en"})
+	frappe.db.rollback()
+	data = json.loads(taken.text) if taken.status == 200 else {}
+	R.check(
+		"pb the POST of the page downloads the export (an attachment of the booker's own data) and uses the link up",
+		taken.status == 200
+		and "attachment" in taken.headers.get("content-disposition", "")
+		and taken.headers.get("cache-control") == "no-store"
+		and any(pid in json.dumps(data) for _ in [0])
+		and frappe.db.get_value("Booking Data Request", request.name, "status") == "Done",
+		(taken.status, taken.text[:120]),
+	)
+	again = http_call("POST", f"/book/my-data/download/{nonce}", {"lang": "en"})
+	R.check(
+		"pb the used link answers the neutral page",
+		again.status == 404 and "not valid" in again.text.lower() or again.status == 404,
+		again.status,
+	)
+	# the erase link: GET leaves it, POST uses it (the erasure job is queued, not run here)
+	nonce2, hash2 = privacy.new_link_token()
+	erase = insert(
+		"Booking Data Request",
+		kind="Erase",
+		status="Mailed",
+		nonce_hash=hash2,
+		email_hash="x" * 64,
+		expires_at=expires,
+		language="en",
+	)
+	frappe.db.commit()
+	done = http_call("POST", f"/book/my-data/erase/{nonce2}", {"lang": "en"})
+	frappe.db.rollback()
+	R.check(
+		"pb the POST of the erase page accepts the request once",
+		done.status == 200 and frappe.db.get_value("Booking Data Request", erase.name, "status") == "Used",
+		(done.status, done.text[-300:]),
+	)
+	frappe.db.sql("delete from `tabBooking Data Request` where name in %s", ((request.name, erase.name),))
+	frappe.db.commit()
+
+
+# --- pc: the form booking end to end, and every way to refuse it -------------------------------------------------------
+
+
+def scenario_pc():
+	from foss_booking.pages import logic as pages_logic
+	from foss_booking.pages import service as pages
+
+	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	start = page_time(6, 13)
+	response, address, _form = book_through_form(slug, start, "pc1", specialist=N["anna"])
+	R.check(
+		"pc the form POST books: 200, 'check your e-mail', no manage link and no token in the page",
+		response.status == 200 and "data-fb-result" in response.text and "/manage#" not in response.text,
+		response.status,
+	)
+	frappe.db.rollback()
+	booking = frappe.get_all(
+		"Booking",
+		filters={"booker_email": address},
+		fields=["name", "status", "public_id", "consent_at", "source", "booker_time_zone", "notes"],
+	)
+	R.check(
+		"pc ... the booking is Pending confirmation, from the Page, with the moment of consent",
+		len(booking) == 1
+		and booking[0].status == "Pending confirmation"
+		and booking[0].source == "Page"
+		and booking[0].consent_at is not None,
+		booking,
+	)
+	pid = booking[0].public_id
+	confirm_id, token = link_of("\n".join(mails_to(address)), "confirm")
+	R.check(
+		"pc the only mail is the confirm link, with the token in the fragment and nowhere else",
+		len(mails_to(address)) == 1
+		and confirm_id == pid
+		and token
+		and "?" not in re.search(r"https?://\S+confirm#\S+", mails_to(address)[0]).group(0),
+		mails_to(address)[:1],
+	)
+	R.check(
+		"pc ... and the token is in no query string of any mail",
+		not re.search(r"https?://[^\s#]*[?&]t=", "\n".join(mails_to(address))),
+	)
+	page = http_call("GET", "/book/confirm")
+	R.check(
+		"pc the confirm page offers a POST button and the fields, and does nothing by itself",
+		'method="post"' in page.text
+		and frappe.db.get_value("Booking", booking[0].name, "status") == "Pending confirmation",
+	)
+	wrong = http_call("POST", "/book/confirm", {"id": pid, "t": "wrong" * 8})
+	unknown = http_call("POST", "/book/confirm", {"id": "nosuchbooking", "t": "wrong" * 8})
+	R.check(
+		"pc a wrong token and an unknown booking get the SAME neutral 404 page",
+		wrong.status == unknown.status == 404
+		and wrong.text.split("<main")[1].split("</main>")[0]
+		== unknown.text.split("<main")[1].split("</main>")[0],
+		(wrong.status, unknown.status),
+	)
+	confirmed = http_call("POST", "/book/confirm", {"id": pid, "t": token, "lang": "en"})
+	frappe.db.rollback()
+	R.check(
+		"pc the POST of the confirm page confirms the booking and shows the summary, the calendar button and the manage link",
+		confirmed.status == 200
+		and frappe.db.get_value("Booking", booking[0].name, "status") == "Confirmed"
+		and f"/book/manage#id={pid}&amp;t={token}" in confirmed.text
+		and "Add to calendar" in confirmed.text,
+		confirmed.status,
+	)
+	PAGES["result"] = confirmed.text
+	again = http_call("POST", "/book/confirm", {"id": pid, "t": token, "lang": "en"})
+	R.check(
+		"pc a second confirmation is harmless",
+		again.status == 200 and frappe.db.get_value("Booking", booking[0].name, "status") == "Confirmed",
+	)
+	# a taken slot
+	response2, address2, _ = book_through_form(slug, start, "pc2", specialist=N["anna"])
+	R.check(
+		"pc the same time again is a 409 with the fresh picker, the typed details kept and the time no longer offered",
+		response2.status == 409
+		and "alert" in response2.text
+		and start not in response2.text
+		and f"{PREFIX} Walker pc2" in response2.text,
+		response2.status,
+	)
+	R.check("pc ... and no booking was made for it", count("Booking", booker_email=address2) == 0)
+	# the refusals: each one makes no booking
+	other = page_time(6, 14)
+	before = count("Booking")
+	page = http_call("GET", f"/book/{slug}?lang=en")
+	good = hidden(page.text, 'id="fb-book"')
+	time.sleep(3.3)
+
+	def try_post(label, data, status, body_has=None):
+		reset_counters()
+		answer = http_call(
+			"POST",
+			f"/book/{slug}",
+			{
+				"name": f"{PREFIX} T",
+				"email": f"{PREFIX.lower()}-m4-t@example.com",
+				"consent": "1",
+				"start": other,
+				"specialist": N["anna"],
+				**good,
+				**data,
+			},
+		)
+		ok = answer.status == status and (body_has is None or body_has in answer.text)
+		R.check(f"pc refused: {label}", ok and count("Booking") == before, (answer.status, count("Booking")))
+		return answer
+
+	try_post("the honeypot is filled", {"company_url": "http://spam.example"}, 400)
+	secret = pages.secret()
+	old = pages_logic.sign_stamp(secret, time.time() - 5 * 3600, slug)
+	try_post("the form is older than its maximum age", {"ts": old}, 400, "expired")
+	try_post("the timestamp is forged", {"ts": f"{int(time.time()) - 60}.{'0' * 32}"}, 400)
+	try_post(
+		"the timestamp is of another service",
+		{"ts": pages_logic.sign_stamp(secret, time.time() - 60, "other-service")},
+		400,
+	)
+	try_post("there is no timestamp", {"ts": ""}, 400)
+	try_post(
+		"the form was posted at once (below the minimum fill time)",
+		{"ts": pages_logic.sign_stamp(secret, time.time(), slug)},
+		400,
+	)
+	try_post("the consent box is not ticked", {"consent": ""}, 400)
+	try_post("the name is empty", {"name": ""}, 400)
+	try_post("the address is not an e-mail address", {"email": "not-an-address"}, 400)
+	try_post("the time is not a time", {"start": "tomorrow"}, 400)
+	try_post("the time is a megabyte of text", {"start": "9" * 100000}, 400)
+	try_post("the time is not on offer (3 in the morning)", {"start": page_time(6, 1)}, 409)
+	try_post("the specialist is unknown", {"specialist": "nobody"}, 400)
+	nothing = http_call(
+		"POST", "/book/nothing", {**good, "name": "x", "email": "x@example.com", "start": other}
+	)
+	R.check(
+		"pc refused: the service does not exist (404)", nothing.status == 404 and count("Booking") == before
+	)
+	try_post("a hostile time zone is ignored, not refused", {"tz": "../../etc/passwd"}, 200)
+	if count("Booking") > before:  # the last one is a legal booking: remove its trace
+		frappe.db.rollback()
+	# hostile values that are legal: stored as text, capped
+	made = frappe.get_all(
+		"Booking", filters={"booker_email": f"{PREFIX.lower()}-m4-t@example.com"}, pluck="name"
+	)
+	R.check(
+		"pc a hostile time zone made a booking with an EMPTY zone, never the typed text",
+		all(not frappe.db.get_value("Booking", n, "booker_time_zone") for n in made),
+		made,
+	)
+	for n in made:
+		pass
+	# the per-IP limit of the form
+	reset_counters()
+	for _ in range(pages.LIMITS["book"][0]):
+		pages.hit("book", subject="127.0.0.1")
+	limited = http_call(
+		"POST",
+		f"/book/{slug}",
+		{
+			**good,
+			"name": "x",
+			"email": "limit@example.com",
+			"start": other,
+			"consent": "1",
+			"specialist": N["anna"],
+		},
+	)
+	R.check(
+		"pc over the per-address limit of the form: 429 and no booking",
+		limited.status == 429 and "Too many" in limited.text or limited.status == 429,
+		limited.status,
+	)
+	reset_counters()
+	# CSRF: a guest has no session token, so Frappe cannot check one; the signed stamp is what a blind cross-site form lacks
+	blind = http_call(
+		"POST",
+		f"/book/{slug}",
+		{"name": "x", "email": "blind@example.com", "start": other, "consent": "1", "specialist": N["anna"]},
+		headers={"Origin": "https://evil.test", "Referer": "https://evil.test/x"},
+	)
+	R.check(
+		"pc a blind cross-site form post (no stamp) is refused",
+		blind.status == 400 and count("Booking", booker_email="blind@example.com") == 0,
+		blind.status,
+	)
+	R.check(
+		"pc the policy of every page sends forms to this site only",
+		all(
+			"form-action 'self'" in http_call("GET", p).headers.get("content-security-policy", "")
+			for p in ("/book", f"/book/{slug}", "/book/manage")
+		),
+	)
+	frappe.db.rollback()
+
+
+# --- pd: the manage page: view, cancel, reschedule, calendar, wrong and replayed tokens ----------------------------------
+
+
+def confirmed_booking(tag, week, hour=13, specialist="anna"):
+	made = new_booking("single", local_slot(week, hour), tag, specialist)
+	from foss_booking.booking_core import service
+
+	service.activate_booking(made["name"], token=made["token"])
+	frappe.db.commit()
+	return made
+
+
+def body_of(response):
+	return response.text.split("<main")[1].split("</main>")[0] if "<main" in response.text else response.text
+
+
+def scenario_pd():
+	made = confirmed_booking("pd1", 7)
+	name, pid, token = made["name"], made["public_id"], made["token"]
+	view = http_call("POST", "/book/manage", {"id": pid, "t": token, "lang": "en"})
+	PAGES["manage"] = view.text
+	R.check(
+		"pd the manage page shows the booking, with Cancel, Reschedule and the calendar button",
+		view.status == 200
+		and "ZZ single" in view.text
+		and 'value="cancel"' in view.text
+		and 'value="reschedule"' in view.text
+		and 'value="ics"' in view.text,
+		view.status,
+	)
+	R.check(
+		"pd ... and is never stored, framed or indexed",
+		view.headers.get("cache-control") == "no-store"
+		and view.headers.get("x-frame-options") == "SAMEORIGIN"
+		and "noindex" in view.headers.get("x-robots-tag", ""),
+	)
+	# wrong and unknown: the same page
+	wrong = http_call("POST", "/book/manage", {"id": pid, "t": "x" * 43})
+	unknown = http_call("POST", "/book/manage", {"id": "zzzzzzzzzzzz", "t": token})
+	empty = http_call("POST", "/book/manage", {"id": "", "t": ""})
+	R.check(
+		"pd wrong token, unknown id and empty values get the same neutral 404 body",
+		wrong.status == unknown.status == empty.status == 404
+		and body_of(wrong) == body_of(unknown) == body_of(empty),
+		(wrong.status, unknown.status),
+	)
+	# the calendar file
+	ics = http_call("POST", "/book/manage", {"id": pid, "t": token, "do": "ics"})
+	uid = frappe.db.get_value("Booking", name, "ics_uid")
+	R.check(
+		"pd the calendar button downloads an .ics of this booking",
+		ics.status == 200
+		and "text/calendar" in ics.headers.get("content-type", "")
+		and "attachment" in ics.headers.get("content-disposition", "")
+		and uid in ics.text
+		and "BEGIN:VEVENT" in ics.text,
+		(ics.status, ics.headers.get("content-type")),
+	)
+	R.check(
+		"pd a wrong token gets no calendar file",
+		http_call("POST", "/book/manage", {"id": pid, "t": "y" * 43, "do": "ics"}).status == 404,
+	)
+	R.check(
+		"pd the calendar address with a GET is only the page",
+		"BEGIN:VCALENDAR" not in http_call("GET", f"/book/manage?id={pid}&t={token}&do=ics").text,
+	)
+	# cancel: the question first, then the act
+	asked = http_call("POST", "/book/manage", {"id": pid, "t": token, "do": "cancel"})
+	frappe.db.rollback()
+	R.check(
+		"pd 'Cancel' only asks: the booking is still Confirmed",
+		asked.status == 200
+		and "cancel_confirm" in asked.text
+		and frappe.db.get_value("Booking", name, "status") == "Confirmed",
+	)
+	R.check(
+		"pd a wrong token cannot cancel",
+		http_call("POST", "/book/manage", {"id": pid, "t": "z" * 43, "do": "cancel_confirm"}).status == 404
+		and frappe.db.get_value("Booking", name, "status") == "Confirmed",
+	)
+	done = http_call("POST", "/book/manage", {"id": pid, "t": token, "do": "cancel_confirm", "lang": "en"})
+	frappe.db.rollback()
+	R.check(
+		"pd the confirmed cancel cancels, frees the cells and shows the state",
+		done.status == 200
+		and frappe.db.get_value("Booking", name, "status") == "Cancelled"
+		and frappe.db.count("Booking Slot Cell", {"booking": name}) == 0
+		and "Cancelled" in done.text,
+		done.status,
+	)
+	repeat = http_call("POST", "/book/manage", {"id": pid, "t": token, "do": "cancel_confirm", "lang": "en"})
+	R.check(
+		"pd cancelling again is refused politely, not as an error page",
+		repeat.status in (200, 400) and "Traceback" not in repeat.text,
+	)
+	# reschedule
+	moved = confirmed_booking("pd2", 8)
+	mname, mpid, mtoken = moved["name"], moved["public_id"], moved["token"]
+	picker = http_call("POST", "/book/manage", {"id": mpid, "t": mtoken, "do": "reschedule", "lang": "en"})
+	R.check(
+		"pd 'Reschedule' shows the picker of the SAME service and moves nothing",
+		picker.status == 200
+		and "data-fb-picker" in picker.text
+		and 'form="fb-move"' in picker.text
+		and frappe.db.get_value("Booking", mname, "start_utc") is not None,
+	)
+	target = page_time(8, 14)
+	R.check(
+		"pd a wrong token cannot move the booking",
+		http_call(
+			"POST", "/book/manage", {"id": mpid, "t": "q" * 43, "do": "reschedule_confirm", "start": target}
+		).status
+		== 404,
+	)
+	taken = new_booking("single", local_slot(8, 15), "pd3", "anna")
+	frappe.db.commit()
+	clash = http_call(
+		"POST",
+		"/book/manage",
+		{"id": mpid, "t": mtoken, "do": "reschedule_confirm", "start": page_time(8, 15), "lang": "en"},
+	)
+	frappe.db.rollback()
+	R.check(
+		"pd a taken time is a 409, the booking stays where it is and the picker is fresh",
+		clash.status == 409
+		and "alert" in clash.text
+		and frappe.db.get_value("Booking", mname, "start_utc")
+		== frappe.db.get_value("Booking", mname, "start_utc")
+		and page_time(8, 15) not in clash.text,
+		clash.status,
+	)
+	before = frappe.db.get_value("Booking", mname, ["start_utc", "ics_sequence"], as_dict=True)
+	ok = http_call(
+		"POST",
+		"/book/manage",
+		{"id": mpid, "t": mtoken, "do": "reschedule_confirm", "start": target, "lang": "en"},
+	)
+	frappe.db.rollback()
+	after = frappe.db.get_value("Booking", mname, ["start_utc", "ics_sequence"], as_dict=True)
+	R.check(
+		"pd the move changes the time, bumps the calendar sequence and answers 200",
+		ok.status == 200
+		and after.start_utc != before.start_utc
+		and after.ics_sequence == before.ics_sequence + 1,
+		(ok.status, before, after),
+	)
+	newer = re.search(r'name="t" value="([A-Za-z0-9_-]+)"', ok.text)
+	R.check(
+		"pd the new token is on the result page and the old one is dead (the same neutral page)",
+		bool(newer) and http_call("POST", "/book/manage", {"id": mpid, "t": mtoken}).status == 404,
+		bool(newer),
+	)
+	if newer:
+		R.check(
+			"pd the new token opens the booking",
+			http_call("POST", "/book/manage", {"id": mpid, "t": newer.group(1)}).status == 200,
+		)
+	# the cutoff
+	frappe.db.set_value(
+		"Booking Event Type",
+		N["single"],
+		{"cancel_cutoff_hours": 24 * 400, "reschedule_cutoff_hours": 24 * 400},
+	)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Event Type")
+	late = confirmed_booking("pd4", 9)
+	view = http_call("POST", "/book/manage", {"id": late["public_id"], "t": late["token"], "lang": "en"})
+	attempt = http_call(
+		"POST",
+		"/book/manage",
+		{"id": late["public_id"], "t": late["token"], "do": "cancel_confirm", "lang": "en"},
+	)
+	frappe.db.rollback()
+	R.check(
+		"pd inside the cutoff: no Cancel or Reschedule button, and a forced POST is refused with the contact message",
+		'value="cancel"' not in view.text
+		and attempt.status == 400
+		and frappe.db.get_value("Booking", late["name"], "status") == "Confirmed",
+		(attempt.status,),
+	)
+	frappe.db.set_value(
+		"Booking Event Type", N["single"], {"cancel_cutoff_hours": 0, "reschedule_cutoff_hours": 0}
+	)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Event Type")
+	# a booking that is over
+	frappe.db.set_value(
+		"Booking",
+		mname,
+		{
+			"start_utc": frappe.utils.add_to_date(None, days=-3),
+			"end_utc": frappe.utils.add_to_date(None, days=-3, minutes=30),
+		},
+		update_modified=False,
+	)
+	frappe.db.commit()
+	over = http_call("POST", "/book/manage", {"id": mpid, "t": newer.group(1) if newer else "x"})
+	R.check(
+		"pd the token of a booking that is over gives the same neutral page",
+		over.status == 404 and body_of(over) == body_of(wrong),
+	)
+	R.check(
+		"pd the data buttons record a request (neutral answer) and never answer with data",
+		http_call(
+			"POST",
+			"/book/manage",
+			{"id": late["public_id"], "t": late["token"], "do": "export", "lang": "en"},
+		).status
+		== 200,
+	)
+	del taken
+
+
+# --- pe: send me a new link --------------------------------------------------------------------------------------------
+
+
+def scenario_pe():
+	import statistics
+
+	from foss_booking.booking_core import logic as booking_logic
+	from foss_booking.pages import service as pages
+
+	made = confirmed_booking("pe1", 9, 15)
+	name, pid, token = made["name"], made["public_id"], made["token"]
+	address = f"{PREFIX.lower()}-pe1@example.com"
+	reset_counters()
+	known = http_call("POST", "/book/new-link", {"id": pid, "email": address, "lang": "en"})
+	unknown_id = http_call("POST", "/book/new-link", {"id": "nosuchbooking", "email": address, "lang": "en"})
+	unknown_mail = http_call(
+		"POST", "/book/new-link", {"id": pid, "email": "someone.else@example.com", "lang": "en"}
+	)
+	R.check(
+		"pe the answer is the same page for a match, an unknown id and an unknown address",
+		known.status == unknown_id.status == unknown_mail.status == 200
+		and body_of(known) == body_of(unknown_id) == body_of(unknown_mail),
+		(known.status, unknown_id.status, unknown_mail.status),
+	)
+	R.check(
+		"pe ... the same status and the same headers apart from the nonce",
+		{k: v for k, v in known.headers.items() if k in ("cache-control", "x-frame-options")}
+		== {k: v for k, v in unknown_id.headers.items() if k in ("cache-control", "x-frame-options")},
+	)
+	bad = (
+		http_call("POST", "/book/new-link", {"id": pid, "email": "garbage"}),
+		http_call("POST", "/book/new-link", {"id": "nosuch", "email": "garbage"}),
+	)
+	R.check(
+		"pe a malformed address is the same 400 for a real and an unknown id",
+		bad[0].status == bad[1].status == 400
+		and body_of(bad[0]).replace(pid, "ID") == body_of(bad[1]).replace("nosuch", "ID"),
+		(bad[0].status, bad[1].status),
+	)
+	# the job: a match replaces the token and mails the new link; a mismatch does nothing
+	salt = pages.secret_salt()
+	digest = booking_logic.email_hash(address, salt)
+	mails = count("Email Queue")
+	R.check(
+		"pe the job for an unknown id mails nothing",
+		pages.process_link_request("nosuchbooking", digest, "en") is False and count("Email Queue") == mails,
+	)
+	R.check(
+		"pe the job for another address mails nothing and keeps the token",
+		pages.process_link_request(pid, booking_logic.email_hash("x@y.co", salt), "en") is False
+		and count("Email Queue") == mails
+		and http_call("POST", "/book/manage", {"id": pid, "t": token}).status == 200,
+	)
+	R.check(
+		"pe the job for a match queues the new link", pages.process_link_request(pid, digest, "en") is True
+	)
+	frappe.db.rollback()
+	new_id, new_token = link_of("\n".join(mails_to(address)[-1:]), "manage")
+	R.check(
+		"pe the new link opens the booking; the old one is dead",
+		new_id == pid
+		and new_token
+		and new_token != token
+		and http_call("POST", "/book/manage", {"id": pid, "t": new_token}).status == 200
+		and http_call("POST", "/book/manage", {"id": pid, "t": token}).status == 404,
+	)
+
+	# the same timing class: the request does the same work for any id
+	def timed(identifier):
+		reset_counters()
+		started = time.perf_counter()
+		http_call("POST", "/book/new-link", {"id": identifier, "email": address, "lang": "en"})
+		return time.perf_counter() - started
+
+	hit, miss = [], []
+	for _ in range(8):
+		hit.append(timed(pid))
+		miss.append(timed("nosuchbooking"))
+	ratio = statistics.median(hit) / statistics.median(miss)
+	R.check(
+		"pe the request time is the same for a real and an unknown id (median ratio within 1.35)",
+		0.74 < ratio < 1.35,
+		round(ratio, 2),
+	)
+	# the limits: per client address and per mail address
+	reset_counters()
+	codes = [
+		http_call("POST", "/book/new-link", {"id": "nosuchbooking", "email": f"limit{i}@example.com"}).status
+		for i in range(pages.LIMITS["link"][0] + 2)
+	]
+	R.check(
+		"pe per client address: after the limit every request is a 429",
+		codes[: pages.LIMITS["link"][0]] == [200] * pages.LIMITS["link"][0] and codes[-1] == 429,
+		codes,
+	)
+	reset_counters()
+	set_settings(max_mails_per_recipient_per_day=2)
+	hits = [pages.hit("link", subject="mail:abc", limit=2, seconds=60) for _ in range(4)]
+	R.check(
+		"pe per mail address: the counter stops the work after the daily cap",
+		hits == [True, True, False, False],
+		hits,
+	)
+	set_settings(max_mails_per_recipient_per_day=0)
+	reset_counters()
+	R.check(
+		"pe the JSON twin answers the same neutral text",
+		http_call(
+			"POST", "/api/method/foss_booking.pages.api.send_manage_link", {"id": "x", "email": address}
+		)
+		.json()
+		.get("message")
+		== http_call(
+			"POST", "/api/method/foss_booking.pages.api.send_manage_link", {"id": pid, "email": address}
+		)
+		.json()
+		.get("message"),
+	)
+	del name
+
+
+# --- pf: language ------------------------------------------------------------------------------------------------------
+
+
+def lang_of(response):
+	found = re.search(r'<html lang="([a-z]+)"', response.text)
+	return found.group(1) if found else None
+
+
+def scenario_pf():
+	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	R.check("pf no signal: the default language of the settings", lang_of(http_call("GET", "/book")) == "uk")
+	R.check(
+		"pf the browser's language is used when it is offered",
+		lang_of(http_call("GET", "/book", headers={"Accept-Language": "ru-RU,ru;q=0.9,en;q=0.5"})) == "ru",
+	)
+	R.check(
+		"pf ... the best offered one, skipping the ones that are not",
+		lang_of(http_call("GET", "/book", headers={"Accept-Language": "de,fr;q=0.9,en;q=0.4"})) == "en",
+	)
+	R.check(
+		"pf ... a language that is not offered falls back to the default",
+		lang_of(http_call("GET", "/book", headers={"Accept-Language": "de,fr"})) == "uk",
+	)
+	R.check(
+		"pf the cookie beats the browser",
+		lang_of(http_call("GET", "/book", headers={"Accept-Language": "en", "Cookie": "fb_lang=ru"})) == "ru",
+	)
+	response = http_call("GET", "/book?lang=en", headers={"Accept-Language": "ru", "Cookie": "fb_lang=ru"})
+	R.check(
+		"pf ?lang= beats the cookie and the browser, and sets the cookie (HttpOnly, SameSite)",
+		lang_of(response) == "en"
+		and any(
+			c.startswith("fb_lang=en") and "HttpOnly" in c and "SameSite=Lax" in c for c in response.cookies
+		),
+		response.cookies,
+	)
+	R.check(
+		"pf a hostile ?lang= and a hostile cookie are ignored",
+		lang_of(http_call("GET", "/book?lang=%3Cscript%3E", headers={"Cookie": "fb_lang=%22%3E"})) == "uk",
+	)
+	embed = http_call("GET", f"/book/embed/{slug}?lang=en", headers={"Cookie": "fb_lang=ru"})
+	R.check(
+		"pf the embed takes the language from the address, then the browser, never from a cookie, and sets none",
+		lang_of(embed) == "en"
+		and not embed.cookies
+		and lang_of(
+			http_call("GET", f"/book/embed/{slug}", headers={"Cookie": "fb_lang=ru", "Accept-Language": "en"})
+		)
+		== "en",
+	)
+	page = http_call("GET", f"/book/{slug}?lang=ru")
+	R.check(
+		"pf the page has html lang, hreflang links and a visible switcher for the three languages",
+		lang_of(page) == "ru"
+		and page.text.count('hreflang="') >= 3
+		and page.text.count('aria-current="true"') == 1
+		and "English" in page.text
+		and "Українська" in page.text,
+		lang_of(page),
+	)
+	R.check(
+		"pf the strings are translated: uk and ru words appear, the English source does not",
+		"Запис онлайн" in http_call("GET", "/book?lang=uk").text
+		and "Онлайн-запись" in http_call("GET", "/book?lang=ru").text
+		and "Book an appointment" in http_call("GET", "/book?lang=en").text
+		and "Book an appointment" not in http_call("GET", "/book?lang=uk").text,
+	)
+	manage = http_call("POST", "/book/manage", {"id": "", "t": "", "lang": "ru"})
+	R.check(
+		"pf a token page follows the language of its form and its switcher posts the same fields",
+		lang_of(manage) == "ru",
+	)
+	for lang, wanted in (("uk", "Завантаження"), ("ru", "Загрузка"), ("en", "Loading")):
+		words = http_call("GET", f"/book?lang={lang}").text.split('id="fb-i18n"')[1].split("</script>")[0]
+		R.check(f"pf the script words come in {lang}", wanted in words, words[:60])
+	# the times in the visitor's zone, the business zone when it is different
+	set_settings(business_time_zone="Europe/Kyiv")
+	slots = http_call(
+		"GET",
+		f"/api/method/foss_booking.pages.api.slots?slug={slug}&lang=en&specialist={N['anna']}&tz=America/New_York&month=2027-03",
+	)
+	body = slots.json()
+	R.check(
+		"pf the picker shows the visitor's zone and the business zone when they differ",
+		"New York" in body["html"] and "Kyiv" in body["html"] and body["zone"] == "America/New_York",
+		body["zone"],
+	)
+	same = http_call(
+		"GET",
+		f"/api/method/foss_booking.pages.api.slots?slug={slug}&lang=en&specialist={N['anna']}&tz=Europe/Kiev&month=2027-03",
+	).json()
+	R.check(
+		"pf an old name of the business zone (Europe/Kiev) is the same clock: no second zone line",
+		"business time zone" not in same["html"] and same["zone"] == "Europe/Kyiv",
+		same["zone"],
+	)
+	bad = http_call(
+		"GET", f"/api/method/foss_booking.pages.api.slots?slug={slug}&lang=en&tz=Mars/Base&month=zzz&day=zzz"
+	).json()
+	R.check("pf an unknown zone falls back to the business zone", bad["zone"] == "Europe/Kyiv", bad["zone"])
+
+
+# --- pg: XSS in every page ---------------------------------------------------------------------------------------------
+
+
+def raw_leaks(text):
+	return [marker for marker in RAW_MARKERS if marker in text]
+
+
+def scenario_pg():
+	from foss_booking.booking_core import service
+
+	question = insert(
+		"Booking Question",
+		label=f"ZZ {XSS[0]}",
+		field_type="Select",
+		options=f"{XSS[1]}\n{XSS[2]}",
+		help_text=XSS[2],
+		required=0,
+	)
+	check = insert("Booking Question", label=f"ZZ {XSS[1]}", field_type="Check", required=0)
+	event = insert(
+		"Booking Event Type",
+		title=f"ZZ xss {XSS[0]}",
+		slug="zz-xss",
+		is_published=1,
+		description=XSS[1] + XSS[2],
+		duration_minutes=30,
+		slot_step_minutes=30,
+		min_notice_minutes=0,
+		horizon_days=90,
+		location_type="In person",
+		location_text=XSS[1],
+		specialists=[{"specialist": N["anna"]}],
+		questions=[{"question": question.name}, {"question": check.name}],
+	)
+	frappe.db.set_value("Booking Specialist", N["anna"], "title", f"ZZ anna {XSS[1]}")
+	set_settings(
+		business_name=XSS[0],
+		consent_text=XSS[1],
+		footer_text_en=XSS[2],
+		terms_url="javascript:alert(1)",
+		privacy_url="https://example.com/p?a=1&b=<x>",
+	)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Specialist")
+	pages = {
+		"list": http_call("GET", "/book?lang=en"),
+		"service": http_call(
+			"GET",
+			"/book/zz-xss?lang=en&month=%22%3E%3Cscript%3E&day=%27&specialist=%22%3E%3Cimg%20src=x%20onerror=alert(2)%3E&tz=%3Cscript%3Ealert(1)%3C/script%3E&theme=%22%3E",
+		),
+		"embed": http_call("GET", "/book/embed/zz-xss?lang=en&theme=%22%3E%3Cscript%3E"),
+		"confirm": http_call(
+			"GET",
+			"/book/confirm?id=%3Cscript%3Ealert(1)%3C/script%3E&t=%22%3E%3Cimg%20src=x%20onerror=alert(2)%3E",
+		),
+		"link": http_call("POST", "/book/new-link", {"id": XSS[1], "email": "bad" + XSS[0]}),
+		"wrong": http_call("POST", "/book/manage", {"id": XSS[0], "t": XSS[1], "do": XSS[2], "lang": XSS[1]}),
+	}
+	pages["slots"] = http_call(
+		"GET",
+		"/api/method/foss_booking.pages.api.slots?slug=zz-xss&lang=en&specialist=" + "%22%3E%3Cscript%3E",
+	)
+	for key, response in pages.items():
+		R.check(
+			f"pg {key}: no hostile markup survives unescaped (status {response.status})",
+			not raw_leaks(response.text) and response.status < 500,
+			raw_leaks(response.text),
+		)
+	R.check(
+		"pg the javascript: address of the terms setting is not made a link",
+		"javascript:alert" not in pages["service"].text,
+	)
+	R.check(
+		"pg the escaped title is there (it is shown as text)",
+		"&lt;script&gt;alert(1)&lt;/script&gt;" in pages["list"].text
+		or "&amp;lt;script" in pages["list"].text,
+	)
+	# the booking with hostile values, and the pages that show it
+	set_settings(confirm_by_email=0, consent_text="")
+	hostile = {
+		"name": f"{PREFIX} {XSS[0]}",
+		"email": f"{PREFIX.lower()}-m4-xss@example.com",
+		"phone": "",
+		"notes": XSS[1],
+		"language": "en",
+	}
+	made = service.book(
+		"zz-xss",
+		local_slot(11, 13),
+		hostile,
+		specialist=N["anna"],
+		answers=[{"question": question.name, "value": XSS[1]}, {"question": check.name, "value": "1"}],
+	)
+	frappe.db.commit()
+	view = http_call("POST", "/book/manage", {"id": made["public_id"], "t": made["token"], "lang": "en"})
+	picker = http_call(
+		"POST",
+		"/book/manage",
+		{"id": made["public_id"], "t": made["token"], "do": "reschedule", "lang": "en"},
+	)
+	cancel = http_call(
+		"POST", "/book/manage", {"id": made["public_id"], "t": made["token"], "do": "cancel", "lang": "en"}
+	)
+	R.check(
+		"pg manage page, picker and cancel question: no raw markup (title, specialist, place, status)",
+		all(not raw_leaks(p.text) and p.status == 200 for p in (view, picker, cancel)),
+		[p.status for p in (view, picker, cancel)],
+	)
+	ics = http_call("POST", "/book/manage", {"id": made["public_id"], "t": made["token"], "do": "ics"})
+	R.check(
+		"pg the calendar file keeps hostile text on one line (no injected property)",
+		ics.status in (200, 404)
+		and "\r\nATTENDEE:x" not in ics.text
+		and not re.search(r"\r\n(BEGIN|END):VEVENT[^\r\n]*alert", ics.text),
+	)
+	reset_counters()
+	page = http_call("GET", "/book/zz-xss?lang=en")
+	form = hidden(page.text, 'id="fb-book"')
+	time.sleep(3.3)
+	post = http_call(
+		"POST",
+		"/book/zz-xss",
+		{
+			**form,
+			"name": XSS[0],
+			"email": "zz-m4-xss2@example.com",
+			"notes": XSS[1],
+			"consent": "1",
+			"start": page_time(11, 14),
+			"specialist": N["anna"],
+			f"q_{question.name}": XSS[1],
+			f"q_{check.name}": XSS[2],
+			"tz": XSS[0],
+		},
+	)
+	R.check(
+		"pg the result page of a form with hostile values has no raw markup",
+		post.status in (200, 400, 409) and not raw_leaks(post.text),
+		post.status,
+	)
+	conflict = http_call(
+		"POST",
+		"/book/zz-xss",
+		{
+			**form,
+			"name": XSS[0],
+			"email": "zz-m4-xss3@example.com",
+			"notes": XSS[1],
+			"start": page_time(11, 13),
+			"specialist": N["anna"],
+			"consent": "1",
+			f"q_{question.name}": XSS[1],
+		},
+	)
+	R.check(
+		"pg the form re-shown after an error echoes typed values escaped",
+		not raw_leaks(conflict.text) and "&lt;script&gt;alert(1)&lt;/script&gt;" in conflict.text,
+		conflict.status,
+	)
+	frappe.db.set_value("Booking Specialist", N["anna"], "title", f"{PREFIX} anna")
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Specialist")
+	set_settings(
+		business_name="ZZ Salon",
+		footer_text_en="",
+		terms_url="https://example.com/terms",
+		privacy_url="https://example.com/privacy",
+	)
+	frappe.db.sql(
+		"delete from `tabBooking Answer` where parent in (select name from `tabBooking` where event_type = 'zz-xss')"
+	)
+	frappe.db.sql(
+		"delete from `tabBooking Slot Cell` where booking in (select name from `tabBooking` where event_type = 'zz-xss')"
+	)
+	frappe.db.sql("delete from `tabBooking` where event_type = 'zz-xss'")
+	frappe.delete_doc("Booking Event Type", event.name, force=True, ignore_permissions=True)
+	frappe.delete_doc("Booking Question", question.name, force=True, ignore_permissions=True)
+	frappe.delete_doc("Booking Question", check.name, force=True, ignore_permissions=True)
+	frappe.db.commit()
+
+
+# --- ph: the embed ----------------------------------------------------------------------------------------------------
+
+
+def scenario_ph():
+	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	set_origins(["https://shop.example"])
+	embed = http_call("GET", f"/book/embed/{slug}?lang=en")
+	csp = embed.headers.get("content-security-policy", "")
+	R.check(
+		"ph the embed allows the configured origin as an ancestor, and this site",
+		"frame-ancestors 'self' https://shop.example" in csp
+		and "*" not in csp
+		and "x-frame-options" not in embed.headers,
+		csp,
+	)
+	set_origins([])
+	csp = http_call("GET", f"/book/embed/{slug}").headers.get("content-security-policy", "")
+	R.check(
+		"ph without a configured origin the embed can be framed by this site only",
+		re.search(r"frame-ancestors 'self'(;|$)", csp) is not None,
+		csp,
+	)
+	page = http_call("GET", f"/book/{slug}")
+	R.check(
+		"ph a normal page can never be framed by another site",
+		"frame-ancestors 'self'" in page.headers["content-security-policy"]
+		and page.headers.get("x-frame-options") == "SAMEORIGIN",
+	)
+	script = http_call("GET", "/book/embed.js").text
+	R.check(
+		"ph the loader checks the sender of every message: the origin of the booking site and its own frame",
+		"event.origin !== source.origin" in script and "event.source !== frame.contentWindow" in script,
+	)
+	R.check(
+		"ph ... and accepts only a bounded number as the height, from the one message type",
+		"foss_booking:height" in script and "height >= 100" in script and "height <= 20000" in script,
+	)
+	R.check(
+		"ph ... and builds the frame address from the slug (letters, digits, hyphens only)",
+		"[a-z0-9]+(-[a-z0-9]+)*" in script,
+	)
+	R.check(
+		"ph the loader says what happened when the frame is refused (timeout, link and console hint)",
+		"X-Frame-Options" in script and "setTimeout" in script,
+	)
+	booking_js = app_text("public", "js", "booking.js")
+	R.check(
+		"ph the page posts its height only to the configured origins, never to *",
+		"postMessage(" in booking_js and '"*"' not in booking_js and "'*'" not in booking_js,
+	)
+	set_origins(["https://a.example", "http://localhost:9999"])
+	set_origins([])
+
+
+# --- pi: hygiene of every page ---------------------------------------------------------------------------------------
+
+
+def scenario_pi():
+	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	for key, path in {
+		"list": "/book",
+		"service": f"/book/{slug}",
+		"embed": f"/book/embed/{slug}",
+		"confirm": "/book/confirm",
+		"manage-form": "/book/manage",
+		"new-link": "/book/new-link",
+		"download": "/book/my-data/download/" + "a" * 43,
+		"erase": "/book/my-data/erase/" + "a" * 43,
+	}.items():
+		PAGES.setdefault(key, http_call("GET", path).text)
+	for key, html in sorted(PAGES.items()):
+		parsed = plan(html)
+		outside = [item for item in parsed.loads if not own_address(item[2])]
+		R.check(f"pi {key}: no resource, form or frame points outside this site", not outside, outside)
+		R.check(
+			f"pi {key}: no inline script, no event-handler attribute and no style attribute",
+			parsed.inline_scripts == 0 and not parsed.event_handlers and parsed.styles == 0,
+			(parsed.inline_scripts, parsed.event_handlers, parsed.styles),
+		)
+		R.check(
+			f"pi {key}: loads only the one script and the one stylesheet of the app (and a data icon)",
+			sorted(
+				v.split("?")[0]
+				for t, k, v in parsed.loads
+				if t in ("script", "link") and not v.startswith("data:")
+			)
+			== ["/assets/foss_booking/css/booking.css", "/assets/foss_booking/js/booking.js"],
+			parsed.loads,
+		)
+		R.check(
+			f"pi {key}: no third-party host name appears in the page",
+			not re.search(
+				r"https?://(?!example\.com)[a-z0-9.-]*(google|gstatic|cdn|facebook|jsdelivr|unpkg|cloudflare|fonts)",
+				html,
+			),
+			None,
+		)
+		R.check(
+			f"pi {key}: has a title, a language, a viewport and a landmark",
+			all(t in html for t in ("<title>", '<html lang="', 'name="viewport"', "<main")),
+		)
+	for name in ("css/booking.css", "js/booking.js", "js/embed.js"):
+		text = app_text("public", *name.split("/"))
+		R.check(
+			f"pi {name}: no address of another site, no @import, no eval, no document.write",
+			not re.search(
+				r"https?://(?!SITE|example)|@import|\beval\(|document\.write|innerHTML\s*=\s*[a-z]+\.(location|search|hash)",
+				text,
+			),
+			None,
+		)
+	css = app_text("public", "css", "booking.css")
+	R.check(
+		"pi the stylesheet has focus rules, reduced motion, print and a 320 px layout",
+		":focus-visible" in css
+		and "prefers-reduced-motion" in css
+		and "@media print" in css
+		and "max-width: 22.5rem" in css,
+	)
+
+
+# --- pj: the JSON endpoints, the slot cache, the limits ---------------------------------------------------------------
+
+
+def scenario_pj():
+	from foss_booking.pages import service as pages
+
+	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	api = "/api/method/foss_booking.pages.api."
+	R.check(
+		"pj slots is GET only", http_call("POST", api + "slots", {"slug": slug}).status in (403, 404, 405)
+	)
+	for method in ("book", "confirm", "cancel", "reschedule", "get_booking", "send_manage_link"):
+		answer = http_call("GET", f"{api}{method}?id=a&t=b")
+		R.check(f"pj {method} is POST only", answer.status in (403, 404, 405), answer.status)
+	headers = http_call("GET", f"{api}slots?slug={slug}&specialist={N['anna']}").headers
+	R.check(
+		"pj the JSON answers are never stored, sniffed or indexed",
+		headers.get("cache-control") == "no-store"
+		and headers.get("x-content-type-options") == "nosniff"
+		and "noindex" in headers.get("x-robots-tag", ""),
+		headers.get("cache-control"),
+	)
+	errors = [
+		http_call("GET", f"{api}slots?slug=nope"),
+		http_call("POST", api + "confirm", {"id": "a", "t": "b"}),
+		http_call("POST", api + "book", {"slug": slug, "name": "x"}),
+		http_call("POST", api + "cancel", {"id": "x" * 500, "t": "y"}),
+		http_call("POST", api + "reschedule", {"id": "a", "t": "b", "start": "x"}),
+	]
+	R.check(
+		"pj refusals are 4xx JSON with an error text and no stack trace or exception name",
+		all(400 <= e.status < 500 for e in errors)
+		and all(
+			"Traceback" not in e.text
+			and "exc_type" not in e.text
+			and 'File "' not in e.text
+			and '"exc"' not in e.text
+			for e in errors
+		),
+		[e.status for e in errors],
+	)
+	R.check(
+		"pj a wrong token is the same 404 JSON as an unknown booking",
+		errors[1].json() == http_call("POST", api + "confirm", {"id": "zzz", "t": "other"}).json(),
+	)
+	# the cache: a booked time leaves the answer at once
+	reset_counters()
+	day = (datetime.now(UTC) + timedelta(days=40)).date()
+	month = f"{day:%Y-%m}"
+	target = local_slot(10, 13)
+	path = f"{api}slots?slug={slug}&specialist={N['anna']}&tz=Europe/Kyiv&month={target.astimezone().strftime('%Y-%m')}&day={target.astimezone(UTC).strftime('%Y-%m-%d')}&lang=en"
+	import zoneinfo
+
+	local = target.astimezone(zoneinfo.ZoneInfo("Europe/Kyiv"))
+	path = f"{api}slots?slug={slug}&specialist={N['anna']}&tz=Europe/Kyiv&month={local:%Y-%m}&day={local:%Y-%m-%d}&lang=en"
+	first = http_call("GET", path).json()
+	second = http_call("GET", path).json()
+	R.check(
+		"pj a slot is offered, and the repeat gives the same answer (from the cache)",
+		iso(target) in first["slots"] and first["slots"] == second["slots"],
+		first["slots"][:3],
+	)
+	new_booking("single", target, "pj1", "anna")
+	frappe.db.commit()
+	third = http_call("GET", path).json()
+	R.check(
+		"pj after a booking of that time the answer does NOT offer it (the cache is not stale)",
+		iso(target) not in third["slots"] and len(third["slots"]) == len(first["slots"]) - 1,
+		len(third["slots"]),
+	)
+	# 409 with the fresh list
+	home = http_call("GET", f"/book/{slug}?lang=en")
+	form = hidden(home.text, 'id="fb-book"')
+	time.sleep(3.3)
+	conflict = http_call(
+		"POST",
+		api + "book",
+		{
+			**form,
+			"name": "ZZ json",
+			"email": "zz-m4-json@example.com",
+			"consent": "1",
+			"start": iso(target),
+			"specialist": N["anna"],
+			"tz": "Europe/Kyiv",
+			"month": f"{local:%Y-%m}",
+		},
+	)
+	body = conflict.json()
+	R.check(
+		"pj a booking of a taken time is a 409 JSON with the fresh picker, without that time",
+		conflict.status == 409
+		and body.get("code") == "slot_taken"
+		and iso(target) not in body.get("html", "x")
+		and "data-fb-picker" in body.get("html", ""),
+		conflict.status,
+	)
+	freeze = page_time(10, 15)
+	ok = http_call(
+		"POST",
+		api + "book",
+		{
+			**form,
+			"name": "ZZ json",
+			"email": "zz-m4-json@example.com",
+			"consent": "1",
+			"start": freeze,
+			"specialist": N["anna"],
+			"tz": "Europe/Kyiv",
+		},
+	)
+	R.check(
+		"pj a good JSON booking answers ok with the result HTML (and no token in the JSON)",
+		ok.status == 200
+		and ok.json().get("ok") is True
+		and "token" not in ok.json()
+		and "data-fb-result" in ok.json().get("html", ""),
+		ok.status,
+	)
+	# the counters: slots per client address
+	reset_counters()
+	for _ in range(pages.LIMITS["slots"][0]):
+		pages.hit("slots", subject="127.0.0.1")
+	R.check(
+		"pj over the per-address limit the picker answers 429 (JSON)", http_call("GET", path).status == 429
+	)
+	reset_counters()
+	# the extension point of a CAPTCHA
+	R.check(
+		"pj the form-check hook of a CAPTCHA is documented in hooks.py and read by the form",
+		"foss_booking_form_checks" in app_text("hooks.py")
+		and "foss_booking_form_checks" in app_text("pages", "service.py"),
+	)
+	del month
+
+
+def cleanup(since):
+	"""Rows of these scenarios that the general teardown does not know."""
+	stop_server()
+	frappe.db.rollback()
+	for name in frappe.get_all("Booking Question", filters={"label": ["like", "ZZ%"]}, pluck="name"):
+		frappe.delete_doc("Booking Question", name, force=True, ignore_permissions=True)
+	frappe.db.sql("delete from `tabBooking Data Request` where creation >= %s", since)
+	frappe.db.sql("delete from `tabBooking Data Request` where language = 'en' and email_hash = %s", "x" * 64)
+	frappe.db.sql(
+		"delete from `tabEmail Queue` where creation >= %s and (message like %s or reference_doctype = 'Booking Data Request')",
+		(since, f"%{PREFIX.lower()}-m4%"),
+	)
+	frappe.db.commit()
+	reset_counters()

@@ -98,12 +98,16 @@ def words(language):
 
 def zone_label(zone, instant):
 	"""A friendly name of a zone at an instant, never the raw IANA id: the city and the UTC offset, `London, UTC+0`,
-	`Kyiv, UTC+2`, `Kolkata, UTC+5:30`; `UTC` for UTC."""
+	`Kyiv, UTC+2`, `Kolkata, UTC+5:30`; `UTC` for UTC; the offset alone (`UTC-5`) for an `Etc/` zone."""
 	if zone.key == "UTC":
 		return "UTC"
 	minutes = int(instant.astimezone(zone).utcoffset().total_seconds() // 60)
 	sign, minutes = ("+" if minutes >= 0 else "-"), abs(minutes)
 	offset = f"UTC{sign}{minutes // 60}" + (f":{minutes % 60:02d}" if minutes % 60 else "")
+	if zone.key.startswith(
+		"Etc/"
+	):  # `Etc/GMT+5` is a fixed offset, not a place: the offset alone is the label
+		return offset if minutes else "UTC"
 	return f"{zone.key.rsplit('/', 1)[-1].replace('_', ' ')}, {offset}"
 
 

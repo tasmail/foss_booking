@@ -13,7 +13,7 @@ Time in our zone: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
 Duration: 30 min
 Place: Main street 1
 
-Confirm e-mail address: https://example.com/book/confirm?id=SAMPLE&t=preview
+Confirm e-mail address: https://example.com/book/confirm#id=SAMPLE&t=preview
 
 -- 
 hello@example.com

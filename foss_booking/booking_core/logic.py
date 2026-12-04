@@ -244,7 +244,7 @@ def parse_instant(value):
 
 def check_booker(booker):
 	"""Return the booker's data cleaned and capped: `name`, normalised `email`, `phone`, `time_zone` (a valid IANA
-	name or empty), `language` (one of ours or empty), `notes`. Anything unusable is a `BookingError`."""
+	name or empty), `language` (one of ours or empty), `notes`, `consent` (true only when given as `True`). Anything unusable is a `BookingError`."""
 	if not isinstance(booker, dict):
 		raise BookingError(MSG_NAME)
 	name = cap(booker.get("name"), MAX_NAME)
@@ -266,6 +266,7 @@ def check_booker(booker):
 		"time_zone": zone,
 		"language": language if language in LANGUAGES else "",
 		"notes": cap(booker.get("notes"), MAX_NOTES),
+		"consent": booker.get("consent") is True,
 	}
 
 
@@ -374,6 +375,7 @@ def booking_values(
 	answers=(),
 	price=0,
 	currency=None,
+	consent_at=None,
 ):
 	"""The field values of a new `Booking` (naive UTC datetimes in `start`, `end`, `blocked`). Only the HASH of the
 	token is stored: the token itself is never part of the values. `participants` are `(specialist, seat)`, the first
@@ -413,6 +415,8 @@ def booking_values(
 		"source": source,
 		"created_through": through,
 	}
+	if booker.get("consent") and consent_at:
+		values["consent_at"] = consent_at  # the moment the booker ticked the consent box
 	if event["mode"] == COLLECTIVE_MODE:
 		values["specialist_rows"] = [{"specialist": name, "seat": number} for name, number in participants]
 	return values

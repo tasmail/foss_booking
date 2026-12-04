@@ -13,7 +13,7 @@ Acme Studio
 Тривалість: 30 хв
 Місце: Main street 1
 
-Підтвердити адресу: https://example.com/book/confirm?id=SAMPLE&t=preview
+Підтвердити адресу: https://example.com/book/confirm#id=SAMPLE&t=preview
 
 -- 
 hello@example.com

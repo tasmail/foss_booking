@@ -4,8 +4,6 @@ Acme Studio
 
 Вітаємо, Анна Приклад!
 
-Ваш запис підтверджено.
-
 Послуга: Консультація
 Спеціаліст: Олена Спеціалістка
 Дата й час: субота, 27 лютого 2027, 08:00 (London, UTC+0)
@@ -13,9 +11,9 @@ Acme Studio
 Тривалість: 30 хв
 Місце: Main street 1
 
-Керувати записом: https://example.com/book/manage?id=SAMPLE&t=preview
-Скасувати запис: https://example.com/book/manage?id=SAMPLE&t=preview&do=cancel
-Перенести запис: https://example.com/book/manage?id=SAMPLE&t=preview&do=reschedule
+Керувати записом: https://example.com/book/manage#id=SAMPLE&t=preview
+Скасувати запис: https://example.com/book/manage#id=SAMPLE&t=preview&do=cancel
+Перенести запис: https://example.com/book/manage#id=SAMPLE&t=preview&do=reschedule
 
 Можна скасувати за 24 год, перенести за 12 год до початку.
 
