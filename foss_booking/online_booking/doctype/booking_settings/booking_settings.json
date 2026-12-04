@@ -62,6 +62,7 @@
   "data_mail_limit_per_day",
   "create_lead",
   "create_invoice_for_paid",
+  "rental_price_list",
   "data_col",
   "paid_bookings_retention",
   "retention_applies_to_paid",
@@ -412,6 +413,12 @@
    "fieldtype": "Check",
    "label": "Create an invoice for a paid booking",
    "default": "0"
+  },
+  {
+   "fieldname": "rental_price_list",
+   "fieldtype": "Data",
+   "label": "Price list of rentals",
+   "description": "ERPNext only, and only when the Webshop has no price list of its own: the Price List whose Item Price is the hourly price of a rental service linked to an Item. Without an Item the price field of the service is the hourly price."
   },
   {
    "fieldname": "data_col",

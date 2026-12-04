@@ -187,17 +187,16 @@ def _context(doc, settings, kind, audience, language, links, names, zones, own_p
 	billed, total = 0, ""
 	if rental and kind == "owner_rental_new":  # the owner sees the hours and the quote total (without VAT)
 		from foss_booking.pages.logic import money_text
-		from foss_booking.rental import pricing
+		from foss_booking.rental import pricing, rates
 
-		billed = pricing.billable_hours(doc.duration_minutes or 1, event.rental_min_hours or 1)
-		total = (
-			money_text(
-				pricing.quote(doc.duration_minutes or 1, event.price, event.rental_min_hours or 1).net,
-				event.currency,
-			)
-			if event.price
-			else ""
+		billed = doc.rental_billable_hours or pricing.billable_hours(
+			doc.duration_minutes or 1, event.rental_min_hours or 1
 		)
+		stored = (
+			doc.rental_billable_hours and doc.rate_snapshot
+		)  # the rate of the request, never looked up again
+		priced = rates.price(event, doc.duration_minutes or 1, rate=stored or None, currency=doc.currency)
+		total = money_text(priced.quote.net, priced.currency) if priced else ""
 	summary = layout.Summary(
 		service=content.clean_line(_translated("Booking Event Type", doc.event_type, "title", language)),
 		specialists=tuple(content.clean_line(name) for name in names),

@@ -719,3 +719,7 @@ rental_received,Запит на оренду отримано
 Billed hours,"До оплати, годин"
 End ({0}),Кінець ({0})
 "A rental is billed in whole hours, at least the minimum of the service.","Оренда оплачується повними годинами, не менше мінімуму послуги."
+A rental: the hourly rate (without VAT) at the time of the request.,Оренда: погодинна ставка (без ПДВ) на момент запиту.
+"ERPNext only, and only when the Webshop has no price list of its own: the Price List whose Item Price is the hourly price of a rental service linked to an Item. Without an Item the price field of the service is the hourly price.","Лише ERPNext і лише коли у Webshop немає власного прайс-листа: прайс-лист, ціна товару в якому є погодинною ціною послуги оренди, пов'язаної з товаром. Без товару погодинною ціною є поле «Ціна» послуги."
+Hourly rate,Погодинна ставка
+Price list of rentals,Прайс-лист оренди

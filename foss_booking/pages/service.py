@@ -37,7 +37,7 @@ from foss_booking.notify import content, layout, send
 from foss_booking.pages import logic
 from foss_booking.privacy import logic as privacy_logic
 from foss_booking.privacy import service as privacy
-from foss_booking.rental import pricing
+from foss_booking.rental import rates
 from foss_booking.rules import RuleError
 
 MSG_PICK = "Choose the start and the end: a date and a time for each."
@@ -243,10 +243,11 @@ def rental_quote_text(event, minutes, lang):
 	hourly rate is the price field of the service; without one only the time is shown."""
 	min_hours = event.rental_min_hours or 1
 	lines = [_("Rental time: {0}").format(logic.duration_text(minutes, lang))]
-	if event.price and float(event.price) > 0:
-		quoted = pricing.quote(minutes, event.price, min_hours)
-		rate = logic.money_text(event.price, event.currency)
-		total = logic.money_text(quoted.net, event.currency)
+	priced = rates.price(event, minutes)
+	if priced:
+		quoted = priced.quote
+		rate = logic.money_text(quoted.rate, priced.currency)
+		total = logic.money_text(quoted.net, priced.currency)
 		if rate and total:  # a rate too odd to show gives only the time, never a half sentence
 			lines.append(_("Billed: {0} h at {1} per hour = {2}").format(quoted.billable_hours, rate, total))
 	lines.append(_("A started hour is billed as a whole hour. The minimum is {0} h.").format(min_hours))

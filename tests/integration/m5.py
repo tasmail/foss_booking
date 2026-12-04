@@ -1361,3 +1361,162 @@ def scenario_rm():
 		frappe.db.sql("delete from `tabEmail Queue Recipient` where recipient = 'zz-owner@example.com'")
 		frappe.db.sql("delete from `tabEmail Queue` where message like '%zz-owner@example.com%'")
 		frappe.db.commit()
+
+
+def scenario_rp():
+	"""The rate of a rental: the Item Price of ERPNext (the list of Booking Settings, Hour or a conversion to it) with the
+	price field as the fallback; the snapshot on the Booking is the total, the rate and the hours of the request."""
+	from datetime import timedelta
+	from decimal import Decimal
+
+	from common import insert, local_slot, read_mails, set_settings
+
+	from foss_booking.booking_core import cells, service
+	from foss_booking.pages import service as pages
+	from foss_booking.rental import rates
+
+	if "erpnext" not in frappe.get_installed_apps():
+		return
+	frappe.set_user("Administrator")
+	made = {"bookings": [], "events": [], "people": [], "items": []}
+	keep = frappe.db.get_single_value("Booking Settings", "rental_price_list")
+	keep_mail = frappe.db.get_single_value("Booking Settings", "contact_email")
+	keep_language = frappe.db.get_single_value("Booking Settings", "default_language")
+	set_settings(
+		contact_email="zz-owner@example.com", default_language="en", rental_price_list="Test UAH List"
+	)
+
+	def item(code, uom="Hour", conversions=()):
+		doc = frappe.get_doc(
+			{
+				"doctype": "Item",
+				"item_code": code,
+				"item_name": code,
+				"item_group": "All Item Groups",
+				"stock_uom": uom,
+				"is_stock_item": 0,
+				"uoms": [{"uom": u, "conversion_factor": f} for u, f in conversions],
+			}
+		)
+		doc.insert(ignore_permissions=True)
+		made["items"].append(doc.name)
+		return doc.name
+
+	def listed(code, rate, uom=None):
+		return insert(
+			"Item Price",
+			item_code=code,
+			price_list="Test UAH List",
+			price_list_rate=rate,
+			currency="UAH",
+			**({"uom": uom} if uom else {}),
+		)
+
+	crane = insert("Booking Specialist", title="ZZ Rate Crane", kind="Resource", capacity=1)
+	made["people"].append(crane.name)
+	booker = {"name": "ZZ Rate Renter", "email": "zz-rate-renter@example.com", "language": "en"}
+
+	def product(title, **extra):
+		doc = insert(
+			"Booking Event Type",
+			title=title,
+			is_published=1,
+			booking_mode="Rental",
+			duration_minutes=60,
+			slot_step_minutes=30,
+			rental_min_hours=1,
+			min_notice_minutes=0,
+			horizon_days=700,
+			price=100,
+			currency="UAH",
+			specialists=[{"specialist": crane.name}],
+			**extra,
+		)
+		made["events"].append(doc.name)
+		frappe.db.commit()
+		return frappe.get_doc("Booking Event Type", doc.name)
+
+	try:
+		hour_item = item("ZZ-RATE-HOUR")
+		price_row = listed(hour_item, 7000)
+		frappe.db.commit()
+		event = product("ZZ Rate Rental", item_doctype="Item", item=hour_item)
+		found = rates.rate_of(event)
+		R.check(
+			"rp the rate of a product linked to an Item is its Item Price (not the price field)",
+			found == (Decimal(7000), "UAH", "item"),
+			found,
+		)
+		start = local_slot(52, 9)
+		made_booking = service.book(event.name, start, booker, end=start + timedelta(hours=2, minutes=30))
+		made["bookings"].append(made_booking["name"])
+		frappe.db.commit()
+		booking = frappe.get_doc("Booking", made_booking["name"])
+		R.check(
+			"rp the Booking keeps the total, the rate, the hours and the currency of the request",
+			(booking.price_snapshot, booking.rate_snapshot, booking.rental_billable_hours, booking.currency)
+			== (21000, 7000, 3, "UAH"),
+			(booking.price_snapshot, booking.rate_snapshot, booking.rental_billable_hours, booking.currency),
+		)
+		frappe.db.set_value("Item Price", price_row.name, "price_list_rate", 9000)
+		frappe.db.commit()
+		frappe.clear_cache()
+		lines = " ".join(pages.rental_quote_text(event, 150, "en")).replace(" ", " ")
+		from foss_booking.notify import send
+
+		send.send_for(booking.name, "owner_rental_new")  # the notice again, after the price changed
+		frappe.db.commit()
+		owner = [m for m in read_mails(booking.name) if "zz-owner@example.com" in m["to"]]
+		plain = (owner[-1]["plain"] if owner else "").replace(" ", " ")
+		R.check(
+			"rp a new quote follows the new Item Price, the notice of the request keeps the price of the request",
+			"27 000" in lines and "21 000" in plain and "27 000" not in plain,
+			(lines, plain[-300:]),
+		)
+		bare = product("ZZ Rate Bare")
+		priced = rates.price(bare, 90)
+		R.check(
+			"rp without an Item the price field is the hourly rate",
+			priced and priced.source == "event" and priced.quote.net == 200,
+			priced,
+		)
+		bare_start = local_slot(53, 9)
+		second = service.book(bare.name, bare_start, booker, end=bare_start + timedelta(hours=1))
+		made["bookings"].append(second["name"])
+		frappe.db.commit()
+		row = frappe.db.get_value(
+			"Booking", second["name"], ["price_snapshot", "rate_snapshot", "rental_billable_hours"]
+		)
+		R.check("rp the same snapshot for the price field", row == (100, 100, 1), row)
+		per_box = item("ZZ-RATE-NOS", "Nos", [("Hour", 0.125)])
+		listed(per_box, 56000)
+		frappe.db.commit()
+		converted = rates.item_rate(per_box)
+		R.check(
+			"rp an Item Price per stock unit becomes an hourly rate through the Hour row of the Item",
+			converted and converted[0] == 7000,
+			converted,
+		)
+		set_settings(rental_price_list="")
+		R.check(
+			"rp without a price list the Item has no price and the price field is used",
+			rates.item_rate(hour_item) is None and rates.rate_of(event)[2] == "event",
+			(rates.item_rate(hour_item), rates.rate_of(event)),
+		)
+	finally:
+		frappe.db.rollback()
+		for name in made["bookings"]:
+			cells.delete_cells([name])
+			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
+		for name in made["events"]:
+			frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+		for name in made["people"]:
+			frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
+		for code in made["items"]:
+			for name in frappe.get_all("Item Price", filters={"item_code": code}, pluck="name"):
+				frappe.delete_doc("Item Price", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Item", code, force=True, ignore_permissions=True)
+		set_settings(
+			contact_email=keep_mail or "", default_language=keep_language, rental_price_list=keep or ""
+		)
+		_purge_mail_of("zz-rate-renter@example.com")

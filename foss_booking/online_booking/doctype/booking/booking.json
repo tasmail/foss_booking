@@ -54,6 +54,8 @@
   "money_section",
   "price_snapshot",
   "currency",
+  "rate_snapshot",
+  "rental_billable_hours",
   "payment_status",
   "payment_reference",
   "integration_request",
@@ -436,6 +438,24 @@
    "label": "Currency",
    "options": "Currency",
    "permlevel": 1
+  },
+  {
+   "fieldname": "rate_snapshot",
+   "fieldtype": "Currency",
+   "label": "Hourly rate",
+   "read_only": 1,
+   "permlevel": 1,
+   "depends_on": "eval:doc.rental_billable_hours",
+   "description": "A rental: the hourly rate (without VAT) at the time of the request."
+  },
+  {
+   "fieldname": "rental_billable_hours",
+   "fieldtype": "Int",
+   "label": "Billed hours",
+   "read_only": 1,
+   "permlevel": 1,
+   "description": "A rental: the whole hours the total price was made of.",
+   "hidden": 1
   },
   {
    "fieldname": "payment_status",

@@ -381,6 +381,7 @@ def booking_values(
 	price=0,
 	currency=None,
 	consent_at=None,
+	rental=None,
 ):
 	"""The field values of a new `Booking` (naive UTC datetimes in `start`, `end`, `blocked`). Only the HASH of the
 	token is stored: the token itself is never part of the values. `participants` are `(specialist, seat)`, the first
@@ -417,6 +418,10 @@ def booking_values(
 		"answers": [dict(answer) for answer in answers],
 		"price_snapshot": price or 0,
 		"currency": currency,
+		"rate_snapshot": rental.rate
+		if rental
+		else 0,  # a rental: the rate and the hours the total was made of
+		"rental_billable_hours": rental.billable_hours if rental else 0,
 		"source": source,
 		"created_through": through,
 	}

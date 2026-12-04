@@ -719,3 +719,7 @@ rental_received,Запрос на аренду получен
 Billed hours,"К оплате, часов"
 End ({0}),Конец ({0})
 "A rental is billed in whole hours, at least the minimum of the service.","Аренда оплачивается полными часами, не меньше минимума услуги."
+A rental: the hourly rate (without VAT) at the time of the request.,Аренда: почасовая ставка (без НДС) на момент запроса.
+"ERPNext only, and only when the Webshop has no price list of its own: the Price List whose Item Price is the hourly price of a rental service linked to an Item. Without an Item the price field of the service is the hourly price.","Только ERPNext и только когда у Webshop нет собственного прайс-листа: прайс-лист, цена товара в котором является почасовой ценой услуги аренды, связанной с товаром. Без товара почасовой ценой является поле «Цена» услуги."
+Hourly rate,Почасовая ставка
+Price list of rentals,Прайс-лист аренды

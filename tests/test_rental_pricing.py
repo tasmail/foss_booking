@@ -74,3 +74,61 @@ def test_big_numbers_stay_exact_integers_and_exact_money():
 		pricing.quote(60 * 10**20, rate).net == rate * 10**20
 	)  # the default 28-digit context would round this
 	assert pricing.quote(10**30, "1").net == Decimal(10**30 // 60 + 1)
+
+
+def test_an_item_price_becomes_an_hourly_rate_through_the_uom_of_the_item():
+	hourly = pricing.hourly_rate
+	assert hourly("7000", "Hour", "Nos") == Decimal(7000)  # the price is already per hour
+	assert hourly("7000", None, "Hour") == Decimal(7000)  # the stock unit is the hour
+	assert hourly("7000", None, "Nos") == Decimal(7000)  # no Hour row: the price is what one hour costs
+	assert hourly("56000", None, "Nos", {"Hour": 0.125}) == Decimal(
+		7000
+	)  # a Nos is hired for 8 hours: 1 h = 1/8 Nos
+	assert hourly("56000", "Nos", "Nos", {"Hour": "0.125"}) == Decimal(7000)
+	assert hourly("2000", "Box", "Nos", {"Box": 4, "Hour": 1}) == Decimal(
+		500
+	)  # per Box (4 Nos) -> per Nos -> per hour
+	assert hourly("100", "Box", "Nos", {"Hour": 1}) == Decimal(100)  # a UOM the table does not know: as it is
+	with pytest.raises(PricingError):
+		hourly("x", None, "Hour")
+
+
+class _Event(dict):
+	__getattr__ = dict.get
+
+
+def test_the_item_price_wins_and_the_price_field_is_the_fallback(monkeypatch):
+	from foss_booking.rental import rates
+
+	event = _Event(item="CRANE", item_doctype="Item", price=500, currency="UAH", rental_min_hours=2)
+	monkeypatch.setattr(rates, "item_rate", lambda code: (Decimal(7000), "EUR"))
+	priced = rates.price(event, 90)
+	assert (priced.source, priced.currency, priced.quote.rate, priced.quote.net) == (
+		"item",
+		"EUR",
+		7000,
+		14000,
+	)
+	monkeypatch.setattr(rates, "item_rate", lambda code: None)  # no ERPNext, no list or no Item Price
+	priced = rates.price(event, 90)
+	assert (priced.source, priced.currency, priced.quote.net) == ("event", "UAH", Decimal(1000))
+	assert rates.price(_Event(price=0, rental_min_hours=1), 60) is None
+	assert rates.price(_Event(item="CRANE", item_doctype="Item"), 60) is None
+	assert rates.rate_of(_Event(item="X", item_doctype="Website Item", price=5, currency="UAH"))[2] == "event"
+
+
+def test_a_stored_rate_is_used_as_it_is_and_the_item_price_is_not_asked_again(monkeypatch):
+	from foss_booking.rental import rates
+
+	def boom(code):
+		raise AssertionError("looked up again")
+
+	monkeypatch.setattr(rates, "item_rate", boom)
+	event = _Event(item="CRANE", item_doctype="Item", price=500, currency="UAH", rental_min_hours=1)
+	priced = rates.price(event, 61, rate=7000, currency="EUR")
+	assert (priced.source, priced.currency, priced.quote.billable_hours, priced.quote.net) == (
+		"snapshot",
+		"EUR",
+		2,
+		Decimal(14000),
+	)

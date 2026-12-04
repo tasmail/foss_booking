@@ -138,8 +138,9 @@ def test_a_rental_has_no_daily_limit_and_no_service_price_on_the_booking():
 	body = read("booking_core/service.py")
 	assert "if not override and not minutes:" in body
 	assert (
-		'return None if event.booking_mode == "Rental" else event.price' in body
-		and "price=_price_snapshot(event)" in body
+		"return priced.quote.net if priced else None" in body
+		and "price=_price_snapshot(event, priced)" in body
+		and "priced = rates.price(event, minutes)" in body
 	)
 	assert "_window(ctx, plan, db_start, minutes)" in body[body.index("def _write") : body.index("def book(")]
 

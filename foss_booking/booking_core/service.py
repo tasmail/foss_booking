@@ -42,6 +42,7 @@ from foss_booking.engine.rental import (
 from foss_booking.engine.tokens import new_public_id
 from foss_booking.engine.tz import UTC, load_zone
 from foss_booking.notify import send as notify
+from foss_booking.rental import rates
 
 RESCHEDULABLE = (logic.PENDING_CONFIRMATION, logic.CONFIRMED, logic.NEEDS_ATTENTION)
 NO_TOKEN_HASH = hash_token("no booking")  # compared when the booking is unknown, so the work is the same
@@ -194,9 +195,12 @@ def _check_email_limits(settings, booker, now):
 	)
 
 
-def _price_snapshot(event):
-	"""The price on the booking: the price of an appointment; a rental has none yet (its total is hours x rate)."""
-	return None if event.booking_mode == "Rental" else event.price
+def _price_snapshot(event, priced=None):
+	"""The price on the booking: the price of an appointment; a rental has the total of its hours (`priced`, none
+	when the service has no rate)."""
+	if event.booking_mode == "Rental":
+		return priced.quote.net if priced else None
+	return event.price
 
 
 @contextmanager
@@ -209,7 +213,7 @@ def _cap_errors():
 		raise BookingError(MSG_CAP, days=CAP_DAYS) from error
 
 
-def _insert_booking(ctx, plan, win, state, booker, answers, source, through):
+def _insert_booking(ctx, plan, win, state, booker, answers, source, through, priced=None):
 	"""Step B: the Booking row, then ALL its cells in one multi-row insert, in the caller's transaction."""
 	event = ctx.event
 	issued = issue_token()
@@ -229,8 +233,9 @@ def _insert_booking(ctx, plan, win, state, booker, answers, source, through):
 		source=source,
 		through=through,
 		answers=answers,
-		price=_price_snapshot(event),
-		currency=event.currency or None,
+		price=_price_snapshot(event, priced),
+		currency=(priced.currency if priced else event.currency) or None,
+		rental=priced.quote if priced else None,
 		consent_at=logic.to_db(datetime.now(UTC)),
 	)
 	doc = frappe.get_doc(values)
@@ -340,11 +345,12 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 	event, settings = ctx.event, ctx.settings
 	if not ctx.specialists or not (event.is_published or override):
 		raise BookingError(MSG_NOT_BOOKABLE)
-	minutes = None
+	minutes, priced = None, None
 	if is_rental:
 		if ctx.mode == logic.COLLECTIVE_MODE:
 			raise BookingError(MSG_NO_COLLECTIVE)
 		minutes = _rental_minutes(ctx, start, end)
+		priced = rates.price(event, minutes)  # the price of the request, written on the Booking
 		if not override:
 			_check_product_requests(ctx.event, settings, db_now)
 	chosen = _chosen(ctx, specialist) if ctx.mode == "single" else None
@@ -375,7 +381,19 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 			_check_email_limits(settings, booker, db_now)
 		with _cap_errors():
 			return _write(
-				ctx, plans, db_start, db_now, state, booker, rows, source, through, override, start, minutes
+				ctx,
+				plans,
+				db_start,
+				db_now,
+				state,
+				booker,
+				rows,
+				source,
+				through,
+				override,
+				start,
+				minutes,
+				priced,
 			)
 
 
@@ -398,7 +416,21 @@ def _recount_daily(ctx, plan, start, now):
 			raise SlotTaken
 
 
-def _write(ctx, plans, db_start, db_now, state, booker, rows, source, through, override, start, minutes=None):
+def _write(
+	ctx,
+	plans,
+	db_start,
+	db_now,
+	state,
+	booker,
+	rows,
+	source,
+	through,
+	override,
+	start,
+	minutes=None,
+	priced=None,
+):
 	stepped = None
 	for plan in plans:
 		win = _window(ctx, plan, db_start, minutes)
@@ -411,7 +443,7 @@ def _write(ctx, plans, db_start, db_now, state, booker, rows, source, through, o
 			with cells.unit_of_work():  # STEP B
 				if not override and not minutes:  # a rental has no daily limit
 					_recount_daily(ctx, plan, start, db_now)
-				doc, token = _insert_booking(ctx, plan, win, state, booker, rows, source, through)
+				doc, token = _insert_booking(ctx, plan, win, state, booker, rows, source, through, priced)
 		except SlotTaken:
 			continue  # the next seat, the next candidate; nothing of this attempt remains
 		return {
