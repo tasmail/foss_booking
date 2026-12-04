@@ -133,8 +133,14 @@ def working_hours_in_effect(event_type):
 		return []
 	lines = []
 	for row in event.specialists:
+		if not frappe.has_permission("Booking Specialist", "read", row.specialist):
+			continue  # what the user may not read is not shown
 		person = frappe.get_doc("Booking Specialist", row.specialist)
 		schedule, source, group = resolved(person, event)
+		if person.kind != "Resource":
+			source = "person"  # a person's schedule is the one chosen on the person
+		if schedule and not frappe.has_permission("Booking Availability Schedule", "read", schedule):
+			schedule = None
 		lines.append(
 			{"unit": person.title or person.name, "schedule": schedule, "source": source, "group": group}
 		)

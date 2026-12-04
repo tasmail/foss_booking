@@ -808,7 +808,15 @@ def scenario_sc():
 	)
 
 	frappe.set_user("Administrator")
-	made = {"schedules": [], "events": [], "people": [], "items": [], "groups": [], "bookings": []}
+	made = {
+		"schedules": [],
+		"events": [],
+		"people": [],
+		"items": [],
+		"groups": [],
+		"bookings": [],
+		"users": [],
+	}
 	booker = {"name": "ZZ Scope", "email": "zz-scope@example.com", "language": "en"}
 
 	def schedule(title, rows=(), default=0, hours=("09:00:00", "17:00:00")):
@@ -973,6 +981,99 @@ def scenario_sc():
 			len(slots),
 		)
 
+		# the schedule chosen on the machine beats the template, through the loader
+		own = schedule("ZZ Own hours", hours=("12:00:00", "14:00:00"))
+		crane2 = insert(
+			"Booking Specialist", title="ZZ Scope Crane2", kind="Resource", capacity=1, schedule=own.name
+		)
+		made["people"].append(crane2.name)
+		event2 = insert(
+			"Booking Event Type",
+			title="ZZ Scope Rental2",
+			is_published=1,
+			booking_mode="Rental",
+			duration_minutes=60,
+			slot_step_minutes=60,
+			horizon_days=700,
+			specialists=[{"specialist": crane2.name}],
+		)
+		made["events"].append(event2.name)
+		schedule("ZZ Template2", rows=[{"scope_type": "Product", "product": event2.name}])
+		frappe.db.commit()
+		line = working_hours_in_effect(event2.name)[0]
+		R.check(
+			"sc the unit's own schedule beats the template in the line and in the loader",
+			line["source"] == "unit" and line["schedule"] == own.name,
+			line,
+		)
+		before_own = None
+		try:
+			service.book(
+				event2.name, day, booker, end=day + timedelta(hours=2)
+			)  # 10:00: inside the template, not its own
+		except SlotTaken as error:
+			before_own = error
+		taken = service.book(event2.name, day + timedelta(hours=2), booker, end=day + timedelta(hours=3))
+		made["bookings"].append(taken["name"])
+		R.check(
+			"sc ... a 10:00 start is refused by the machine's own 12:00-14:00 and a 12:00 start is taken",
+			before_own is not None and taken["status"],
+		)
+		line = working_hours_in_effect(event.name)[0]
+		R.check(
+			"sc a person on a rental service is named as such",
+			working_hours_in_effect(appointment.name) == [],
+		)
+
+		# who may change the scope, and who may read the line
+
+		def make_user(email, roles):
+			if not frappe.db.exists("User", email):
+				frappe.get_doc(
+					{
+						"doctype": "User",
+						"email": email,
+						"first_name": "ZZ",
+						"send_welcome_email": 0,
+						"roles": [{"role": role} for role in roles],
+					}
+				).insert(ignore_permissions=True)
+			made.setdefault("users", []).append(email)
+
+		make_user("zz-scope-plain@example.com", [])
+		frappe.set_user("zz-scope-plain@example.com")
+		try:
+			working_hours_in_effect(event.name)
+			readable = True
+		except frappe.PermissionError:
+			readable = False
+		frappe.set_user("Administrator")
+		R.check("sc a user who may not read the service cannot read the hours line", not readable)
+		make_user("zz-scope-spec@example.com", ["Booking Specialist"])
+		frappe.db.set_value("Booking Specialist", person.name, "user", "zz-scope-spec@example.com")
+		frappe.db.commit()
+		frappe.set_user("zz-scope-spec@example.com")
+		can_edit = frappe.has_permission("Booking Availability Schedule", "write", office.name)
+		try:
+			mine = frappe.get_doc("Booking Availability Schedule", office.name)
+			mine.default_for_all = 1
+			mine.append("applies_to", {"scope_type": "Product", "product": appointment.name})
+			mine.save()
+		except frappe.PermissionError:
+			pass
+		except Exception:  # noqa: BLE001  any refusal is fine; what counts is that nothing was written
+			frappe.db.rollback()
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		kept = frappe.get_doc("Booking Availability Schedule", office.name)
+		R.check(
+			"sc a Booking Specialist cannot set the default or add a scope (permission level 1)",
+			can_edit
+			and not kept.default_for_all
+			and not kept.applies_to,  # the user may edit the schedule, not these
+			(can_edit, kept.default_for_all, len(kept.applies_to)),
+		)
+
 		# item groups (ERPNext)
 		if "erpnext" in frappe.get_installed_apps():
 			for name, parent in (("ZZ Cranes", "All Item Groups"), ("ZZ Tower", "ZZ Cranes")):
@@ -1039,6 +1140,7 @@ def scenario_sc():
 		for doctype, key in (
 			("Booking Event Type", "events"),
 			("Booking Specialist", "people"),
+			("User", "users"),
 			("Booking Availability Schedule", "schedules"),
 			("Item", "items"),
 			("Item Group", "groups"),

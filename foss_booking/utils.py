@@ -14,7 +14,9 @@ def rule_errors():
 	try:
 		yield
 	except RuleError as error:
-		params = {key: _(value) if key == "field" else value for key, value in error.params.items()}
+		params = {
+			key: _(value) if key in ("field", "scope") else value for key, value in error.params.items()
+		}
 		frappe.throw(_(error.template).format(**params))
 
 

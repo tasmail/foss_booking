@@ -252,3 +252,94 @@ def test_the_event_type_form_shows_the_hours_in_effect_for_a_rental():
 	js = (PACKAGE / "online_booking/doctype/booking_event_type/booking_event_type.js").read_text()
 	assert "working_hours_in_effect" in js and "Working hours in effect" in js
 	assert 'frm.doc.booking_mode !== "Rental"' in js
+
+
+# --- translated words, the load report, the Desk line ---------------------------------------------------------------
+
+
+def test_the_scope_word_of_a_message_is_translated(frappe):
+	from foss_booking.utils import rule_errors
+
+	frappe.translated.update(
+		{
+			"Product": "Товар",
+			pure.MSG_TWICE: "{scope} {target} вказано двічі.",
+		}
+	)
+	with pytest.raises(frappe.ValidationError) as caught, rule_errors():
+		pure.check_scopes([("Product", "crane"), ("Product", "crane")], {}, True, False, None)
+	assert str(caught.value) == "Товар crane вказано двічі."
+
+
+def test_the_load_report_counts_a_rental_machine_by_the_template_it_uses():
+	body = (PACKAGE / "online_booking/report/load_by_specialist/load_by_specialist.py").read_text()
+	assert "person_schedule(person, zone, unit_schedule_name(person))" in body
+
+
+def test_a_person_or_a_unit_with_its_own_schedule_costs_no_query_in_the_load_report(frappe, monkeypatch):
+	asked = []
+	monkeypatch.setattr(frappe, "get_all", lambda *a, **k: asked.append(a) or [], raising=False)
+	assert lookup.unit_schedule_name(unit("Person", "Own")) == "Own"
+	assert lookup.unit_schedule_name(unit("Person")) is None
+	assert lookup.unit_schedule_name(unit("Resource", "Own")) == "Own"
+	assert asked == []
+
+
+def test_a_resource_without_a_schedule_takes_the_template_of_its_first_rental_service(frappe, monkeypatch):
+	events = {"b-rental": event("Rental", "b-rental"), "a-appt": event("Appointment", "a-appt")}
+	monkeypatch.setattr(frappe, "get_all", lambda *a, **k: ["b-rental", "a-appt"], raising=False)
+	monkeypatch.setattr(frappe, "get_cached_doc", lambda doctype, name: events[name], raising=False)
+	monkeypatch.setattr(lookup, "resolved", lambda person, ev: (f"template-of-{ev.name}", "product", None))
+	person = unit("Resource")
+	person.name = "crane"
+	assert lookup.unit_schedule_name(person) == "template-of-b-rental"
+	monkeypatch.setattr(frappe, "get_all", lambda *a, **k: ["a-appt"], raising=False)
+	assert lookup.unit_schedule_name(person) is None  # no rental service: round the clock
+
+
+def test_the_hours_line_shows_only_what_the_user_may_read_and_names_a_person_correctly(frappe, monkeypatch):
+	from foss_booking.online_booking.doctype.booking_event_type import booking_event_type as module
+
+	people = {
+		"crane": types.SimpleNamespace(kind="Resource", title="Crane", name="crane", schedule=None),
+		"anna": types.SimpleNamespace(kind="Person", title="Anna", name="anna", schedule="Office"),
+		"secret": types.SimpleNamespace(kind="Resource", title="Secret", name="secret", schedule=None),
+	}
+	doc = types.SimpleNamespace(
+		booking_mode="Rental", specialists=[types.SimpleNamespace(specialist=n) for n in people]
+	)
+	allowed = {("Booking Event Type", "ev"), ("Booking Specialist", "crane"), ("Booking Specialist", "anna")}
+	denied_schedules = {"Template", "Office"}
+
+	def has_permission(doctype, ptype, name=None, throw=False):
+		ok = (doctype, name) in allowed or (
+			doctype == "Booking Availability Schedule" and name not in denied_schedules
+		)
+		if throw and not ok:
+			raise frappe.PermissionError(name)
+		return ok
+
+	monkeypatch.setattr(frappe, "has_permission", has_permission, raising=False)
+	monkeypatch.setattr(
+		frappe,
+		"get_doc",
+		lambda doctype, name: doc if doctype == "Booking Event Type" else people[name],
+		raising=False,
+	)
+	monkeypatch.setattr(
+		lookup,
+		"resolved",
+		lambda person, ev: (person.schedule or "Template", "unit" if person.schedule else "product", None),
+	)
+	lines = module.working_hours_in_effect("ev")
+	assert [line["unit"] for line in lines] == ["Crane", "Anna"]  # the unit the user may not read is left out
+	assert lines[0] == {
+		"unit": "Crane",
+		"schedule": None,
+		"source": "product",
+		"group": None,
+	}  # schedule not readable
+	assert lines[1]["source"] == "person"
+	allowed.discard(("Booking Event Type", "ev"))
+	with pytest.raises(frappe.PermissionError):
+		module.working_hours_in_effect("ev")

@@ -8,6 +8,7 @@ from foss_booking.engine import Rules
 from foss_booking.online_booking.preview import _member, person_schedule
 from foss_booking.preview_core import engine_specialists
 from foss_booking.reports import data, logic
+from foss_booking.schedule.lookup import unit_schedule_name
 
 BASE = Rules(duration=60, step=60)  # only the schedule and the time off of the engine specialist are used
 
@@ -33,7 +34,8 @@ def people_in_scope(specialist):
 def available_for(name, low, high):
 	"""The available minutes (times the seats) of one specialist between the aware instants `low` and `high`."""
 	person = frappe.get_doc("Booking Specialist", name)
-	schedule = person_schedule(person, frappe.get_cached_doc("Booking Settings").business_time_zone)
+	zone = frappe.get_cached_doc("Booking Settings").business_time_zone
+	schedule = person_schedule(person, zone, unit_schedule_name(person))
 	if schedule is None:
 		return 0
 	member = engine_specialists(BASE, [_member({}, person, schedule, [], [])])[0]

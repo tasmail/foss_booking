@@ -41,3 +41,21 @@ def resolved(person, event):
 
 def schedule_name(person, event):
 	return resolved(person, event)[0]
+
+
+def unit_schedule_name(person):
+	"""The schedule that counts for a unit outside any one product (the load report): its own; for a Resource without
+	one the template of the first rental service it is in; else None. A Person, or a unit with its own schedule, costs
+	no query."""
+	if person.schedule or person.kind != "Resource":
+		return person.schedule
+	events = frappe.get_all(
+		"Booking Event Type Specialist",
+		filters={"specialist": person.name, "parenttype": "Booking Event Type"},
+		pluck="parent",
+	)
+	for name in sorted(events):
+		event = frappe.get_cached_doc("Booking Event Type", name)
+		if event.booking_mode == "Rental":
+			return resolved(person, event)[0]
+	return None

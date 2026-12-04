@@ -12,6 +12,7 @@ const INHERITED = [
 
 const SOURCES = {
 	unit: (group) => __("chosen on the machine"),
+	person: (group) => __("chosen on the person"),
 	product: (group) => __("this product"),
 	group: (group) => __("item group {0}", [group]),
 	default: (group) => __("default for all products"),

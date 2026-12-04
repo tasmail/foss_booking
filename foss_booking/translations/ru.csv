@@ -684,3 +684,4 @@ this product,этот товар
 {scope} {target} already applies to the schedule {other}.,{scope} {target} уже входит в расписание {other}.
 {scope} {target} is listed twice.,{scope} {target} указано дважды.
 Choose the product or the item group in every row of Applies to.,Выберите товар или группу товаров в каждой строке «Применяется к».
+chosen on the person,выбрано у человека
