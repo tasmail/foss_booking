@@ -380,12 +380,14 @@ FIXED = {"confirm": "confirm", "manage": "manage", "new-link": "link", "embed.js
 
 def match_route(rest):
 	"""`(name, argument)` of a path below the public route (no slashes at the ends), or None: `list`, `service`
-	(slug), `embed` (slug), `confirm`, `manage`, `link`, `bookings` and `data_download` / `data_erase` (nonce) and `script`."""
+	(slug), `embed` (slug), `embed_list` (the framed list of services), `confirm`, `manage`, `link`, `bookings` and `data_download` / `data_erase` (nonce) and `script`."""
 	parts = rest.split("/") if rest else []
 	if any(not part for part in parts):
 		return None
 	if not parts:
 		return "list", None
+	if parts == ["embed"]:
+		return "embed_list", None
 	if len(parts) == 1:
 		if parts[0] in FIXED:
 			return FIXED[parts[0]], None

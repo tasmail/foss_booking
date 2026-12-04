@@ -337,6 +337,7 @@ def scenario_pa():
 		"list": ("/book", "page"),
 		"service": (f"/book/{slug}", "page"),
 		"embed": (f"/book/embed/{slug}", "embed"),
+		"embed-list": ("/book/embed", "embed"),
 		"confirm": ("/book/confirm", "token"),
 		"manage": ("/book/manage", "token"),
 		"new-link": ("/book/new-link", "token"),
@@ -349,6 +350,20 @@ def scenario_pa():
 		PAGES[key] = response.text
 		check_headers(f"pa {key}", response, kind, ("https://shop.example", "http://localhost:9999"))
 		R.check(f"pa {key}: no cookie is set by a public page", not response.cookies, response.cookies)
+	framed = PAGES["embed-list"]
+	R.check(
+		"pa the framed list: every link stays in the frame (embed path, target _self), none leaves it",
+		f'href="/book/embed/{slug}?lang=' in framed
+		and 'target="_self"' in framed
+		and f'href="/book/{slug}' not in framed,
+		framed[:200],
+	)
+	R.check(
+		"pa the framed list keeps the theme in its links and is noindex",
+		f'href="/book/embed/{slug}?lang=en&amp;theme=dark"'
+		in http_call("GET", "/book/embed?lang=en&theme=dark").text
+		and "noindex" in http_call("GET", "/book/embed").headers.get("x-robots-tag", ""),
+	)
 	script = http_call("GET", "/book/embed.js")
 	R.check(
 		"pa embed.js is JavaScript, cached for minutes, with nosniff",
@@ -358,7 +373,12 @@ def scenario_pa():
 		and script.headers.get("x-content-type-options") == "nosniff",
 		(script.status, script.headers.get("content-type")),
 	)
-	for path in ("/book/nope-" + "x" * 5, "/book/embed/nope", "/book/embed", "/book/a/b/c", "/book/manage/x"):
+	for path in (
+		"/book/nope-" + "x" * 5,
+		"/book/embed/nope",
+		"/book/a/b/c",
+		"/book/manage/x",
+	):
 		R.check(f"pa unknown path {path} is 404", http_call("GET", path).status == 404, path)
 	unpublished = frappe.db.get_value("Booking Event Type", N["night"], "slug")
 	frappe.db.set_value("Booking Event Type", N["night"], "is_published", 0)
@@ -397,6 +417,7 @@ def scenario_pa():
 			"noindex" in http_call("GET", p).headers.get("x-robots-tag", "")
 			for p in (
 				f"/book/embed/{slug}",
+				"/book/embed",
 				"/book/manage",
 				"/book/confirm",
 				"/book/new-link",

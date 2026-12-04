@@ -251,20 +251,30 @@ def _service_context(event, lang, embed, params, values=None, error="", errors=N
 	}, path
 
 
-def route_list(params, lang):
+def route_list(params, lang, embed=False):
+	"""The list of services. The framed variant (`/<route>/embed`) is never indexed, and every link inside it stays
+	in the frame: it points to `/<route>/embed/<slug>` (with the theme) and opens in the frame itself."""
 	rows = service.services(lang)
+	prefix = f"/{service.route()}" + ("/embed" if embed else "")
+	theme = f"&theme={params['theme']}" if embed and params.get("theme") else ""
 	for row in rows:
-		row["href"] = f"/{service.route()}/{row['slug']}?lang={lang}"
+		row["href"] = f"{prefix}/{row['slug']}?lang={lang}{theme}"
+	indexable = bool(service.settings().allow_indexing) and not embed
 	chrome = _chrome(
 		lang,
-		logic.PAGE,
-		False,
+		logic.EMBED if embed else logic.PAGE,
+		embed,
 		_("Book an appointment"),
-		indexable=service.settings().allow_indexing,
-		path=f"/{service.route()}",
+		indexable=indexable,
+		path=prefix,
 		query=params,
 	)
-	page = Page("booking/list.html", indexable=bool(service.settings().allow_indexing), services=rows)
+	page = Page(
+		"booking/list.html",
+		kind=logic.EMBED if embed else logic.PAGE,
+		indexable=indexable,
+		services=rows,
+	)
 	return page, chrome
 
 
@@ -616,11 +626,11 @@ def dispatch(path):
 		return embed_script(), None
 	post = method == "POST"
 	params = _params()
-	embed = name == "embed"
+	embed = name in ("embed", "embed_list")
 	params["theme"] = logic.clean_theme(params.get("theme"))
 	lang = service.request_language(params.get("lang"), use_cookie=not embed)
-	if name == "list":
-		return route_list(params, lang)
+	if name in ("list", "embed_list"):
+		return route_list(params, lang, embed)
 	if name in ("service", "embed"):
 		return route_service(arg, params, lang, embed, post)
 	if name == "confirm":

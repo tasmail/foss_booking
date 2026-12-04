@@ -1,6 +1,7 @@
 /* Online Booking: the loader of the booking page on another site. It adds one frame and sizes it from the height the
    page reports; it reads only the message of its own frame, from the origin of the booking site.
-   <script src="https://SITE/book/embed.js" data-slug="service" data-lang="uk" data-theme="light"></script> */
+   <script src="https://SITE/book/embed.js" data-slug="service" data-lang="uk" data-theme="light"></script>
+   Without data-slug the frame shows the list of services (`/book/embed`). */
 (function () {
 	"use strict";
 	var script = document.currentScript;
@@ -10,7 +11,7 @@
 	var source = new URL(script.src, window.location.href);
 	var base = source.origin + source.pathname.replace(/\/embed\.js$/, "");
 	var slug = script.getAttribute("data-slug") || "";
-	if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) {
+	if (slug && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) {
 		return;
 	}
 	var lang = script.getAttribute("data-lang") || "";
@@ -29,7 +30,7 @@
 		pairs.push("theme=" + theme);
 	}
 	var frame = document.createElement("iframe");
-	frame.src = base + "/embed/" + slug + (pairs.length ? "?" + pairs.join("&") : "");
+	frame.src = base + "/embed" + (slug ? "/" + slug : "") + (pairs.length ? "?" + pairs.join("&") : "");
 	frame.title = script.getAttribute("data-title") || text[0];
 	frame.setAttribute("loading", "lazy");
 	frame.style.width = "100%";
@@ -62,7 +63,7 @@
 			return;
 		}
 		var link = document.createElement("a");
-		link.href = base + "/" + slug + (pairs.length ? "?" + pairs.join("&") : "");
+		link.href = base + (slug ? "/" + slug : "") + (pairs.length ? "?" + pairs.join("&") : "");
 		link.target = "_blank";
 		link.rel = "noopener";
 		link.textContent = text[1];
