@@ -406,6 +406,19 @@ def report_fixture():
 	)
 	b["b12"] = make_booking("r12", "boris", "2027-03-26 16:00", 45, "Confirmed", lead=30.0, mail_failed=1)
 	b["b13"] = make_booking("r13", "night_spec", "2027-03-28 04:00", 60, "Confirmed", event="night", lead=1.0)
+	# a rental of several days and an appointment across midnight, on days no other report of this scenario reads
+	N["zrrent"] = insert(
+		"Booking Event Type",
+		title=f"{PREFIX} rental",
+		is_published=1,
+		booking_mode="Rental",
+		duration_minutes=60,
+		slot_step_minutes=60,
+		rental_min_hours=1,
+		specialists=[{"specialist": N["anna"]}],
+	).name
+	b["x1"] = make_booking("rx1", "anna", "2027-04-12 10:00", 4 * 24 * 60, "Confirmed", event="zrrent")
+	b["x2"] = make_booking("rx2", "boris", "2027-04-13 23:30", 60, "Confirmed")
 	for key, value in b.items():
 		N[f"r_{key}"] = value
 	N["r_spec_holiday"] = insert(
@@ -636,6 +649,33 @@ def scenario_zr():
 			"zr Upcoming Day List: the Sunday of the clock change in time order, 00:30 first, then 04:00, then 23:30",
 			[r["time"] for r in sunday["result"]] == ["00:30-01:00", "04:00-05:00", "23:30-00:00"],
 			[r["time"] for r in sunday["result"]],
+		)
+		rent, night = N["r_x1"], N["r_x2"]
+
+		def listed(day):
+			return [r["name"] for r in run_report(manager, "Upcoming Day List", date=day)["result"]]
+
+		R.check(
+			"zr a multi-day rental is on the day list of each of its days, an appointment across midnight only on its start day",
+			all(rent in listed(d) for d in ("2027-04-12", "2027-04-14", "2027-04-15"))
+			and rent not in listed("2027-04-17")
+			and night in listed("2027-04-13")
+			and night not in listed("2027-04-14"),
+			{d: listed(d) for d in ("2027-04-13", "2027-04-14")},
+		)
+
+		def booked(day, spec):
+			from foss_booking.online_booking.report.load_by_specialist import load_by_specialist
+
+			rows = load_by_specialist.load_rows(frappe._dict(from_date=day, to_date=day), KYIV)[2]
+			return next(r["booked"] for r in rows if r["name"] == N[spec])
+
+		R.check(
+			"zr the load report counts a rental in full on a middle day and an appointment across midnight only on its start day",
+			booked("2027-04-14", "anna") == 1440
+			and booked("2027-04-13", "boris") == 30
+			and booked("2027-04-14", "boris") == 0,
+			(booked("2027-04-14", "anna"), booked("2027-04-13", "boris"), booked("2027-04-14", "boris")),
 		)
 		R.check(
 			"zr ... for a specialist only their own",

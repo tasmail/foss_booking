@@ -208,6 +208,10 @@ def test_only_a_range_past_the_midnight_shows_the_date_of_its_end():
 	dt = datetime
 	assert not reports_logic.runs_over_days(dt(2027, 3, 1, 23, 30), dt(2027, 3, 2, 0, 0))
 	assert not reports_logic.runs_over_days(dt(2027, 3, 1, 10, 0), dt(2027, 3, 1, 12, 0))
+	assert reports_logic.runs_over_days(
+		dt(2027, 3, 1, 0, 0), dt(2027, 3, 2, 0, 0)
+	)  # exactly 24 h: not "00:00-00:00"
+	assert reports_logic.time_text("2027-03-01 00:00", "2027-03-02 00:00") == "00:00 - 02.03 00:00"
 	assert reports_logic.runs_over_days(dt(2027, 3, 1, 8, 0), dt(2027, 3, 4, 13, 0))
 	assert reports_logic.runs_over_days(dt(2027, 3, 1, 23, 30), dt(2027, 3, 2, 0, 30))
 	assert 'if rental and kind == "owner_rental_new":' in read(

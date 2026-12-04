@@ -58,10 +58,10 @@ def day_counts(counts):
 
 def runs_over_days(start, end):
 	"""True when the local `end` is on a later day than the local `start` and is not just an appointment that ends
-	at midnight (`23:30-00:00` stays a time range). Naive local datetimes."""
+	at midnight (`23:30-00:00` stays a time range; a rental of 24 hours or more always shows the date). Naive local datetimes."""
 	if end.date() <= start.date():
 		return False
-	return not (end.time() == time(0) and end - start <= timedelta(days=1))
+	return not (end.time() == time(0) and end - start < timedelta(days=1))
 
 
 def time_text(start, end):
