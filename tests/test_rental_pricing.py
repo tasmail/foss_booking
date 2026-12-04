@@ -64,3 +64,13 @@ def test_the_pricing_module_imports_only_the_standard_library():
 			names = [node.module]
 		for name in names:
 			assert name.split(".")[0] in sys.stdlib_module_names, name
+
+
+def test_big_numbers_stay_exact_integers_and_exact_money():
+	assert pricing.hours_of(10**30) == 10**30 // 60 + 1
+	assert pricing.hours_of(60 * 10**20) == 10**20
+	rate = Decimal("999999999999.999999999999")
+	assert (
+		pricing.quote(60 * 10**20, rate).net == rate * 10**20
+	)  # the default 28-digit context would round this
+	assert pricing.quote(10**30, "1").net == Decimal(10**30 // 60 + 1)

@@ -2,11 +2,10 @@
 
 `hours = ceil(elapsed minutes / 60)` (a started hour is billed), `billable = max(hours, min_hours)`,
 `net = billable x rate`. The rate is the NET hourly rate; VAT is added by the invoice, never here. Money is `Decimal`
-and is not rounded: the currency rounding belongs to the caller (Frappe knows the currency precision)."""
+and is exact, never rounded: the currency rounding belongs to the caller (Frappe knows the currency precision)."""
 
-import math
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 
 MAX_RATE = Decimal(10) ** 12
 
@@ -31,7 +30,7 @@ def hours_of(minutes):
 	"""Whole hours billed for `minutes` of elapsed time: rounded up; `minutes` must be positive."""
 	if not isinstance(minutes, int) or isinstance(minutes, bool) or minutes <= 0:
 		raise PricingError("the rental must last a positive whole number of minutes")
-	return math.ceil(minutes / 60)
+	return -(-minutes // 60)
 
 
 def billable_hours(minutes, min_hours=1):
@@ -57,4 +56,7 @@ def quote(minutes, rate, min_hours=1):
 	rate = to_rate(rate)
 	hours = hours_of(minutes)
 	billable = billable_hours(minutes, min_hours)
-	return Quote(minutes, hours, billable, rate, rate * billable)
+	with localcontext() as context:  # exact: enough digits for the product, whatever the default context says
+		context.prec = len(rate.as_tuple().digits) + len(str(billable)) + 2
+		net = rate * billable
+	return Quote(minutes, hours, billable, rate, net)

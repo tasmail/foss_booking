@@ -28,12 +28,24 @@ MAX_HOURS = 744  # 31 days: the longest rental
 MAX_STEP = 1440
 CELL = 5  # minutes, the unit of the cell table (see `rules.CELL`)
 
-MSG_NO_SUCH_TIME = "This {which} time does not exist (the clocks change then). Choose another time."
-MSG_NOT_ON_STEP = "The {which} time must be on a {step}-minute step."
+MSG_NO_START = "The start time does not exist (the clocks change then). Choose another time."
+MSG_NO_END = "The end time does not exist (the clocks change then). Choose another time."
+MSG_START_STEP = "The start time must be on a {step}-minute step."
+MSG_END_STEP = "The end time must be on a {step}-minute step."
+MSG_BAD_START = "Enter a valid start date and time."
+MSG_BAD_END = "Enter a valid end date and time."
 MSG_ENDS_BEFORE = "The end must be after the start."
 MSG_TOO_SHORT = "The rental is shorter than the minimum of {hours} h."
 MSG_TOO_LONG = "The rental is longer than the maximum of {hours} h."
-MSG_BAD_SETTINGS = "Minimum hours, maximum hours and step are not valid: {reason}."
+MSG_SET_WHOLE = "Minimum hours and the step must be whole numbers."
+MSG_SET_MIN = "Minimum hours must be at least 1."
+MSG_SET_STEP = "The step must be a multiple of {cell} minutes, up to a day."
+MSG_SET_MAX = "Maximum hours must be a whole number up to {hours}."
+MSG_SET_ORDER = "Maximum hours must not be below the minimum."
+BY_END = {
+	"start": {"gap": MSG_NO_START, "step": MSG_START_STEP, "bad": MSG_BAD_START},
+	"end": {"gap": MSG_NO_END, "step": MSG_END_STEP, "bad": MSG_BAD_END},
+}
 
 
 class RentalError(ValueError):
@@ -75,7 +87,7 @@ def resolve_wall(zone, naive, second_pass=False, which="start"):
 	of a repeated hour unless `second_pass`."""
 	found = wall_instants(zone, naive)
 	if not found:
-		raise RentalError("no_such_time", MSG_NO_SUCH_TIME, which=which)
+		raise RentalError("no_such_time", BY_END[which]["gap"], which=which)
 	if len(found) == 2:
 		return found[1 if second_pass else 0], True
 	return found[0], False
@@ -94,25 +106,21 @@ def on_step(naive, step_minutes):
 def check_settings(min_hours, max_hours, step_minutes):
 	"""The rental fields of a product: whole `min_hours` >= 1, `max_hours` (empty or 0 = the cap of 744 h) not below the
 	minimum and not above 744, `step_minutes` a multiple of 5 up to a day. Returns the effective maximum."""
-	for name, value in (("minimum hours", min_hours), ("step", step_minutes)):
+	for value in (min_hours, step_minutes):
 		if not isinstance(value, int) or isinstance(value, bool):
-			raise RentalError("settings", MSG_BAD_SETTINGS, reason=f"{name} must be a whole number")
+			raise RentalError("settings", MSG_SET_WHOLE)
 	if min_hours < 1:
-		raise RentalError("settings", MSG_BAD_SETTINGS, reason="minimum hours is at least 1")
+		raise RentalError("settings", MSG_SET_MIN)
 	if step_minutes < CELL or step_minutes > MAX_STEP or step_minutes % CELL:
-		raise RentalError(
-			"settings", MSG_BAD_SETTINGS, reason=f"step is a multiple of {CELL} minutes up to a day"
-		)
-	if max_hours in (None, 0):
+		raise RentalError("settings", MSG_SET_STEP, cell=CELL)
+	if max_hours is None or (type(max_hours) is int and max_hours == 0):
 		maximum = MAX_HOURS
-	elif not isinstance(max_hours, int) or isinstance(max_hours, bool) or max_hours > MAX_HOURS:
-		raise RentalError(
-			"settings", MSG_BAD_SETTINGS, reason=f"maximum hours is a whole number up to {MAX_HOURS}"
-		)
+	elif not isinstance(max_hours, int) or isinstance(max_hours, bool) or not 0 < max_hours <= MAX_HOURS:
+		raise RentalError("settings", MSG_SET_MAX, hours=MAX_HOURS)
 	else:
 		maximum = max_hours
 	if maximum < min_hours:
-		raise RentalError("settings", MSG_BAD_SETTINGS, reason="maximum hours is below the minimum")
+		raise RentalError("settings", MSG_SET_ORDER)
 	return maximum
 
 
@@ -121,12 +129,17 @@ def check_interval(
 ):
 	"""The ONE rule for a requested interval, used by the Desk form and by `book`. `zone` is the business zone (name or
 	`ZoneInfo`), the times are naive wall-clock values in it. Returns an `Interval`, or raises `RentalError`:
-	`not_on_step`, `no_such_time` (start or end in a gap), `ends_before`, `too_short`, `too_long`."""
+	`bad_time` (not a naive datetime), `not_on_step`, `no_such_time` (start or end in a gap), `ends_before`, `too_short`, `too_long`."""
 	zone = load_zone(zone) if isinstance(zone, str) else zone
 	maximum = check_settings(min_hours, max_hours, step_minutes)
 	for which, naive in (("start", start_naive), ("end", end_naive)):
+		if (
+			not isinstance(naive, datetime) or naive.tzinfo is not None
+		):  # a wall-clock time has no zone of its own
+			raise RentalError("bad_time", BY_END[which]["bad"], which=which)
+	for which, naive in (("start", start_naive), ("end", end_naive)):
 		if not on_step(naive, step_minutes):
-			raise RentalError("not_on_step", MSG_NOT_ON_STEP, which=which, step=step_minutes)
+			raise RentalError("not_on_step", BY_END[which]["step"], which=which, step=step_minutes)
 	start, start_ambiguous = resolve_wall(zone, start_naive, start_second, "start")
 	end, end_ambiguous = resolve_wall(zone, end_naive, end_second, "end")
 	if end <= start:
@@ -171,7 +184,8 @@ def free_units(rules, specialists, now, start, end, business_zone):
 	`rules`: `Rules` of the product (its `duration` and `step` are ignored: the interval decides; notice, buffers and
 	horizon apply, the daily limit does not). `specialists`: `Specialist`s whose `schedule` is the real one, or
 	`always(zone)` for none. Equivalent to the engine's rules on the clone plus `endpoints_ok` and the horizon of the
-	START."""
+	START. The caller has run `check_interval` first: there is no span cap here (the 744 h cap and the step grid are
+	its rules)."""
 	now, start, end = require_utc(now, "now"), require_utc(start, "start"), require_utc(end, "end")
 	if end <= start or (end - start).total_seconds() % 60 or start.second or start.microsecond:
 		raise ValueError("a rental is whole minutes and ends after it starts")
@@ -184,6 +198,7 @@ def free_units(rules, specialists, now, start, end, business_zone):
 			zone = load_zone(business_zone)
 			if start >= next_day_start(zone, local_date(zone, now) + timedelta(days=min(horizon, 36500))):
 				continue
+		# `start < now` is an early exit only: the engine refuses a past start by itself (notice counts from `now`)
 		if start < now or not endpoints_ok(spec.schedule, start, end):
 			continue
 		clone_schedule = always(spec.schedule.zone)

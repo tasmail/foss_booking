@@ -89,6 +89,33 @@ def test_start_and_end_must_be_on_the_step_grid_of_the_wall_clock():
 	assert rental.check_interval(KYIV, wall(2026, 12, 5, 10, 30), wall(2026, 12, 5, 12), 1, None, 30)
 
 
+def test_only_naive_datetimes_are_wall_clock_times():
+	aware = datetime(2026, 12, 5, 10, tzinfo=KYIV)
+	for bad_start, bad_end, which in (
+		(aware, wall(2026, 12, 5, 12), "start"),
+		("2026-12-05 10:00", wall(2026, 12, 5, 12), "start"),
+		(wall(2026, 12, 5, 10), None, "end"),
+		(wall(2026, 12, 5, 10), aware, "end"),
+	):
+		error = refused("bad_time", bad_start, bad_end, 1, None, 60)
+		assert error.params["which"] == which
+
+
+def test_the_messages_name_the_start_or_the_end_and_carry_no_english_word_parameters():
+	start = refused("no_such_time", wall(2027, 3, 28, 3), wall(2027, 3, 29, 12), 1, None, 60)
+	end = refused("no_such_time", wall(2027, 3, 27, 12), wall(2027, 3, 28, 3), 1, None, 60)
+	assert start.template == rental.MSG_NO_START and end.template == rental.MSG_NO_END
+	assert refused("not_on_step", wall(2026, 12, 5, 10, 30), wall(2026, 12, 5, 12), 1, None, 60).template == (
+		rental.MSG_START_STEP
+	)
+	assert refused("not_on_step", wall(2026, 12, 5, 10), wall(2026, 12, 5, 12, 30), 1, None, 60).template == (
+		rental.MSG_END_STEP
+	)
+	for name in dir(rental):
+		if name.startswith("MSG_"):
+			assert "{which}" not in getattr(rental, name) and "{reason}" not in getattr(rental, name)
+
+
 def test_the_end_must_follow_the_start():
 	refused("ends_before", wall(2026, 12, 5, 10), wall(2026, 12, 5, 10), 1, None, 60)
 	refused("ends_before", wall(2026, 12, 5, 10), wall(2026, 12, 4, 10), 1, None, 60)
@@ -127,6 +154,9 @@ def test_minimum_maximum_and_the_cap():
 		(1, None, 1445),
 		(1.5, None, 60),
 		(True, None, 60),
+		(1, False, 60),
+		(1, 0.0, 60),
+		(1, -3, 60),
 	],
 )
 def test_the_settings_are_checked_by_the_same_module(args):

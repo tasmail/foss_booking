@@ -632,9 +632,17 @@ Only a cancelled or completed booking can be deleted.,Удалить можно 
 Reschedule booking,Перенести запись
 Switched on at the first install when ERPNext is installed; later changes are yours.,"Включено при первой установке, если установлен ERPNext; дальнейшие изменения ваши."
 Online booking,Онлайн-запись
-"Minimum hours, maximum hours and step are not valid: {reason}.","Минимум часов, максимум часов и шаг недопустимы: {reason}."
 The end must be after the start.,Конец должен быть после начала.
 The rental is longer than the maximum of {hours} h.,Аренда дольше максимума {hours} ч.
 The rental is shorter than the minimum of {hours} h.,Аренда короче минимума {hours} ч.
-The {which} time must be on a {step}-minute step.,Время ({which}) должно совпадать с шагом в {step} мин.
-This {which} time does not exist (the clocks change then). Choose another time.,Такого времени ({which}) не существует (тогда переводят часы). Выберите другое время.
+The start time does not exist (the clocks change then). Choose another time.,Времени начала не существует (тогда переводят часы). Выберите другое время.
+The end time does not exist (the clocks change then). Choose another time.,Времени окончания не существует (тогда переводят часы). Выберите другое время.
+The start time must be on a {step}-minute step.,Время начала должно совпадать с шагом в {step} мин.
+The end time must be on a {step}-minute step.,Время окончания должно совпадать с шагом в {step} мин.
+Enter a valid start date and time.,Введите корректные дату и время начала.
+Enter a valid end date and time.,Введите корректные дату и время окончания.
+Minimum hours and the step must be whole numbers.,Минимум часов и шаг должны быть целыми числами.
+Minimum hours must be at least 1.,Минимум часов — не менее 1.
+"The step must be a multiple of {cell} minutes, up to a day.",Шаг должен быть кратен {cell} мин и не больше суток.
+Maximum hours must be a whole number up to {hours}.,Максимум часов — целое число до {hours}.
+Maximum hours must not be below the minimum.,Максимум часов не может быть меньше минимума.
