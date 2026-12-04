@@ -668,7 +668,10 @@ def scenario_zr():
 			frappe.local.form_dict = frappe._dict()
 		R.check(
 			"zr the CSV export works: a header row with the zone and one row per booking",
-			text.count("\n") >= 12 and "Europe/Kyiv" in text.splitlines()[0] and B["b5"] in text,
+			text.count("\n") >= 12
+			and "Kyiv, UTC+" in text.splitlines()[0]
+			and "Europe/Kyiv" not in text.splitlines()[0]
+			and B["b5"] in text,
 			text[:160],
 		)
 		# a formula typed by a booker or in a cancel reason cannot run in a spreadsheet, whatever the Frappe patch level
@@ -976,6 +979,7 @@ def scenario_zw():
 			"zw ... each card carries a route to its report, and the rate is a percent",
 			card["route"] == ["query-report", "Upcoming Day List"]
 			and rate["fieldtype"] == "Percent"
+			and rate["precision"] == 1
 			and 0 <= rate["value"] <= 100,
 			(card, rate),
 		)
@@ -986,7 +990,7 @@ def scenario_zw():
 		R.check(
 			"zw charts: 30 days (labels end today), service and specialist counts add up to the booked bookings",
 			len(per_day["labels"]) == 30
-			and per_day["labels"][-1] == today
+			and per_day["labels"][-1] == str(frappe.utils.getdate(today).day)
 			and sum(per_day["datasets"][0]["values"])
 			== sum(by_service["datasets"][0]["values"])
 			== sum(by_specialist["datasets"][0]["values"]),
