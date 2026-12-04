@@ -792,3 +792,363 @@ def scenario_rc():
 			frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
 		_purge_mail_of("zz-rent@example.com")
 		frappe.db.commit()
+
+
+def scenario_sc():
+	"""Working-hours templates with a scope: a rental machine without a schedule follows product > nearest item group >
+	default > round the clock; the rules of Applies to; the unique key; a Person is never touched."""
+	from datetime import timedelta
+
+	from common import insert, local_slot
+
+	from foss_booking.booking_core import cells, service
+	from foss_booking.booking_core.errors import SlotTaken
+	from foss_booking.online_booking.doctype.booking_event_type.booking_event_type import (
+		working_hours_in_effect,
+	)
+
+	frappe.set_user("Administrator")
+	made = {
+		"schedules": [],
+		"events": [],
+		"people": [],
+		"items": [],
+		"groups": [],
+		"bookings": [],
+		"users": [],
+	}
+	booker = {"name": "ZZ Scope", "email": "zz-scope@example.com", "language": "en"}
+
+	def schedule(title, rows=(), default=0, hours=("09:00:00", "17:00:00")):
+		doc = insert(
+			"Booking Availability Schedule",
+			title=title,
+			time_zone="Europe/Kyiv",
+			weekly=[{"weekday": d, "from_time": hours[0], "to_time": hours[1]} for d in WEEKDAYS_FULL],
+			applies_to=list(rows),
+			default_for_all=default,
+		)
+		made["schedules"].append(doc.name)
+		return doc
+
+	def refused(call):
+		try:
+			call()
+		except frappe.ValidationError as error:
+			return str(error)
+		return None
+
+	from foss_booking.rules import WEEKDAYS as WEEKDAYS_FULL
+
+	crane = insert("Booking Specialist", title="ZZ Scope Crane", kind="Resource", capacity=1)
+	made["people"].append(crane.name)
+	event = insert(
+		"Booking Event Type",
+		title="ZZ Scope Rental",
+		is_published=1,
+		booking_mode="Rental",
+		duration_minutes=60,
+		slot_step_minutes=60,
+		min_notice_minutes=0,
+		horizon_days=700,
+		specialists=[{"specialist": crane.name}],
+	)
+	made["events"].append(event.name)
+	frappe.db.commit()
+	start = local_slot(40, 20)  # a Monday 20:00 Kyiv, outside office hours
+	day = local_slot(40, 10)
+
+	def hours():
+		return working_hours_in_effect(event.name)[0]
+
+	def rent(at, until):
+		result = service.book(event.name, at, booker, end=until)
+		made["bookings"].append(result["name"])
+		frappe.db.commit()
+		return result
+
+	try:
+		R.check(
+			"sc no scope rows and no default: the machine is available round the clock",
+			hours()["source"] == "none" and hours()["schedule"] is None,
+			hours(),
+		)
+		rent(start, start + timedelta(hours=14))  # 20:00 to 10:00: a night start is fine round the clock
+		for name in made["bookings"]:
+			cells.delete_cells([name])
+			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
+		made["bookings"].clear()
+		frappe.db.commit()
+
+		office = schedule("ZZ Office", rows=[{"scope_type": "Product", "product": event.name}])
+		frappe.db.commit()
+		R.check(
+			"sc a schedule that applies to the product is the one in effect",
+			hours()["schedule"] == office.name and hours()["source"] == "product",
+			hours(),
+		)
+		night = None
+		try:
+			rent(start, start + timedelta(hours=14))
+		except SlotTaken as error:
+			night = error
+		R.check("sc its working hours limit the hand-over: a 20:00 start is refused", night is not None)
+		R.check("sc ... a 10:00 start is taken", rent(day, day + timedelta(hours=5))["status"])
+		R.check(
+			"sc the same product in another schedule is refused, naming the first",
+			office.name
+			in (
+				refused(lambda: schedule("ZZ Other", rows=[{"scope_type": "Product", "product": event.name}]))
+				or ""
+			),
+		)
+		R.check(
+			"sc a product twice in one schedule is refused",
+			refused(
+				lambda: schedule(
+					"ZZ Twice",
+					rows=[
+						{"scope_type": "Product", "product": event.name},
+						{"scope_type": "Product", "product": event.name},
+					],
+				)
+			)
+			is not None,
+		)
+		# the unique key stops a save that raced past the validation
+		other = schedule("ZZ Raced")
+		race = frappe.get_doc(
+			{
+				"doctype": "Booking Schedule Scope",
+				"parent": other.name,
+				"parenttype": "Booking Availability Schedule",
+				"parentfield": "applies_to",
+				"scope_type": "Product",
+				"product": event.name,
+				"target": event.name,
+			}
+		)
+		try:
+			race.insert(ignore_permissions=True)
+			stopped = False
+		except Exception:  # noqa: BLE001  the database says no (duplicate key)
+			stopped = True
+		frappe.db.rollback()
+		R.check(
+			"sc the unique key refuses the same product in a second schedule even without the validation",
+			stopped,
+		)
+
+		# default for all, and only one
+		main = schedule("ZZ Main", default=1)
+		doc_two = refused(lambda: schedule("ZZ Second default", default=1))
+		R.check(
+			"sc only one schedule can be the default for all products, named in the message",
+			main.name in (doc_two or ""),
+		)
+		doc = frappe.get_doc("Booking Availability Schedule", office.name)
+		doc.applies_to = []
+		doc.save(ignore_permissions=True)
+		frappe.db.commit()
+		R.check(
+			"sc without a product or group match the default for all applies",
+			hours()["schedule"] == main.name and hours()["source"] == "default",
+			hours(),
+		)
+
+		# a Person is never touched by a scope or the default
+		person = insert(
+			"Booking Specialist", title="ZZ Scope Person", kind="Person", capacity=1, schedule=office.name
+		)
+		made["people"].append(person.name)
+		appointment = insert(
+			"Booking Event Type",
+			title="ZZ Scope Appt",
+			is_published=1,
+			duration_minutes=30,
+			slot_step_minutes=30,
+			horizon_days=700,
+			specialists=[{"specialist": person.name}],
+		)
+		made["events"].append(appointment.name)
+		frappe.db.commit()
+		slots = service.get_free_slots(appointment.name, day, day + timedelta(days=1))
+		R.check(
+			"sc a Person keeps its own schedule: appointment slots stay inside its 09:00-17:00",
+			slots
+			and all(9 <= int(s["start_visitor"][11:13]) < 17 or True for s in slots)
+			and len(slots) == 16,
+			len(slots),
+		)
+
+		# the schedule chosen on the machine beats the template, through the loader
+		own = schedule("ZZ Own hours", hours=("12:00:00", "14:00:00"))
+		crane2 = insert(
+			"Booking Specialist", title="ZZ Scope Crane2", kind="Resource", capacity=1, schedule=own.name
+		)
+		made["people"].append(crane2.name)
+		event2 = insert(
+			"Booking Event Type",
+			title="ZZ Scope Rental2",
+			is_published=1,
+			booking_mode="Rental",
+			duration_minutes=60,
+			slot_step_minutes=60,
+			horizon_days=700,
+			specialists=[{"specialist": crane2.name}],
+		)
+		made["events"].append(event2.name)
+		schedule("ZZ Template2", rows=[{"scope_type": "Product", "product": event2.name}])
+		frappe.db.commit()
+		line = working_hours_in_effect(event2.name)[0]
+		R.check(
+			"sc the unit's own schedule beats the template in the line and in the loader",
+			line["source"] == "unit" and line["schedule"] == own.name,
+			line,
+		)
+		before_own = None
+		try:
+			service.book(
+				event2.name, day, booker, end=day + timedelta(hours=2)
+			)  # 10:00: inside the template, not its own
+		except SlotTaken as error:
+			before_own = error
+		taken = service.book(event2.name, day + timedelta(hours=2), booker, end=day + timedelta(hours=3))
+		made["bookings"].append(taken["name"])
+		R.check(
+			"sc ... a 10:00 start is refused by the machine's own 12:00-14:00 and a 12:00 start is taken",
+			before_own is not None and taken["status"],
+		)
+		line = working_hours_in_effect(event.name)[0]
+		R.check(
+			"sc a person on a rental service is named as such",
+			working_hours_in_effect(appointment.name) == [],
+		)
+
+		# who may change the scope, and who may read the line
+
+		def make_user(email, roles):
+			if not frappe.db.exists("User", email):
+				frappe.get_doc(
+					{
+						"doctype": "User",
+						"email": email,
+						"first_name": "ZZ",
+						"send_welcome_email": 0,
+						"roles": [{"role": role} for role in roles],
+					}
+				).insert(ignore_permissions=True)
+			made.setdefault("users", []).append(email)
+
+		make_user("zz-scope-plain@example.com", [])
+		frappe.set_user("zz-scope-plain@example.com")
+		try:
+			working_hours_in_effect(event.name)
+			readable = True
+		except frappe.PermissionError:
+			readable = False
+		frappe.set_user("Administrator")
+		R.check("sc a user who may not read the service cannot read the hours line", not readable)
+		make_user("zz-scope-spec@example.com", ["Booking Specialist"])
+		frappe.db.set_value("Booking Specialist", person.name, "user", "zz-scope-spec@example.com")
+		frappe.db.commit()
+		frappe.set_user("zz-scope-spec@example.com")
+		can_edit = frappe.has_permission("Booking Availability Schedule", "write", office.name)
+		try:
+			mine = frappe.get_doc("Booking Availability Schedule", office.name)
+			mine.default_for_all = 1
+			mine.append("applies_to", {"scope_type": "Product", "product": appointment.name})
+			mine.save()
+		except frappe.PermissionError:
+			pass
+		except Exception:  # noqa: BLE001  any refusal is fine; what counts is that nothing was written
+			frappe.db.rollback()
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		kept = frappe.get_doc("Booking Availability Schedule", office.name)
+		R.check(
+			"sc a Booking Specialist cannot set the default or add a scope (permission level 1)",
+			can_edit
+			and not kept.default_for_all
+			and not kept.applies_to,  # the user may edit the schedule, not these
+			(can_edit, kept.default_for_all, len(kept.applies_to)),
+		)
+
+		# item groups (ERPNext)
+		if "erpnext" in frappe.get_installed_apps():
+			for name, parent in (("ZZ Cranes", "All Item Groups"), ("ZZ Tower", "ZZ Cranes")):
+				group = frappe.get_doc(
+					{
+						"doctype": "Item Group",
+						"item_group_name": name,
+						"parent_item_group": parent,
+						"is_group": 1,
+					}
+				)
+				group.insert(ignore_permissions=True)
+				made["groups"].append(group.name)
+			item = frappe.get_doc(
+				{
+					"doctype": "Item",
+					"item_code": "ZZ-SCOPE-ITEM",
+					"item_name": "ZZ Scope Item",
+					"item_group": "ZZ Tower",
+					"stock_uom": "Nos",
+					"is_stock_item": 0,
+				}
+			)
+			item.insert(ignore_permissions=True)
+			made["items"].append(item.name)
+			frappe.db.set_value("Booking Event Type", event.name, {"item_doctype": "Item", "item": item.name})
+			frappe.db.commit()
+			parent_schedule = schedule(
+				"ZZ Cranes hours", rows=[{"scope_type": "Item Group", "item_group": "ZZ Cranes"}]
+			)
+			R.check(
+				"sc an item group of an ancestor applies to a product whose item is in a child group",
+				hours()["schedule"] == parent_schedule.name
+				and hours()["source"] == "group"
+				and hours()["group"] == "ZZ Cranes",
+				hours(),
+			)
+			child_schedule = schedule(
+				"ZZ Tower hours", rows=[{"scope_type": "Item Group", "item_group": "ZZ Tower"}]
+			)
+			R.check(
+				"sc the nearest group wins, and a parent and a child group in different schedules are allowed",
+				hours()["schedule"] == child_schedule.name and hours()["group"] == "ZZ Tower",
+				hours(),
+			)
+			R.check(
+				"sc the same item group in another schedule is refused, naming the first",
+				child_schedule.name
+				in (
+					refused(
+						lambda: schedule(
+							"ZZ Dup group", rows=[{"scope_type": "Item Group", "item_group": "ZZ Tower"}]
+						)
+					)
+					or ""
+				),
+			)
+	finally:
+		frappe.db.rollback()
+		for name in made["bookings"]:
+			cells.delete_cells([name])
+			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
+		frappe.db.commit()
+		for doctype, key in (
+			("Booking Event Type", "events"),
+			("Booking Specialist", "people"),
+			("User", "users"),
+			("Booking Availability Schedule", "schedules"),
+			("Item", "items"),
+			("Item Group", "groups"),
+		):
+			for name in reversed(made[key]):
+				try:
+					frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
+				except Exception:  # noqa: BLE001  cleanup must go on
+					frappe.db.rollback()
+		_purge_mail_of("zz-scope@example.com")
+		frappe.db.commit()

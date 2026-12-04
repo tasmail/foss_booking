@@ -119,3 +119,29 @@ class BookingEventType(Document):
 				],
 				published=bool(self.is_published),
 			)
+
+
+@frappe.whitelist()
+def working_hours_in_effect(event_type):
+	"""For the Desk line "Working hours in effect": per unit of a rental service the schedule it uses and where that
+	comes from (`unit`, `product`, `group`, `default`, `none` = round the clock). Read only."""
+	frappe.has_permission("Booking Event Type", "read", event_type, throw=True)
+	from foss_booking.schedule.lookup import resolved
+
+	event = frappe.get_doc("Booking Event Type", event_type)
+	if event.booking_mode != "Rental":
+		return []
+	lines = []
+	for row in event.specialists:
+		if not frappe.has_permission("Booking Specialist", "read", row.specialist):
+			continue  # what the user may not read is not shown
+		person = frappe.get_doc("Booking Specialist", row.specialist)
+		schedule, source, group = resolved(person, event)
+		if person.kind != "Resource":
+			source = "person"  # a person's schedule is the one chosen on the person
+		if schedule and not frappe.has_permission("Booking Availability Schedule", "read", schedule):
+			schedule = None
+		lines.append(
+			{"unit": person.title or person.name, "schedule": schedule, "source": source, "group": group}
+		)
+	return lines

@@ -660,3 +660,28 @@ Minimum hours,Мінімум годин
 Maximum hours,Максимум годин
 "A shorter rental is refused; a rental is billed in whole hours, partial hours round up.","Коротшу оренду буде відхилено; оренда оплачується повними годинами, неповна година округлюється вгору."
 "Empty or 0 means the longest possible rental, 744 hours (31 days).",Порожнє або 0 означає найдовшу можливу оренду: 744 години (31 доба).
+"A product beats its item group, the nearest parent group beats a farther one; a schedule chosen on the machine always wins.","Товар переважає свою групу, найближча батьківська група переважає дальшу; розклад, обраний на машині, завжди головніший."
+Applies to,Застосовується до
+Booking Schedule Scope,Область застосування розкладу
+Default for all products,За замовчуванням для всіх товарів
+"For a machine without its own schedule: the products and item groups that use these hours, or all of them.","Для машини без власного розкладу: товари й групи товарів, що користуються цими годинами, або всі."
+Item Group,Група товарів
+Item group,Група товарів
+Item group type,Тип групи товарів
+Item groups need ERPNext.,Групи товарів потребують ERPNext.
+Only one schedule can be the default for all products; {other} is.,Лише один розклад може бути типовим для всіх товарів; ним є {other}.
+Product,Товар
+Target,Ціль
+Used by a rental machine that has no schedule of its own and no product or group match. Only one schedule can be the default.,"Використовує машина оренди без власного розкладу, якщо немає збігу за товаром чи групою. Типовим може бути лише один розклад."
+Working hours for rental,Робочі години для оренди
+Working hours in effect,"Робочі години, що діють"
+around the clock,цілодобово
+chosen on the machine,обрано на машині
+default for all products,типовий для всіх товарів
+item group {0},група товарів {0}
+no schedule,немає розкладу
+this product,цей товар
+{scope} {target} already applies to the schedule {other}.,{scope} {target} уже входить до розкладу {other}.
+{scope} {target} is listed twice.,{scope} {target} вказано двічі.
+Choose the product or the item group in every row of Applies to.,Оберіть товар або групу товарів у кожному рядку «Застосовується до».
+chosen on the person,обрано на особі

@@ -1,0 +1,67 @@
+{
+ "actions": [],
+ "creation": "2026-12-04 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "scope_type",
+  "product",
+  "item_group_doctype",
+  "item_group",
+  "target"
+ ],
+ "fields": [
+  {
+   "fieldname": "scope_type",
+   "fieldtype": "Select",
+   "label": "Applies to",
+   "options": "Product\nItem Group",
+   "default": "Product",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "product",
+   "fieldtype": "Link",
+   "label": "Product",
+   "options": "Booking Event Type",
+   "depends_on": "eval:doc.scope_type=='Product'",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "item_group_doctype",
+   "fieldtype": "Select",
+   "label": "Item group type",
+   "options": "Item Group",
+   "default": "Item Group",
+   "hidden": 1
+  },
+  {
+   "fieldname": "item_group",
+   "fieldtype": "Dynamic Link",
+   "label": "Item group",
+   "options": "item_group_doctype",
+   "depends_on": "eval:doc.scope_type=='Item Group'",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "target",
+   "fieldtype": "Data",
+   "label": "Target",
+   "hidden": 1,
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-04 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Online Booking",
+ "name": "Booking Schedule Scope",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}
