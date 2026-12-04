@@ -521,8 +521,7 @@ def _settings(reg, plan):
 	}
 	if not settings.business_time_zone:
 		fields["business_time_zone"] = ZONE
-	if not settings.contact_email:
-		fields["contact_email"] = "hello@example.com"
+	fields["contact_email"] = "hello@example.com"
 	reg["before"] = {key: settings.get(key) for key in fields}
 	reg["before_offered"] = [row.language for row in settings.languages_offered]
 	reg["before_translations"] = [
