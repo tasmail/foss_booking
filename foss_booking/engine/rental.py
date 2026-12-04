@@ -23,10 +23,15 @@ from datetime import datetime, time, timedelta
 
 from foss_booking.engine.slots import Schedule, expand_windows, get_slots
 from foss_booking.engine.tz import UTC, load_zone, local_date, next_day_start, require_utc
+from foss_booking.rules import RuleError
 
 MAX_HOURS = 744  # 31 days: the longest rental
 MAX_STEP = 1440
 CELL = 5  # minutes, the unit of the cell table (see `rules.CELL`)
+MAX_BLOCKED_MINUTES = (
+	9600 * CELL - CELL
+)  # what one booking may block: `booking_core.logic.MAX_CELLS` cells, one off the grid
+CAP_DAYS = MAX_BLOCKED_MINUTES // 1440
 
 MSG_NO_START = "The start time does not exist (the clocks change then). Choose another time."
 MSG_NO_END = "The end time does not exist (the clocks change then). Choose another time."
@@ -42,18 +47,25 @@ MSG_SET_MIN = "Minimum hours must be at least 1."
 MSG_SET_STEP = "The step must be a multiple of {cell} minutes, up to a day."
 MSG_SET_MAX = "Maximum hours must be a whole number up to {hours}."
 MSG_SET_ORDER = "Maximum hours must not be below the minimum."
+MSG_NO_COLLECTIVE = "A rental cannot be assigned to all specialists at once."
+MSG_CAP = "The longest rental and the buffers together must fit in {days} days."
+MSG_END_REQUIRED = "Choose the end of the rental."
+MSG_END_FOR_APPOINTMENT = "This service has a fixed duration: there is no end to choose."
+MSG_ITEM_USED = "The item {item} is already used by another rental service."
+MSG_MODE_LOCKED = "The booking mode cannot be changed while the service has open bookings."
 BY_END = {
 	"start": {"gap": MSG_NO_START, "step": MSG_START_STEP, "bad": MSG_BAD_START},
 	"end": {"gap": MSG_NO_END, "step": MSG_END_STEP, "bad": MSG_BAD_END},
 }
 
 
-class RentalError(ValueError):
-	"""A refused interval or setting. `code` names the reason, `template` is a `MSG_*` constant and `params` fill it."""
+class RentalError(RuleError):
+	"""A refused interval or setting (a `RuleError`, so the Desk and the booking core show it translated). `code` names
+	the reason, `template` is a `MSG_*` constant and `params` fill it."""
 
 	def __init__(self, code, template, **params):
-		super().__init__(template.format(**params))
-		self.code, self.template, self.params = code, template, params
+		super().__init__(template, **params)
+		self.code = code
 
 
 @dataclass(frozen=True)
@@ -121,6 +133,18 @@ def check_settings(min_hours, max_hours, step_minutes):
 		maximum = max_hours
 	if maximum < min_hours:
 		raise RentalError("settings", MSG_SET_ORDER)
+	return maximum
+
+
+def check_product(assignment, min_hours, max_hours, step_minutes, buffer_before=0, buffer_after=0):
+	"""The ONE rule for the rental fields of a service, used by the Desk form: not a collective service, the settings of
+	`check_settings`, and the longest rental with both buffers within the cell cap of one booking. Returns the
+	effective maximum hours."""
+	if assignment == "Collective":
+		raise RentalError("collective", MSG_NO_COLLECTIVE)
+	maximum = check_settings(min_hours, max_hours, step_minutes)
+	if maximum * 60 + (buffer_before or 0) + (buffer_after or 0) > MAX_BLOCKED_MINUTES:
+		raise RentalError("cap", MSG_CAP, days=CAP_DAYS)
 	return maximum
 
 
@@ -221,6 +245,7 @@ __all__ = [
 	"RentalError",
 	"always",
 	"check_interval",
+	"check_product",
 	"check_settings",
 	"endpoints_ok",
 	"free_units",

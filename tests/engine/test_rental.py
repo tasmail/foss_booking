@@ -360,3 +360,24 @@ def test_the_composition_agrees_with_the_reference_on_random_cases():
 		got = rental.free_units(rules, [spec], NOW, start, end, "Europe/Kyiv") == ("u",)
 		rows = None if spec.schedule != WEEKDAYS else WEEKDAYS.weekly
 		assert got == reference(rules, spec, NOW, start, end, rows), (start, end, spec)
+
+
+def test_the_gap_messages_are_the_real_texts_for_the_start_and_for_the_end():
+	start = refused("no_such_time", wall(2027, 3, 28, 3), wall(2027, 3, 29, 12), 1, None, 60)
+	end = refused("no_such_time", wall(2027, 3, 27, 12), wall(2027, 3, 28, 3), 1, None, 60)
+	assert str(start) == "The start time does not exist (the clocks change then). Choose another time."
+	assert str(end) == "The end time does not exist (the clocks change then). Choose another time."
+
+
+def test_no_message_constant_is_defined_twice():
+	import ast
+	from pathlib import Path
+
+	names = [
+		target.id
+		for node in ast.parse(Path(rental.__file__).read_text(encoding="utf-8")).body
+		if isinstance(node, ast.Assign)
+		for target in node.targets
+		if isinstance(target, ast.Name) and target.id.startswith("MSG_")
+	]
+	assert len(names) == len(set(names))

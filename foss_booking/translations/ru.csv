@@ -650,3 +650,13 @@ Maximum hours must not be below the minimum.,Максимум часов не м
 Appointment,Запись на приём
 Booking mode,Тип записи
 Rental,Аренда
+A rental cannot be assigned to all specialists at once.,Аренду нельзя назначить всем специалистам одновременно.
+The longest rental and the buffers together must fit in {days} days.,Самая долгая аренда вместе с буферами должна укладываться в {days} дн.
+Choose the end of the rental.,Выберите конец аренды.
+This service has a fixed duration: there is no end to choose.,У этой услуги фиксированная длительность: конец выбирать не нужно.
+The item {item} is already used by another rental service.,Товар {item} уже используется другой услугой аренды.
+The booking mode cannot be changed while the service has open bookings.,"Тип записи нельзя изменить, пока у услуги есть открытые записи."
+Minimum hours,Минимум часов
+Maximum hours,Максимум часов
+"A shorter rental is refused; a rental is billed in whole hours, partial hours round up.","Более короткая аренда отклоняется; аренда оплачивается полными часами, неполный час округляется вверх."
+"Empty or 0 means the longest possible rental, 744 hours (31 days).",Пусто или 0 означает самую долгую аренду: 744 часа (31 сутки).

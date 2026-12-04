@@ -182,7 +182,9 @@ def _service_row(event, lang):
 def services(lang):
 	"""The published services that have at least one active specialist, by title."""
 	rows = []
-	for name in frappe.get_all("Booking Event Type", filters={"is_published": 1}, pluck="name"):
+	# a rental has no public page yet (PR 4): it is not listed and not found by its address
+	filters = {"is_published": 1, "booking_mode": ["!=", "Rental"]}
+	for name in frappe.get_all("Booking Event Type", filters=filters, pluck="name"):
 		event = frappe.get_cached_doc("Booking Event Type", name)
 		if active_rows(event):
 			rows.append(_service_row(event, lang))
@@ -194,7 +196,7 @@ def get_event(slug):
 	if not isinstance(slug, str) or not slug or not frappe.db.exists("Booking Event Type", slug):
 		raise PublicError(404, _("This page does not exist."), "not_found")
 	event = frappe.get_cached_doc("Booking Event Type", slug)
-	if not event.is_published or not active_rows(event):
+	if not event.is_published or event.booking_mode == "Rental" or not active_rows(event):
 		raise PublicError(404, _("This page does not exist."), "not_found")
 	return event
 

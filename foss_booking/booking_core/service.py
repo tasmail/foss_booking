@@ -8,7 +8,7 @@ commit that makes a booking Confirmed, `erp.finalize_confirmation` links ERPNext
 """
 
 import json
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
 
 import frappe
@@ -22,6 +22,7 @@ from foss_booking.booking_core.errors import (
 	MSG_NOT_CHANGEABLE,
 	MSG_NOT_STARTED,
 	MSG_QUESTION_REQUIRED,
+	MSG_TIME,
 	BookingError,
 	HoldEnded,
 	SlotTaken,
@@ -30,8 +31,15 @@ from foss_booking.booking_core.loader import last_booked, load_context
 from foss_booking.booking_core.payload import webhook_payload
 from foss_booking.calendars import connections
 from foss_booking.engine import get_slots, hash_token, issue_token, rental, resolve_zone, verify_token
+from foss_booking.engine.rental import (
+	CAP_DAYS,
+	MSG_CAP,
+	MSG_END_FOR_APPOINTMENT,
+	MSG_END_REQUIRED,
+	MSG_NO_COLLECTIVE,
+)
 from foss_booking.engine.tokens import new_public_id
-from foss_booking.engine.tz import UTC
+from foss_booking.engine.tz import UTC, load_zone
 from foss_booking.notify import send as notify
 
 RESCHEDULABLE = (logic.PENDING_CONFIRMATION, logic.CONFIRMED, logic.NEEDS_ATTENTION)
@@ -185,6 +193,21 @@ def _check_email_limits(settings, booker, now):
 	)
 
 
+def _price_snapshot(event):
+	"""The price on the booking: the price of an appointment; a rental has none yet (its total is hours x rate)."""
+	return None if event.booking_mode == "Rental" else event.price
+
+
+@contextmanager
+def _cap_errors():
+	"""A booking whose blocked range (a long rental with the buffers of the specialist's row) is more cells than one
+	statement takes is a translated refusal, never a bare `ValueError`."""
+	try:
+		yield
+	except logic.CellCapError as error:
+		raise BookingError(MSG_CAP, days=CAP_DAYS) from error
+
+
 def _insert_booking(ctx, plan, win, state, booker, answers, source, through):
 	"""Step B: the Booking row, then ALL its cells in one multi-row insert, in the caller's transaction."""
 	event = ctx.event
@@ -205,7 +228,7 @@ def _insert_booking(ctx, plan, win, state, booker, answers, source, through):
 		source=source,
 		through=through,
 		answers=answers,
-		price=event.price,
+		price=_price_snapshot(event),
 		currency=event.currency or None,
 		consent_at=logic.to_db(datetime.now(UTC)),
 	)
@@ -216,22 +239,59 @@ def _insert_booking(ctx, plan, win, state, booker, answers, source, through):
 	return doc, issued.token
 
 
-def _book_once(event_type, start, booker, specialist, answers, source, through, override, now):
+def _rental_minutes(ctx, start, end):
+	"""The real elapsed minutes of a rental `[start, end)` after the ONE shared check of `engine/rental.py` (step grid,
+	minimum, maximum, wall times that exist): the same rule the Desk form uses. A refusal is a `BookingError`."""
+	if end is None:
+		raise BookingError(MSG_END_REQUIRED)
+	zone = load_zone(ctx.zone)
+	local_start, local_end = start.astimezone(zone), end.astimezone(zone)
+	try:
+		interval = rental.check_interval(
+			zone,
+			local_start.replace(tzinfo=None),
+			local_end.replace(tzinfo=None),
+			ctx.event.rental_min_hours or 1,
+			ctx.event.rental_max_hours,
+			ctx.event.slot_step_minutes,
+			start_second=bool(local_start.fold),
+			end_second=bool(local_end.fold),
+		)
+	except rental.RentalError as error:
+		raise BookingError(error.template, **error.params) from error
+	if (interval.start, interval.end) != (start, end):
+		raise BookingError(MSG_TIME)
+	return interval.minutes
+
+
+def _book_once(event_type, start, booker, specialist, answers, source, through, override, now, end=None):
 	db_now, db_start = logic.to_db(now), logic.to_db(start)
-	ctx = load_context(event_type, db_start, db_start, db_now)
+	is_rental = frappe.db.get_value("Booking Event Type", event_type, "booking_mode") == "Rental"
+	if end is not None and not is_rental:
+		raise BookingError(MSG_END_FOR_APPOINTMENT)
+	ctx = load_context(event_type, db_start, logic.to_db(end) if is_rental and end else db_start, db_now)
 	event, settings = ctx.event, ctx.settings
 	if not ctx.specialists or not (event.is_published or override):
 		raise BookingError(MSG_NOT_BOOKABLE)
+	minutes = None
+	if is_rental:
+		if ctx.mode == logic.COLLECTIVE_MODE:
+			raise BookingError(MSG_NO_COLLECTIVE)
+		minutes = _rental_minutes(ctx, start, end)
 	chosen = _chosen(ctx, specialist) if ctx.mode == "single" else None
 	if override:
 		candidates = [s.id for s in ctx.specialists]
+	elif is_rental:
+		candidates = _recheck_feeds(
+			ctx, _offered_rental(ctx, start, end, now, chosen), start, chosen, now, minutes
+		)
 	else:
 		candidates = _recheck_feeds(ctx, _offered(ctx, start, now, chosen), start, chosen, now)
 	rows = _answers(event, answers)
 	state = logic.initial_state(
 		through,
 		settings.confirm_by_email,
-		event.confirm_mode == "Owner approves",
+		is_rental or event.confirm_mode == "Owner approves",  # a rental is always approved by the owner
 		db_now,
 		settings.email_confirmation_hold_minutes or 15,
 	)
@@ -244,7 +304,10 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 		if need_email:
 			frappe.db.commit()  # a fresh snapshot: what the last holder of the lock committed is seen
 			_check_email_limits(settings, booker, db_now)
-		return _write(ctx, plans, db_start, db_now, state, booker, rows, source, through, override, start)
+		with _cap_errors():
+			return _write(
+				ctx, plans, db_start, db_now, state, booker, rows, source, through, override, start, minutes
+			)
 
 
 def _recount_daily(ctx, plan, start, now):
@@ -266,10 +329,10 @@ def _recount_daily(ctx, plan, start, now):
 			raise SlotTaken
 
 
-def _write(ctx, plans, db_start, db_now, state, booker, rows, source, through, override, start):
+def _write(ctx, plans, db_start, db_now, state, booker, rows, source, through, override, start, minutes=None):
 	stepped = None
 	for plan in plans:
-		win = _window(ctx, plan, db_start)
+		win = _window(ctx, plan, db_start, minutes)
 		step = (tuple(sorted({name for name, _ in plan})), win)
 		if step != stepped:  # STEP A: a short transaction of its own, committed before step B
 			with cells.unit_of_work():
@@ -277,7 +340,7 @@ def _write(ctx, plans, db_start, db_now, state, booker, rows, source, through, o
 			stepped = step
 		try:
 			with cells.unit_of_work():  # STEP B
-				if not override:
+				if not override and not minutes:  # a rental has no daily limit
 					_recount_daily(ctx, plan, start, db_now)
 				doc, token = _insert_booking(ctx, plan, win, state, booker, rows, source, through)
 		except SlotTaken:
@@ -302,6 +365,7 @@ def book(
 	through="Public",
 	override=False,
 	now=None,
+	end=None,
 ):
 	"""Book `start` (an aware datetime or ISO string) of a service. `booker`: `{"name", "email", "phone",
 	"time_zone", "language", "notes"}`; `answers`: `[{"question", "value"}]`. Returns `{"name", "public_id",
@@ -311,7 +375,8 @@ def book(
 	over-due holds on the range, committed at once) and step B (the Booking row and its cells in one multi-row insert).
 	A clash on the cell table is `SlotTaken` (409) after an explicit rollback, a lock wait timeout or a second
 	deadlock `Busy` (503). Round robin tries the next candidate after a clash, every specialist tries the seats
-	1..capacity. `override` (staff only, the caller checks the role) skips the engine check: minimum notice, working
+	1..capacity. A rental (`booking_mode` Rental) takes `end` too: the interval is checked by `engine/rental.py` and the
+	cells cover the whole span; it is always approved by the owner. `override` (staff only, the caller checks the role) skips the engine check: minimum notice, working
 	hours and the daily limit; the cell table is never skipped."""
 	if frappe.db.transaction_writes:
 		raise RuntimeError("book() must start a request with no earlier writes: step A commits")
@@ -319,7 +384,17 @@ def book(
 	booker = logic.check_booker(booker)
 	booker["email_hash"] = logic.email_hash(booker["email"], _salt())
 	result = cells.retry_deadlock(
-		_book_once, event_type, start, booker, specialist, answers, source, through, override, now
+		_book_once,
+		event_type,
+		start,
+		booker,
+		specialist,
+		answers,
+		source,
+		through,
+		override,
+		now,
+		_aware(end) if end else None,
 	)
 	if result["status"] == logic.CONFIRMED:
 		erp.finalize_confirmation(result["name"])
@@ -545,18 +620,18 @@ def _reschedule(name, start, by, override, now):
 	people = participants(name)
 	current = [s for s, _ in people]
 	# a rental keeps its own length (the service has no fixed duration); an appointment takes the service's
-	rental = frappe.db.get_value("Booking Event Type", row.event_type, "booking_mode") == "Rental"
-	minutes = row.duration_minutes if rental else None
-	end = start + timedelta(minutes=minutes) if rental else None
+	is_rental = frappe.db.get_value("Booking Event Type", row.event_type, "booking_mode") == "Rental"
+	minutes = row.duration_minutes if is_rental else None
+	end = start + timedelta(minutes=minutes) if is_rental else None
 	ctx = load_context(
-		row.event_type, db_start, logic.to_db(end) if rental else db_start, db_now, exclude=name
+		row.event_type, db_start, logic.to_db(end) if is_rental else db_start, db_now, exclude=name
 	)
 	if not ctx.specialists:
 		raise BookingError(MSG_NOT_BOOKABLE)
 	chosen = current[0] if ctx.mode == "single" else None
 	if override:
 		offered = [s.id for s in ctx.specialists]
-	elif rental:
+	elif is_rental:
 		offered = _offered_rental(ctx, start, end, now, chosen)
 	else:
 		offered = _offered(ctx, start, now, chosen)
@@ -574,9 +649,10 @@ def _reschedule(name, start, by, override, now):
 	issued = issue_token()
 	with cells.unit_of_work():
 		specs = sorted({n for plan in plans for n, _ in plan})
-		cells.expire_overlapping_holds(
-			specs, min(w[2] for w in wins), max(w[3] for w in wins), db_now, own=name
-		)
+		with _cap_errors():
+			cells.expire_overlapping_holds(
+				specs, min(w[2] for w in wins), max(w[3] for w in wins), db_now, own=name
+			)
 		doc = _locked(name)
 		if doc.status not in RESCHEDULABLE:
 			raise BookingError(MSG_NOT_CHANGEABLE, current=doc.status)
@@ -588,7 +664,8 @@ def _reschedule(name, start, by, override, now):
 		cells.delete_cells([name])
 		for plan, win in zip(plans, wins, strict=True):
 			try:
-				cells.insert_cells(name, plan, win[2], win[3])
+				with _cap_errors():
+					cells.insert_cells(name, plan, win[2], win[3])
 				break
 			except SlotTaken:
 				continue  # the statement left no rows; the next seat or candidate
