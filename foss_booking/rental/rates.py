@@ -1,7 +1,9 @@
 """The hourly rate of a rental and the ONE price of an interval. The rate comes from the Item Price of ERPNext when
-the Event Type is linked to an Item (the same `get_price` call the Webshop product page makes, a guest's price, no
-party), else from the `price` field of the Event Type (also when there is no ERPNext). The quote of the form, the
-notice to the owner and the snapshot on the Booking all call `price`, so they show one number. Needs a site; the
+the Event Type is linked to an Item (a guest's price: the list of the Webshop, else of Booking Settings), else from
+the `price` field of the Event Type (also when there is no ERPNext, and when the lookup fails). The quote of the
+form, the notice to the owner and the snapshot on the Booking all call `price`, so they show one number. The form
+sends no amount: the quote shown and the price stored on the Booking are each computed on the server, at their own
+moment. Needs a site; the
 arithmetic is in `pricing` (pure)."""
 
 from dataclasses import dataclass
@@ -39,21 +41,42 @@ def price_list_and_party():
 	return listed, group, company
 
 
+def _price_row(item_code, price_list):
+	"""The ONE Item Price that applies to a guest today, rate, UOM and currency from the same row: of this list and
+	Item, for everybody (no customer or batch), selling, valid today; the newest start of
+	validity first, then the newest row. None when there is none, or the list is not an enabled selling list."""
+	today = frappe.utils.nowdate()
+	rows = frappe.db.sql(
+		"""select p.price_list_rate as rate, p.uom, p.currency from `tabItem Price` p
+		join `tabPrice List` l on l.name = p.price_list and l.enabled = 1 and l.selling = 1
+		where p.item_code = %(item)s and p.price_list = %(list)s and p.selling = 1
+			and ifnull(p.customer, '') = '' and ifnull(p.batch_no, '') = ''
+			and (p.valid_from is null or p.valid_from <= %(today)s)
+			and (p.valid_upto is null or p.valid_upto >= %(today)s)
+		order by p.valid_from desc, p.creation desc limit 1""",
+		{"item": item_code, "list": price_list, "today": today},
+		as_dict=True,
+	)
+	return rows[0] if rows else None
+
+
 def item_rate(item_code):
-	"""`(hourly rate, currency)` of the Item for a guest, or None when there is no price (no ERPNext, no list, no
-	Item Price, a price that is not a number)."""
-	if not _installed("erpnext") or not item_code or not frappe.db.exists("Item", item_code):
+	"""`(hourly rate, currency)` of the Item for a guest, or None when there is no price (no ERPNext, no list, an Item
+	that is disabled or not for sale, no Item Price, a price that is not a number). A variant without a price of its
+	own takes the price of its template. Pricing rules are not applied: the price of the list is the price."""
+	if not _installed("erpnext") or not item_code:
 		return None
-	price_list, group, company = price_list_and_party()
+	item = frappe.db.get_value(
+		"Item", item_code, ["disabled", "is_sales_item", "stock_uom", "variant_of"], as_dict=True
+	)
+	if not item or item.disabled or not item.is_sales_item:
+		return None
+	price_list = price_list_and_party()[0]
 	if not price_list:
 		return None
-	from erpnext.utilities.product import get_price
-
-	found = get_price(item_code, price_list, group, company)
-	if not found or not found.get("price_list_rate"):
+	row = _price_row(item_code, price_list) or (item.variant_of and _price_row(item.variant_of, price_list))
+	if not row or not row.rate:
 		return None
-	stock_uom = frappe.db.get_value("Item", item_code, "stock_uom")
-	price_uom = frappe.db.get_value("Item Price", {"item_code": item_code, "price_list": price_list}, "uom")
 	table = frappe.get_all(
 		"UOM Conversion Detail",
 		filters={"parent": item_code, "parenttype": "Item"},
@@ -61,17 +84,21 @@ def item_rate(item_code):
 	)
 	try:
 		rate = pricing.hourly_rate(
-			found["price_list_rate"], price_uom, stock_uom, {r.uom: r.conversion_factor for r in table}
+			row.rate, row.uom, item.stock_uom, {r.uom: r.conversion_factor for r in table}
 		)
 	except pricing.PricingError:
 		return None
-	return rate, found.get("currency")
+	return rate, row.currency
 
 
 def rate_of(event):
 	"""`(rate, currency, source)` of one hour of the Event Type, or None when it has no rate."""
 	if event.item and event.item_doctype == "Item":
-		found = item_rate(event.item)
+		try:
+			found = item_rate(event.item)
+		except Exception:  # noqa: BLE001 - an ERPNext failure never breaks a quote or a request: the price field is used
+			frappe.log_error(title="Booking: Item Price lookup failed", message=frappe.get_traceback())
+			found = None
 		if found and found[0] > 0 and found[1]:
 			return found[0], found[1], "item"
 	if event.price and Decimal(str(event.price)) > 0:
@@ -89,3 +116,11 @@ def price(event, minutes, rate=None, currency=None):
 	if not found:
 		return None
 	return Priced(pricing.quote(minutes, found[0], min_hours), found[1], found[2])
+
+
+def stored_price(booking, event):
+	"""`Priced` from what the Booking stored at the request (its hours and rate), or None for a booking that has no
+	price (made without a rate, or before the price was stored): such a booking is never priced again."""
+	if not (booking.rental_billable_hours and booking.rate_snapshot):
+		return None
+	return price(event, booking.duration_minutes or 1, rate=booking.rate_snapshot, currency=booking.currency)

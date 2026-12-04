@@ -1497,6 +1497,29 @@ def scenario_rp():
 			converted and converted[0] == 7000,
 			converted,
 		)
+		# several Item Prices of one Item: the rate and the UOM of ONE row (the valid one), not of any
+		many = item("ZZ-RATE-MANY", "Nos", [("Hour", 0.125)])
+		listed(many, 1, "Hour").db_set(
+			{"valid_from": "2021-06-01", "valid_upto": "2021-12-31"}
+		)  # expired, newer start
+		listed(many, 3, "Hour").db_set(
+			{"valid_from": "2019-01-01"}
+		)  # an older valid row: the newest start wins
+		current = listed(many, 56000, "Nos")
+		current.db_set("valid_from", "2021-01-01")
+		listed(many, 1, "Hour").db_set(
+			{"customer": frappe.db.get_value("Customer", {}, "name")}
+		)  # one customer's price
+		frappe.db.commit()
+		pair = rates.item_rate(many)
+		R.check(
+			"rp of several Item Prices the valid one is read, with its own UOM (56000 per Nos = 7000 per hour)",
+			pair and pair[0] == 7000,
+			pair,
+		)
+		frappe.db.set_value("Item", many, "disabled", 1)
+		frappe.db.commit()
+		R.check("rp a disabled Item has no rate", rates.item_rate(many) is None)
 		set_settings(rental_price_list="")
 		R.check(
 			"rp without a price list the Item has no price and the price field is used",

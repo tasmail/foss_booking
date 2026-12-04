@@ -1,5 +1,6 @@
 frappe.ui.form.on("Booking Settings", {
 	refresh(frm) {
+		frm.set_query("rental_price_list", () => ({ filters: { selling: 1, enabled: 1 } }));
 		set_zone_options(frm);
 		if (!frm.doc.enabled) {
 			frm.set_intro(

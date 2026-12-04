@@ -132,3 +132,92 @@ def test_a_stored_rate_is_used_as_it_is_and_the_item_price_is_not_asked_again(mo
 		2,
 		Decimal(14000),
 	)
+
+
+def _shop(monkeypatch, apps, shop_list="", booking_list="", group="All", company="Acme"):
+	"""The settings the rate lookup reads, as a stub of Frappe."""
+	import types
+
+	from foss_booking.rental import rates
+
+	docs = {
+		"Webshop Settings": _Event(price_list=shop_list, default_customer_group="Shop", company="Shop Co"),
+		"Booking Settings": _Event(rental_price_list=booking_list),
+	}
+	fake = types.SimpleNamespace(
+		get_installed_apps=lambda: apps,
+		get_cached_doc=lambda name: docs[name],
+		db=types.SimpleNamespace(get_single_value=lambda doctype, field: group),
+		defaults=types.SimpleNamespace(get_global_default=lambda key: company),
+	)
+	monkeypatch.setattr(rates, "frappe", fake)
+	return rates, fake
+
+
+def test_the_price_list_is_the_one_of_the_webshop_else_the_one_of_booking_settings(monkeypatch):
+	rates, _ = _shop(monkeypatch, ["erpnext", "webshop"], shop_list="Web", booking_list="Own")
+	assert rates.price_list_and_party() == ("Web", "Shop", "Shop Co")
+	rates, _ = _shop(monkeypatch, ["erpnext", "webshop"], shop_list="", booking_list="Own")
+	assert rates.price_list_and_party() == ("Own", "All", "Acme")  # the Webshop has no list of its own
+	rates, _ = _shop(monkeypatch, ["erpnext"], shop_list="Web", booking_list="Own")
+	assert rates.price_list_and_party()[0] == "Own"  # no Webshop: its settings are not read
+
+
+def test_the_rate_comes_from_one_row_a_variant_falls_back_to_its_template_and_a_sale_item_only(monkeypatch):
+	rates, fake = _shop(monkeypatch, ["erpnext"], booking_list="Own")
+	item = {"disabled": 0, "is_sales_item": 1, "stock_uom": "Nos", "variant_of": "TEMPLATE"}
+	fake.db.get_value = lambda doctype, name, fields, as_dict=False: _Event(item)
+	fake.get_all = lambda *a, **k: []
+	rows = {"TEMPLATE": _Event(rate=56000, uom="Hour", currency="UAH")}
+	monkeypatch.setattr(rates, "_price_row", lambda code, price_list: rows.get(code))
+	assert rates.item_rate("VARIANT") == (
+		Decimal(56000),
+		"UAH",
+	)  # the template's row: rate and UOM of that row
+	rows["VARIANT"] = _Event(rate=100, uom="Nos", currency="UAH")
+	assert rates.item_rate("VARIANT") == (Decimal(100), "UAH")  # its own row wins, with its own UOM
+	item["disabled"] = 1
+	assert rates.item_rate("VARIANT") is None
+	item.update(disabled=0, is_sales_item=0)
+	assert rates.item_rate("VARIANT") is None
+
+
+def test_a_failing_lookup_is_logged_and_the_price_field_is_used(monkeypatch):
+	import types
+
+	from foss_booking.rental import rates
+
+	logged = []
+	fake = types.SimpleNamespace(
+		log_error=lambda **kw: logged.append(kw["title"]), get_traceback=lambda: "trace"
+	)
+	monkeypatch.setattr(rates, "frappe", fake)
+
+	def broken(code):
+		raise RuntimeError("pricing rule failed")
+
+	monkeypatch.setattr(rates, "item_rate", broken)
+	event = _Event(item="CRANE", item_doctype="Item", price=500, currency="UAH", rental_min_hours=1)
+	priced = rates.price(event, 60)
+	assert (priced.source, priced.quote.net, len(logged)) == ("event", Decimal(500), 1)
+
+
+def test_the_notice_and_the_snapshot_use_what_the_booking_stored():
+	from foss_booking.rental import rates
+
+	event = _Event(item="CRANE", item_doctype="Item", price=500, currency="UAH", rental_min_hours=1)
+	booking = _Event(rental_billable_hours=3, rate_snapshot=7000, duration_minutes=150, currency="EUR")
+	stored = rates.stored_price(booking, event)
+	assert (stored.source, stored.currency, stored.quote.net) == ("snapshot", "EUR", Decimal(21000))
+	assert (
+		rates.stored_price(_Event(rental_billable_hours=0, rate_snapshot=0, duration_minutes=150), event)
+		is None
+	)
+	assert rates.stored_price(_Event(duration_minutes=150), event) is None  # an old booking: no total
+	quote = pricing.quote(150, 7000, 1)
+	from test_booking_logic import values as booking_values
+
+	row = booking_values(price=quote.net, currency="UAH", rental=quote)[1]
+	assert (row["price_snapshot"], row["rate_snapshot"], row["rental_billable_hours"]) == (21000, 7000, 3)
+	plain = booking_values()[1]
+	assert (plain["rate_snapshot"], plain["rental_billable_hours"]) == (0, 0)

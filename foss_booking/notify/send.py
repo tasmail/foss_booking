@@ -192,10 +192,7 @@ def _context(doc, settings, kind, audience, language, links, names, zones, own_p
 		billed = doc.rental_billable_hours or pricing.billable_hours(
 			doc.duration_minutes or 1, event.rental_min_hours or 1
 		)
-		stored = (
-			doc.rental_billable_hours and doc.rate_snapshot
-		)  # the rate of the request, never looked up again
-		priced = rates.price(event, doc.duration_minutes or 1, rate=stored or None, currency=doc.currency)
+		priced = rates.stored_price(doc, event)  # only the price of the request, never a new lookup
 		total = money_text(priced.quote.net, priced.currency) if priced else ""
 	summary = layout.Summary(
 		service=content.clean_line(_translated("Booking Event Type", doc.event_type, "title", language)),
