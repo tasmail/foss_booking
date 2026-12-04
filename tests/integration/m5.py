@@ -219,6 +219,7 @@ def _purge_mail_of(address):
 		if frappe.db.exists("DocType", doctype):
 			for name in frappe.get_all(doctype, filters={"email_id": address}, pluck="name"):
 				frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
+	frappe.db.sql("delete from `tabDeleted Document` where data like %s", f"%{address}%")
 	queued = frappe.db.sql_list("select parent from `tabEmail Queue Recipient` where recipient = %s", address)
 	for name in queued:
 		frappe.db.sql("delete from `tabEmail Queue Recipient` where parent = %s", name)
