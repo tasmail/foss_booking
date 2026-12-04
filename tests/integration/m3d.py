@@ -170,7 +170,7 @@ def scenario_zm():
 		)
 		R.check(
 			"zm the buttons are the own manage page, with the token, and the policy line is there",
-			"/book/manage?id=" in html
+			"/book/manage#id=" in html
 			and "Ви можете скасувати або перенести запис до початку." in plain
 			and "Europe/" not in plain
 			and "America/" not in plain,
@@ -179,7 +179,7 @@ def scenario_zm():
 			"zm the staff mail names the business zone only (one time row) and has no booker links",
 			o["plain"].count("Дата й час") + o["plain"].count("Date and time") == 1
 			and "Time in our zone" not in o["plain"]
-			and "manage?id" not in o["html"],
+			and "manage#id" not in o["html"],
 			o["plain"],
 		)
 		# owner data too: a service and a specialist name with a right-to-left override and a line end

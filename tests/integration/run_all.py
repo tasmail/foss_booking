@@ -1729,7 +1729,7 @@ def scenario_q():
 	)
 	R.check(
 		"q ... the token link is in the plain text and in the HTML (escaped &)",
-		f"/book/confirm?id={pid}&t={token}" in m["plain"] and f"id={pid}&amp;t={token}" in m["html"],
+		f"/book/confirm#id={pid}&t={token}" in m["plain"] and f"id={pid}&amp;t={token}" in m["html"],
 	)
 	R.check(
 		"q ... shows the start in the booker's zone",
@@ -1947,7 +1947,7 @@ def scenario_q():
 	R.check(
 		"q approved: the booker is told; no token is known, the link holds only the id",
 		len(bk) == 1
-		and f"/book/manage?id={wait['public_id']}" in bk[0]["plain"]
+		and f"/book/manage#id={wait['public_id']}" in bk[0]["plain"]
 		and "&t=" not in bk[0]["text"],
 		bk[0]["plain"][:300] if bk else mails,
 	)
