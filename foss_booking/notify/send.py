@@ -384,6 +384,8 @@ def notify(name, stage, token=None):
 	`Booking.mail_failed` and never reaches the caller: the booking is already committed. Returns how many mails
 	were queued (a mail dropped by the rate limit is not counted)."""
 	queued = 0
+	if frappe.flags.get("foss_booking_no_mail"):  # the demo data makes bookings and tells nobody
+		return 0
 	for kind in content.STAGES[stage]:
 		try:
 			queued += len(send_for(name, kind, token))

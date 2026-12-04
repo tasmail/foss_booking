@@ -13,6 +13,8 @@ frappe.ui.form.on("Booking Settings", {
 		if (frappe.user.has_role("Booking Manager")) {
 			frm.add_custom_button(__("Preview slots"), () => preview_slots(frm));
 			frm.add_custom_button(__("Preview e-mail"), () => preview_email(frm));
+			frm.add_custom_button(__("Create demo data"), () => create_demo(false), __("Demo data"));
+			frm.add_custom_button(__("Remove demo data"), () => remove_demo(), __("Demo data"));
 		}
 	},
 });
@@ -115,4 +117,40 @@ function preview_email(frm) {
 	}
 	dialog.show();
 	refresh();
+}
+
+function create_demo(force) {
+	const ask = force
+		? __("This site already has bookings. Create the demo data anyway? The real bookings stay as they are.")
+		: __("Create a small demo business with services, specialists and sample bookings? It sends no mail.");
+	frappe.confirm(ask, () => {
+		frappe.call({
+			method: "foss_booking.demo.create_demo_data",
+			args: { force: force ? 1 : 0 },
+			freeze: true,
+			callback: (response) => {
+				const result = response.message || {};
+				if (result.status === "refused") {
+					create_demo(true);
+				} else if (result.status === "exists") {
+					frappe.msgprint(__("The demo data already exists."));
+				} else {
+					frappe.show_alert({ message: __("Demo data created."), indicator: "green" });
+				}
+			},
+		});
+	});
+}
+
+function remove_demo() {
+	frappe.confirm(
+		__("Delete all demo data? The demo bookings, services and specialists are removed and the settings are put back."),
+		() => {
+			frappe.call({
+				method: "foss_booking.demo.remove_demo_data",
+				freeze: true,
+				callback: () => frappe.show_alert({ message: __("Demo data removed."), indicator: "green" }),
+			});
+		}
+	);
 }

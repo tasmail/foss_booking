@@ -1,0 +1,161 @@
+"""M5: the pure part of the demo data: a believable plan, the same for the same week, with no overlaps, no test strings
+and nothing outside the working hours of the people it names."""
+
+from datetime import date, timedelta
+
+import pytest
+
+from foss_booking import demo
+from foss_booking.rules import WEEKDAYS, check_slug
+
+TODAY = date(2026, 12, 4)  # a Friday
+
+
+def plan(language="en", today=TODAY):
+	return demo.demo_plan(language, today)
+
+
+def minutes(clock):
+	hours, rest = clock.split(":")
+	return int(hours) * 60 + int(rest)
+
+
+def test_the_plan_is_the_same_for_the_same_week_and_moves_with_the_week():
+	assert plan() == plan() == plan(today=TODAY - timedelta(days=4))  # Monday to Sunday of one week
+	later = plan(today=TODAY + timedelta(days=7))
+	assert later["bookings"][0]["start"] == plan()["bookings"][0]["start"] + timedelta(days=7)
+
+
+def test_there_are_twenty_to_thirty_bookings_around_today_with_every_outcome():
+	rows = plan()["bookings"]
+	assert 20 <= len(rows) <= 30
+	assert {r["outcome"] for r in rows} == {"done", "cancelled", "noshow", "ok", "attention"}
+	monday = demo.week_start(TODAY)
+	for row in rows:
+		past = row["outcome"] in ("done", "noshow") or (
+			row["outcome"] == "cancelled" and row["start"].date() < monday
+		)
+		assert (row["start"].date() < monday) == past, row
+		assert -30 <= (row["start"].date() - TODAY).days <= 31
+	assert (
+		sum(r["outcome"] == "noshow" for r in rows) == 1
+		and sum(r["outcome"] == "attention" for r in rows) == 1
+	)
+	assert sum(r["outcome"] == "cancelled" for r in rows) >= 2
+
+
+def test_bookers_are_realistic_and_use_example_com():
+	rows = plan()["bookings"]
+	assert len({r["email"] for r in rows}) == len(rows)
+	for row in rows:
+		assert row["email"].endswith("@example.com") and " " not in row["email"]
+		assert len(row["booker"].split()) == 2 and row["booker"].replace(" ", "").isalpha()
+	assert "Iryna Melnyk" in {r["booker"] for r in rows}
+
+
+def test_nobody_is_booked_twice_at_once_or_outside_the_working_hours_or_on_a_day_off():
+	data = plan()
+	schedules = {p["slug"]: data["schedules"][p["schedule"]]["days"] for p in data["specialists"]}
+	off = set(data["holidays"])
+	first, last = data["time_off"]
+	busy = {}
+	for row in data["bookings"]:
+		minutes_long, _step, after, _price, _mode, team = demo.SERVICES[row["service"]]
+		people = team if row["specialist"] is None else (row["specialist"],)
+		assert row["specialist"] in (None, *team), row
+		start = row["start"]
+		assert start.date() not in off and start.weekday() < 5
+		begin = start.hour * 60 + start.minute
+		for slug in people:
+			window = schedules[slug].get(start.weekday())
+			assert window and minutes(window[0]) <= begin and begin + minutes_long <= minutes(window[1]), (
+				slug,
+				row,
+			)
+			if slug == "maria-bondar":
+				assert not (first.date() <= start.date() <= last.date()), row
+			for other in busy.get(slug, []):
+				assert (
+					start.date() != other[0] or begin >= other[2] or begin + minutes_long + after <= other[1]
+				), (
+					slug,
+					row,
+				)
+			busy.setdefault(slug, []).append((start.date(), begin, begin + minutes_long + after))
+
+
+def test_the_schedules_are_monday_to_friday_nine_to_six_with_a_short_wednesday_and_two_holidays():
+	data = plan()
+	week, short = data["schedules"]["week"]["days"], data["schedules"]["short"]["days"]
+	assert week == {day: ("09:00", "18:00") for day in range(5)}
+	assert short[2] == ("09:00", "14:00") and {d: w for d, w in short.items() if d != 2} == {
+		d: w for d, w in week.items() if d != 2
+	}
+	assert len(data["holidays"]) == 2 and all(day.weekday() == 4 for day in data["holidays"])
+	assert [WEEKDAYS[d] for d in sorted(week)] == list(WEEKDAYS[:5])
+
+
+def test_the_services_and_people_are_what_the_brief_says_and_valid():
+	data = plan()
+	assert [slug for slug, _title in demo.SPECIALISTS] == [
+		"olena-kovalenko",
+		"andriy-shevchenko",
+		"maria-bondar",
+	]
+	for slug, (long, step, after, price, mode, team) in demo.SERVICES.items():
+		check_slug(slug)
+		assert long % 5 == 0 and step % 5 == 0 and after % 5 == 0 and price > 0
+		assert set(team) <= {slug for slug, _title in demo.SPECIALISTS}
+		assert (mode == "Collective") == (slug == "workshop") and (mode != "Collective" or len(team) >= 2)
+	assert (
+		demo.SERVICES["consultation"][0:1] == (30,)
+		and demo.SERVICES["haircut"][0] == 45
+		and demo.SERVICES["workshop"][0] == 60
+	)
+	assert data["texts"]["business"] == "Studio Lumina"
+
+
+@pytest.mark.parametrize("language", demo.LANGUAGES)
+def test_the_texts_are_plain_complete_and_free_of_test_strings(language):
+	texts = plan(language)["texts"]
+	assert set(texts) == set(demo.TEXTS["en"])
+	blob = " ".join(str(v) for v in texts.values())
+	for bad in ("ZZ", "<", ">", "&lt;", "Europe/", "Asia/", "lorem", "test"):
+		assert bad.lower() not in blob.lower(), bad
+	assert texts["q_discuss"].endswith("?") and "Lumina" in texts["business"]
+	for key in demo.SERVICES:
+		title, description = texts[key]
+		assert title and len(description) > 60
+	assert len(texts["q_length_options"]) == 3 and len(texts["q_people_options"]) == 4
+
+
+def test_the_other_two_languages_come_as_translations_and_the_language_follows_the_site():
+	data = plan("uk")
+	assert set(data["translations"]) == {"ru", "en"} and data["texts"]["business"].startswith("Студія")
+	assert [demo.site_language(v) for v in ("uk", "ru-RU", "EN_us", "de", "", None, "uk-UA")] == [
+		"uk",
+		"ru",
+		"en",
+		"en",
+		"en",
+		"en",
+		"uk",
+	]
+
+
+def test_every_question_has_an_answer_that_fits_its_type():
+	data = plan("en")
+	for row in data["bookings"]:
+		given = dict(demo.answer_for(data, row))
+		for key, kind, required in demo.QUESTIONS[row["service"]]:
+			assert key in given
+			if kind == "Select":
+				assert given[key] in data["texts"][key + "_options"]
+			if kind == "Check":
+				assert given[key] in ("0", "1")
+			if required and kind != "Check":
+				assert given[key]
+
+
+def test_the_registry_marks_and_roles_are_stable():
+	assert demo.MARK == "[foss_booking:demo]" and demo.MANAGERS == {"System Manager", "Booking Manager"}
