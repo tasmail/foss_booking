@@ -265,9 +265,11 @@ def _rental_minutes(ctx, start, end):
 	return interval.minutes
 
 
-def _check_span(event_type, start, end, now):
+def _check_span(event_type, start, end, now, override=False):
 	"""The cheap limits of a rental interval (`rental.check_span`) BEFORE the service is loaded: a span of a century, a
-	past start or one beyond the horizon never costs a read of the bookings. A refusal is a `BookingError`."""
+	past start or one beyond the horizon never costs a read of the bookings. The horizon is the loosest of the product and
+	its specialists' overrides, so a valid interval is never refused early; a staff `override` keeps only the structural
+	limits (the end after the start, the longest rental). A refusal is a `BookingError`."""
 	zone = frappe.get_cached_doc("Booking Settings").business_time_zone
 	if not zone:
 		return  # the loader says so
@@ -276,8 +278,21 @@ def _check_span(event_type, start, end, now):
 	)
 	if not fields:
 		return
+	rows = frappe.get_all(
+		"Booking Event Type Specialist",
+		filters={"parent": event_type, "parenttype": "Booking Event Type"},
+		pluck="horizon_days",
+	)
 	try:
-		rental.check_span(start, end, now, zone, fields.rental_max_hours, fields.horizon_days)
+		rental.check_span(
+			start,
+			end,
+			now,
+			zone,
+			fields.rental_max_hours,
+			rental.loosest_horizon(fields.horizon_days, rows),
+			structural=override,
+		)
 	except rental.RentalError as error:
 		raise BookingError(error.template, **error.params) from error
 
@@ -320,7 +335,7 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 	if end is not None and not is_rental:
 		raise BookingError(MSG_END_FOR_APPOINTMENT)
 	if is_rental and end is not None:
-		_check_span(event_type, start, end, now)
+		_check_span(event_type, start, end, now, override)
 	ctx = load_context(event_type, db_start, logic.to_db(end) if is_rental and end else db_start, db_now)
 	event, settings = ctx.event, ctx.settings
 	if not ctx.specialists or not (event.is_published or override):

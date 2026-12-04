@@ -229,7 +229,10 @@ def rental_interval(event, params):
 		start = rental.resolve_wall(zone, times[0], False, "start")[0]
 		end = rental.resolve_wall(zone, times[1], False, "end")[0]
 		# the cheap limits first: a span of a century, the past or the far future never reach the database
-		rental.check_span(start, end, datetime.now(UTC), zone, event.rental_max_hours, event.horizon_days)
+		horizon = rental.loosest_horizon(
+			event.horizon_days, [row.get("horizon_days") for row in event.specialists]
+		)  # the loosest of the product and its machines' overrides: a valid interval is never refused early
+		rental.check_span(start, end, datetime.now(UTC), zone, event.rental_max_hours, horizon)
 	except RuleError as error:
 		return values, message_of(error), None
 	return values, "", (start, end)
@@ -242,13 +245,10 @@ def rental_quote_text(event, minutes, lang):
 	lines = [_("Rental time: {0}").format(logic.duration_text(minutes, lang))]
 	if event.price and float(event.price) > 0:
 		quoted = pricing.quote(minutes, event.price, min_hours)
-		lines.append(
-			_("Billed: {0} h at {1} per hour = {2}").format(
-				quoted.billable_hours,
-				logic.money_text(event.price, event.currency),
-				logic.money_text(quoted.net, event.currency),
-			)
-		)
+		rate = logic.money_text(event.price, event.currency)
+		total = logic.money_text(quoted.net, event.currency)
+		if rate and total:  # a rate too odd to show gives only the time, never a half sentence
+			lines.append(_("Billed: {0} h at {1} per hour = {2}").format(quoted.billable_hours, rate, total))
 	lines.append(_("A started hour is billed as a whole hour. The minimum is {0} h.").format(min_hours))
 	return lines
 

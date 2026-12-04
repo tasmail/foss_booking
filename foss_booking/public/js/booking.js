@@ -485,6 +485,7 @@
 				complete = complete && !!field.value;
 			});
 			if (!complete) {
+				latest++;  // an answer still on its way is for an interval that is gone
 				return;
 			}
 			var mine = ++latest;

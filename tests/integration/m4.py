@@ -2475,6 +2475,66 @@ def scenario_pr():
 		)
 		reset_counters()
 
+		# staff override keeps only the structural limits; the machine's own horizon is never refused early
+		far_start = day + timedelta(days=800)
+		far = {
+			"start_date": far_start.isoformat(),
+			"start_time": "10:00",
+			"end_date": far_start.isoformat(),
+			"end_time": "15:00",
+		}
+		from foss_booking.booking_core import service as staff_core
+
+		tz_kyiv = __import__("zoneinfo").ZoneInfo("Europe/Kyiv")
+		far_at = datetime(far_start.year, far_start.month, far_start.day, 10, tzinfo=tz_kyiv).astimezone(UTC)
+		staff = staff_core.book(
+			slug,
+			far_at,
+			booker("pr-staff"),
+			end=far_at + timedelta(hours=5),
+			override=True,
+			source="Staff",
+			through="Desk",
+		)
+		made["bookings"].append(staff["name"])
+		frappe.db.commit()
+		clock.sleep(3.3)
+		public_far = http_call(
+			"POST", f"/book/{slug}", {**data, **far, "email": f"{PREFIX.lower()}-m4-pr8@example.com"}
+		)
+		R.check(
+			"pr a staff override books a rental beyond the horizon, the public form refuses it (too far ahead)",
+			bool(staff["name"]) and public_far.status == 400 and "too far ahead" in public_far.text,
+			(staff, public_far.status),
+		)
+		crane_h = insert("Booking Specialist", title=f"{PREFIX} Horizon Crane", kind="Resource", capacity=1)
+		made["people"].append(crane_h.name)
+		wide = insert(
+			"Booking Event Type",
+			title=f"{PREFIX} Horizon Rental",
+			is_published=1,
+			booking_mode="Rental",
+			duration_minutes=60,
+			slot_step_minutes=60,
+			min_notice_minutes=0,
+			horizon_days=100,
+			specialists=[{"specialist": crane_h.name, "horizon_days": 900}],
+		)
+		made["events"].append(wide.name)
+		frappe.db.commit()
+		answer = None
+		try:
+			answer = staff_core.rental_quote(
+				wide.name, far_at - timedelta(days=300), far_at - timedelta(days=300) + timedelta(hours=5)
+			)
+		except BookingError as error:
+			answer = error
+		R.check(
+			"pr a machine with a longer horizon than the product is not refused early (the loosest horizon counts)",
+			isinstance(answer, dict) and answer["free"] is True,
+			answer,
+		)
+
 		# a hold that ran out is not an open request; the cap is soft
 		if made["bookings"]:
 			frappe.db.set_value("Booking", made["bookings"][0], "hold_expires_at", "2020-01-01 00:00:00")

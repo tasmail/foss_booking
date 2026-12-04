@@ -150,16 +150,26 @@ def check_product(assignment, min_hours, max_hours, step_minutes, buffer_before=
 	return maximum
 
 
-def check_span(start, end, now, zone, max_hours, horizon_days):
+def loosest_horizon(product_days, row_days=()):
+	"""The horizon (days) that never refuses a start any unit would accept: each unit has its own override (non-zero) or
+	the product's (empty or 0 = no limit); the loosest of them, `None` when any unit has no limit."""
+	effective = [(days or product_days or None) for days in (row_days or [None])]
+	return None if None in effective else max(effective)
+
+
+def check_span(start, end, now, zone, max_hours, horizon_days, structural=False):
 	"""The cheap checks of a requested interval on UTC instants, made BEFORE anything is read from the database: it ends
 	after it starts, is not longer than the maximum (empty or 0 = 744 h, the cap), the start is not in the past and not
-	beyond the booking horizon (`horizon_days` None = no limit). Raises `RentalError`."""
+	beyond the booking horizon (`horizon_days` None = no limit). `structural` keeps only the first two (staff booking
+	with an override skips notice, horizon and the past, as for an appointment). Raises `RentalError`."""
 	start, end, now = require_utc(start, "start"), require_utc(end, "end"), require_utc(now, "now")
 	if end <= start:
 		raise RentalError("ends_before", MSG_ENDS_BEFORE)
 	longest = min(max_hours or MAX_HOURS, MAX_HOURS)
 	if (end - start) > timedelta(hours=longest):
 		raise RentalError("too_long", MSG_TOO_LONG, hours=longest)
+	if structural:
+		return
 	if start < now:
 		raise RentalError("past", MSG_PAST)
 	if horizon_days is not None:
@@ -270,6 +280,7 @@ __all__ = [
 	"check_span",
 	"endpoints_ok",
 	"free_units",
+	"loosest_horizon",
 	"on_step",
 	"resolve_wall",
 	"wall_instants",

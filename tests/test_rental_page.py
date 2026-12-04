@@ -153,7 +153,7 @@ def test_the_cheap_limits_run_before_the_database_in_the_page_and_in_the_core():
 	quote = core[core.index("def rental_quote") : core.index("def _book_once")]
 	assert quote.index("_check_span(event_type, start, end, now)") < quote.index("load_context(")
 	once = core[core.index("def _book_once") : core.index("def _recount_daily")]
-	assert once.index("_check_span(event_type, start, end, now)") < once.index("load_context(")
+	assert once.index("_check_span(event_type, start, end, now, override)") < once.index("load_context(")
 
 
 def test_the_core_refuses_an_end_for_an_appointment_before_it_loads_anything():
@@ -180,3 +180,23 @@ def test_the_list_rental_button_theme_machine_wording_and_the_script_guard():
 	js = read("public/js/booking.js")
 	block = js[js.index("function rentalForm") : js.index("/* --- the height of the embed")]
 	assert "++latest" in block and block.count("mine === latest") == 2  # the answer and the failure
+
+
+def test_a_staff_override_keeps_the_structural_limits_only_and_the_horizon_is_the_loosest():
+	core = read("booking_core/service.py")
+	once = core[core.index("def _book_once") : core.index("def _recount_daily")]
+	assert "_check_span(event_type, start, end, now, override)" in once
+	check = core[core.index("def _check_span") : core.index("def _check_product_requests")]
+	assert "structural=override" in check and "rental.loosest_horizon(fields.horizon_days, rows)" in check
+	page = read("pages/service.py")
+	interval = page[page.index("def rental_interval") : page.index("def rental_quote_text")]
+	assert "rental.loosest_horizon(" in interval and 'row.get("horizon_days")' in interval
+
+
+def test_a_billed_line_is_never_half_a_sentence_and_a_stale_answer_cannot_render():
+	page = read("pages/service.py")
+	words = page[page.index("def rental_quote_text") : page.index("def rental_check")]
+	assert "if rate and total:" in words
+	js = read("public/js/booking.js")
+	block = js[js.index("function rentalForm") : js.index("/* --- the height of the embed")]
+	assert "if (!complete) {\n\t\t\t\tlatest++;" in block

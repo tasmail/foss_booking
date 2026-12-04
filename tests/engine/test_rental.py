@@ -407,3 +407,28 @@ def test_the_cheap_span_checks_refuse_before_any_read():
 	assert span(utc(2026, 12, 1, 6), utc(2026, 12, 1, 8)) is None  # starting right now is fine
 	with pytest.raises(ValueError):
 		span(datetime(2026, 12, 10, 9), datetime(2026, 12, 11, 9))  # naive is a mistake, not a guess
+
+
+def test_the_loosest_horizon_never_refuses_what_a_unit_would_accept():
+	assert rental.loosest_horizon(100, []) == 100
+	assert rental.loosest_horizon(100, [None, 0]) == 100  # no override: the product's
+	assert rental.loosest_horizon(100, [30, 900]) == 900  # a machine with a longer horizon widens it
+	assert rental.loosest_horizon(100, [30, None]) == 100  # one machine keeps the product's
+	assert rental.loosest_horizon(None, [30]) == 30  # the only machine has its own
+	assert rental.loosest_horizon(None, [30, 0]) is None  # another machine with no limit at all
+	assert rental.loosest_horizon(0, [30, 0]) is None  # 0 is no limit, as in the engine
+	assert rental.loosest_horizon(None, []) is None
+
+
+def test_a_structural_check_keeps_only_the_end_and_the_length_for_a_staff_override():
+	far = (utc(2030, 1, 1), utc(2030, 1, 2))
+	rental.check_span(
+		*far, NOW, "Europe/Kyiv", None, 700, structural=True
+	)  # beyond the horizon: fine for staff
+	rental.check_span(
+		utc(2020, 1, 1), utc(2020, 1, 2), NOW, "Europe/Kyiv", None, 700, structural=True
+	)  # the past too
+	with pytest.raises(RentalError):
+		rental.check_span(utc(2030, 1, 2), utc(2030, 1, 1), NOW, "Europe/Kyiv", None, None, structural=True)
+	with pytest.raises(RentalError):
+		rental.check_span(utc(2000, 1, 1), utc(2100, 1, 1), NOW, "Europe/Kyiv", None, None, structural=True)
