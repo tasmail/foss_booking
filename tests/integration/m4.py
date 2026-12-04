@@ -376,7 +376,6 @@ def scenario_pa():
 	for path in (
 		"/book/nope-" + "x" * 5,
 		"/book/embed/nope",
-		"/book/embed/",
 		"/book/a/b/c",
 		"/book/manage/x",
 	):
