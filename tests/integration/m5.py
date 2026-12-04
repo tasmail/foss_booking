@@ -477,3 +477,103 @@ def scenario_ik():
 		"ik the website cache is cleared when the link changes, not for other fields", len(calls) == 1, calls
 	)
 	set_settings(**was)
+
+
+def scenario_rc():
+	"""Rental core, part 1: a Resource needs no schedule (a Person still does), a rental older than the loader margin
+	still blocks a new span, the engine offers nothing inside a long rental, the cell key holds against the staff
+	override, and a rental keeps its own length when it is moved."""
+	from datetime import timedelta
+
+	from common import insert, local_slot
+
+	from foss_booking.booking_core import cells, logic, service, tzrecheck
+	from foss_booking.booking_core.errors import SlotTaken
+
+	frappe.set_user("Administrator")
+	made = {}
+	crane = insert("Booking Specialist", title="ZZ Crane", kind="Resource", capacity=1)
+	made["crane"] = crane.name
+	try:
+		insert("Booking Specialist", title="ZZ Nobody", kind="Person", capacity=1)
+		refused = False
+	except frappe.ValidationError:
+		refused = True
+	R.check("rc a Resource saves with no schedule, a Person without one is refused", refused)
+	event = insert(
+		"Booking Event Type",
+		title="ZZ Rental",
+		is_published=1,
+		booking_mode="Rental",
+		duration_minutes=60,
+		slot_step_minutes=60,
+		min_notice_minutes=0,
+		horizon_days=365,
+		specialists=[{"specialist": crane.name}],
+	)
+	frappe.db.commit()
+	booker = {"name": "ZZ Rent", "email": "zz-rent@example.com", "language": "en"}
+	start = local_slot(12, 9)
+	day_after = lambda moment: (moment, moment + timedelta(days=1))
+	try:
+		night = service.get_free_slots(event.name, *day_after(local_slot(12, 0)))
+		R.check("rc a Resource with no schedule is offered round the clock", len(night) == 24, len(night))
+		made["booking"] = service.book(event.name, start, booker)["name"]
+		frappe.db.commit()
+		# stretch it to a week: what `book(end=)` will write
+		end = start + timedelta(days=7)
+		cells.delete_cells([made["booking"]])
+		cells.insert_cells(made["booking"], [(crane.name, 1)], logic.to_db(start), logic.to_db(end))
+		frappe.db.set_value(
+			"Booking",
+			made["booking"],
+			{
+				"end_utc": logic.to_db(end),
+				"blocked_end_utc": logic.to_db(end),
+				"duration_minutes": 7 * 24 * 60,
+			},
+		)
+		frappe.db.commit()
+		inside = service.get_free_slots(event.name, *day_after(local_slot(12, 0, weekday=5)))
+		R.check(
+			"rc the engine offers nothing inside a week-long rental, 5 days after it began (older than the margin)",
+			inside == [],
+			inside[:2],
+		)
+		R.check(
+			"rc ... and offers the day after it ends",
+			len(service.get_free_slots(event.name, *day_after(local_slot(13, 0, weekday=1)))) == 24,
+		)
+		try:
+			service.book(event.name, local_slot(12, 10, weekday=4), booker, override=True)
+			held = False
+		except SlotTaken:
+			held = True
+		R.check("rc the staff override cannot book inside a rental (the cell key holds)", held)
+		moved = local_slot(14, 9)
+		service.reschedule_booking(made["booking"], moved, by="Staff")
+		row = frappe.db.get_value(
+			"Booking", made["booking"], ["start_utc", "end_utc", "duration_minutes"], as_dict=True
+		)
+		R.check(
+			"rc a moved rental keeps its length (7 days) and its cells cover all of it",
+			row.duration_minutes == 7 * 24 * 60
+			and row.end_utc - row.start_utc == timedelta(days=7)
+			and frappe.db.count("Booking Slot Cell", {"booking": made["booking"]}) == 7 * 24 * 12,
+			(row, frappe.db.count("Booking Slot Cell", {"booking": made["booking"]})),
+		)
+		tzrecheck.recheck_future_bookings()
+		R.check(
+			"rc the daily time-zone re-check leaves the length of a rental alone",
+			frappe.db.get_value("Booking", made["booking"], "duration_minutes") == 7 * 24 * 60,
+		)
+	finally:
+		if made.get("booking"):
+			cells.delete_cells([made["booking"]])
+			frappe.delete_doc(
+				"Booking", made["booking"], force=True, ignore_permissions=True, delete_permanently=True
+			)
+		frappe.delete_doc("Booking Event Type", event.name, force=True, ignore_permissions=True)
+		frappe.delete_doc("Booking Specialist", crane.name, force=True, ignore_permissions=True)
+		_purge_mail_of("zz-rent@example.com")
+		frappe.db.commit()

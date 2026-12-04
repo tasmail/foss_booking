@@ -1,5 +1,6 @@
 """Preview slots (M2): the M1 engine run on the stored data of one service, one day; nothing is written."""
 
+import types
 from datetime import datetime, time, timedelta, timezone
 
 import frappe
@@ -15,6 +16,7 @@ from foss_booking.rules import (
 	KINDS,
 	LANGUAGES,
 	MSG_DATE,
+	WEEKDAYS,
 	RuleError,
 	check_brand_colour,
 	check_logo,
@@ -42,7 +44,8 @@ def _naive_utc(instant):
 def _bookings(names, low, high, now, exclude=None):
 	"""Active bookings (live holds only) in the range, as `{specialist: [(start, end, blocked_start, blocked_end)]}`
 	for the specialists `names`; a participant row of a collective booking counts for its specialist too."""
-	filters = {"status": ["in", ACTIVE], "start_utc": ["between", [low, high]]}
+	# every booking whose BLOCKED range overlaps `[low, high]`: a long one that started long before `low` counts too
+	filters = {"status": ["in", ACTIVE], "blocked_start_utc": ["<", high], "blocked_end_utc": [">", low]}
 	if exclude:
 		filters["name"] = ["!=", exclude]
 	rows = frappe.get_all(
@@ -73,6 +76,23 @@ def _bookings(names, low, high, now, exclude=None):
 		for name in people[r.name] & set(names):
 			result[name].append((r.start_utc, r.end_utc, r.blocked_start_utc, r.blocked_end_utc))
 	return result
+
+
+def person_schedule(person, business_zone):
+	"""The schedule of a specialist as a document; a Resource with none is available round the clock (every weekday
+	00:00 to midnight in the business zone), a Person without one has none (`None`)."""
+	if person.schedule:
+		return frappe.get_doc("Booking Availability Schedule", person.schedule)
+	if person.kind != "Resource":
+		return None
+	return types.SimpleNamespace(
+		time_zone=business_zone,
+		weekly=[
+			types.SimpleNamespace(weekday=day, from_time=time(0, 0), to_time=time(0, 0)) for day in WEEKDAYS
+		],
+		overrides=[],
+		closed_days=[],
+	)
 
 
 def _busy(specialist, low, high):
@@ -149,7 +169,7 @@ def preview_slots(event_type, date, specialist=None, visitor_zone=None):
 	members = []
 	for row in rows:
 		person = frappe.get_doc("Booking Specialist", row.specialist)
-		schedule = frappe.get_doc("Booking Availability Schedule", person.schedule)
+		schedule = person_schedule(person, settings.business_time_zone)
 		members.append(_member(row, person, schedule, booked[person.name], _busy(person, low, high)))
 	slots = preview(
 		{

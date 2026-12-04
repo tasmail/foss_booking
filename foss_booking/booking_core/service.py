@@ -29,7 +29,7 @@ from foss_booking.booking_core.errors import (
 from foss_booking.booking_core.loader import last_booked, load_context
 from foss_booking.booking_core.payload import webhook_payload
 from foss_booking.calendars import connections
-from foss_booking.engine import get_slots, hash_token, issue_token, resolve_zone, verify_token
+from foss_booking.engine import get_slots, hash_token, issue_token, rental, resolve_zone, verify_token
 from foss_booking.engine.tokens import new_public_id
 from foss_booking.engine.tz import UTC
 from foss_booking.notify import send as notify
@@ -83,7 +83,20 @@ def _offered(ctx, start, now, chosen):
 	raise SlotTaken
 
 
-def _recheck_feeds(ctx, candidates, start, chosen, now):
+def _offered_rental(ctx, start, end, now, chosen):
+	"""The units that can take the rental `[start, end)`: the engine on a round-the-clock clone plus the endpoint rule
+	(`engine/rental.py`), the same answer a rental booking gets. `SlotTaken` when none (or not the chosen one)."""
+	free = list(rental.free_units(ctx.rules, ctx.specialists, now, start, end, ctx.zone))
+	if ctx.mode == "single":
+		if chosen in free:
+			return [chosen]
+		raise SlotTaken
+	if free:
+		return free
+	raise SlotTaken
+
+
+def _recheck_feeds(ctx, candidates, start, chosen, now, minutes=None):
 	"""The final re-check of plan 2.3: the specialists that have a live calendar feed are asked again (short timeout,
 	no lock held: the reads before this one ended their snapshot and nothing is written yet). Returns the candidates
 	that are still free; a "Customer chooses" service whose specialist is busy, a collective service with one busy member, or
@@ -91,7 +104,9 @@ def _recheck_feeds(ctx, candidates, start, chosen, now):
 	windows = {}
 	for name in candidates:
 		before, after = ctx.buffers(name)
-		windows[name] = logic.window(logic.to_db(start), ctx.event.duration_minutes, before, after)[2:]
+		windows[name] = logic.window(
+			logic.to_db(start), minutes or ctx.event.duration_minutes, before, after
+		)[2:]
 	busy = connections.unavailable(windows, now)
 	frappe.db.commit()  # a fresh snapshot after the HTTP wait
 	if not busy:
@@ -124,11 +139,12 @@ def _ranked(ctx, candidates, chosen):
 	return [s.id for s in ctx.specialists]
 
 
-def _window(ctx, plan, start):
-	"""`(start, end, blocked_start, blocked_end)` of the plan: the buffers of the participants, the widest of each."""
+def _window(ctx, plan, start, minutes=None):
+	"""`(start, end, blocked_start, blocked_end)` of the plan: the buffers of the participants, the widest of each.
+	`minutes` is the length of the booking when it is not the duration of the service (a rental keeps its own)."""
 	before = max(ctx.buffers(name)[0] for name, _seat in plan)
 	after = max(ctx.buffers(name)[1] for name, _seat in plan)
-	return logic.window(start, ctx.event.duration_minutes, before, after)
+	return logic.window(start, minutes or ctx.event.duration_minutes, before, after)
 
 
 def _answers(event, given):
@@ -523,16 +539,27 @@ def mark_done(name, status, now=None):
 
 def _reschedule(name, start, by, override, now):
 	db_now, db_start = logic.to_db(now), logic.to_db(start)
-	row = frappe.db.get_value("Booking", name, ["event_type", "status"], as_dict=True)
+	row = frappe.db.get_value("Booking", name, ["event_type", "status", "duration_minutes"], as_dict=True)
 	if not row:
 		raise frappe.DoesNotExistError(name)
 	people = participants(name)
 	current = [s for s, _ in people]
-	ctx = load_context(row.event_type, db_start, db_start, db_now, exclude=name)
+	# a rental keeps its own length (the service has no fixed duration); an appointment takes the service's
+	rental = frappe.db.get_value("Booking Event Type", row.event_type, "booking_mode") == "Rental"
+	minutes = row.duration_minutes if rental else None
+	end = start + timedelta(minutes=minutes) if rental else None
+	ctx = load_context(
+		row.event_type, db_start, logic.to_db(end) if rental else db_start, db_now, exclude=name
+	)
 	if not ctx.specialists:
 		raise BookingError(MSG_NOT_BOOKABLE)
 	chosen = current[0] if ctx.mode == "single" else None
-	offered = [s.id for s in ctx.specialists] if override else _offered(ctx, start, now, chosen)
+	if override:
+		offered = [s.id for s in ctx.specialists]
+	elif rental:
+		offered = _offered_rental(ctx, start, end, now, chosen)
+	else:
+		offered = _offered(ctx, start, now, chosen)
 	if ctx.mode == "collective":
 		ranked = current
 	elif ctx.mode == "single":
@@ -543,7 +570,7 @@ def _reschedule(name, start, by, override, now):
 	if any(name not in ctx.people for name in ranked):  # a specialist that is no longer active
 		raise BookingError(MSG_NOT_BOOKABLE)
 	plans = logic.attempt_plans(ctx.mode, ranked, {name: ctx.capacity(name) for name in ranked})
-	wins = [_window(ctx, plan, db_start) for plan in plans]
+	wins = [_window(ctx, plan, db_start, minutes) for plan in plans]
 	issued = issue_token()
 	with cells.unit_of_work():
 		specs = sorted({n for plan in plans for n, _ in plan})
@@ -576,7 +603,7 @@ def _reschedule(name, start, by, override, now):
 				"end_utc": win[1],
 				"blocked_start_utc": win[2],
 				"blocked_end_utc": win[3],
-				"duration_minutes": ctx.event.duration_minutes,
+				"duration_minutes": int((win[1] - win[0]).total_seconds() // 60),
 				"start_local": start_local,
 				"schedule_zone": ctx.zones[plan[0][0]],
 				"start_utc_offset_minutes": offset,

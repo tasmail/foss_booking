@@ -69,7 +69,7 @@ def foss_booking_slip(name):
 		"start": layout.format_when(logic.aware(start), zone, "UTC", lang),
 		"until": f"{logic.to_local(end, zone):%H:%M}",
 		"guest_start": guest_text,
-		"duration": layout.words(lang)["minutes"].format(n=doc.duration_minutes)
+		"duration": layout.duration_phrase(doc.duration_minutes, layout.words(lang))
 		if doc.duration_minutes
 		else "",
 		"logo": _look(settings)[0],

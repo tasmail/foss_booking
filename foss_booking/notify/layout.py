@@ -97,6 +97,21 @@ def words(language):
 	return STRINGS.get(language) or STRINGS["en"]
 
 
+def duration_phrase(minutes, text):
+	"""The length of a booking in words of `text` (one language of `STRINGS`): `90 min` below a day, as ever; from a
+	day on `2 d 3 h` or `3 d` (a rental can last days)."""
+	if minutes < 1440:
+		return text["minutes"].format(n=minutes)
+	days, rest = divmod(minutes, 1440)
+	hours, minutes = divmod(rest, 60)
+	parts = [text["days"].format(n=days)]
+	if hours:
+		parts.append(text["hours"].format(n=hours))
+	if minutes:
+		parts.append(text["minutes"].format(n=minutes))
+	return " ".join(parts)
+
+
 def zone_label(zone, instant):
 	"""A friendly name of a zone at an instant, never the raw IANA id: the city and the UTC offset, `London, UTC+0`,
 	`Kyiv, UTC+2`, `Kolkata, UTC+5:30`; `UTC` for UTC; the offset alone (`UTC-5`) for an `Etc/` zone."""
@@ -180,7 +195,7 @@ def _summary_rows(summary, kind, language):
 	if _wall(start, mine, fallback) != _wall(start, fallback, fallback) and summary.business_zone:
 		rows.append((label["when_business"], format_when(start, fallback, fallback, language), ""))
 	if summary.duration_minutes:
-		rows.append((label["duration"], text["minutes"].format(n=summary.duration_minutes), ""))
+		rows.append((label["duration"], duration_phrase(summary.duration_minutes, text), ""))
 	if summary.place:
 		link = summary.video_link if summary.video_link.startswith("https://") else ""
 		rows.append((label["place"], summary.place, link if link == summary.place else ""))

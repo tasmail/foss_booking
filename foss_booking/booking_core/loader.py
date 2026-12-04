@@ -17,6 +17,7 @@ from foss_booking.online_booking.preview import (
 	_bookings,
 	_busy,
 	_member,
+	person_schedule,
 )
 from foss_booking.preview_core import base_rules, engine_specialists
 from foss_booking.rules import ENGINE_MODES
@@ -78,7 +79,7 @@ def load_context(event_type, low, high, now, exclude=None):
 	members, people, zones, override = [], {}, {}, {}
 	for row in rows:
 		person = frappe.get_doc("Booking Specialist", row.specialist)
-		schedule = frappe.get_doc("Booking Availability Schedule", person.schedule)
+		schedule = person_schedule(person, settings.business_time_zone)
 		members.append(_member(row, person, schedule, booked[person.name], _busy(person, low, high)))
 		people[person.name] = person
 		zones[person.name] = schedule.time_zone
