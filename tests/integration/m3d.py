@@ -473,8 +473,9 @@ def scenario_zr():
 		R.check(
 			"zr ... all dates in the business zone: the booking at 22:30 UTC on the 27th shows 00:30 on the 28th",
 			one["start"] == "2027-03-28 00:30"
-			and "Europe/Kyiv" in rows["columns"][1]["label"]
-			and "Europe/Kyiv" in rows["message"],
+			and "Kyiv, UTC+2" in rows["columns"][1]["label"]
+			and "Kyiv, UTC+2" in rows["message"]
+			and "Europe/" not in rows["message"] + rows["columns"][1]["label"],
 			(one["start"], rows["message"]),
 		)
 		team = next(r for r in rows["result"] if r["name"] == B["b8"])
