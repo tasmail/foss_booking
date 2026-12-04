@@ -140,7 +140,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-03 00:00:00.000000",
+ "modified": "2026-12-04 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Booking Specialist",
@@ -213,5 +213,6 @@
  "autoname": "field:slug",
  "title_field": "title",
  "search_fields": "title",
- "track_changes": 1
+ "track_changes": 1,
+ "show_title_field_in_link": 1
 }

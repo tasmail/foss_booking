@@ -1,6 +1,62 @@
 # Online Booking (foss_booking)
 
-Online booking for Frappe and ERPNext v15: services, specialists with working hours, a public booking page,
-e-mails with a calendar file, reminders and cancel/reschedule by link. MIT licence.
+Online booking for Frappe and ERPNext v15: customers book a time with a person or a team on a page of your site, and
+the business sees every booking in the Desk. MIT licence.
 
-Status: the skeleton (milestone M0). Nothing is bookable yet; the public pages answer 404 while `Booking Settings` is off.
+## What it does
+
+For customers:
+- a public booking page (default address `/book`) with the services, a month calendar and the free times in the
+  visitor's own time zone, a booking form with the questions of the service, and a booking number;
+- confirmation by e-mail link, a calendar file (.ics) with every booking mail, reminders, and cancel or reschedule by a
+  link in the mail, also without JavaScript (a one-time page that lists the bookings of an address);
+- pages and e-mails in Ukrainian, Russian and English, light and dark, usable on a phone and with a keyboard;
+- an embed for another site (one script tag), the customer's right to download or delete their data.
+
+For staff:
+- services (duration, buffers, minimum notice, price), specialists with working hours, holidays and time off,
+  teams (the customer chooses, round robin, or all at once), questions per service;
+- a double booking is closed in the database, not only in the page;
+- designed e-mails, a Workspace with number cards and charts (the charts use the default brand colour), script reports (bookings, load, upcoming day, lead
+  time, needs attention, cancellations), print formats, a busy-time feed read from a calendar address (ICS), and the
+  usual Frappe REST API, and a webhook payload helper (a fixed set of fields; Frappe's own Webhook DocType can be
+  pointed at it).
+
+## Requirements
+
+Frappe v15. ERPNext is optional (a lead, a customer link and a calendar entry are made when it is installed). No other
+app is needed. Install it from the Apps tab of your site (or `bench get-app` and `bench install-app` on your own
+bench), then open Booking Settings, choose the business time zone and switch Public booking on. Nothing is public
+while that switch is off. "Create demo data" in Booking Settings (a button for a System Manager or a Booking Manager)
+makes a small sample business (it sends no mail); "Remove demo data" deletes it again, and refuses while a real
+booking uses a demo service or specialist. On a live site the demo overwrites the public settings (business name, brand
+colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until removed.
+
+The code is written from scratch for this app; no code of another scheduler or of Webshop is copied.
+User documentation is published with the release (the address is set where the app is listed).
+
+## Not included yet
+
+Payments (a later release), Google and Microsoft calendar connections (only a read-only ICS busy-time feed and the
+calendar file in the mails exist), and SMS. Nothing here claims them.
+
+## Tests
+
+Unit tests (no Frappe, no site):
+
+```
+pip install pytest pytest-cov tomli tzdata
+pytest --cov
+```
+
+Integration tests need a bench with the app installed on a throw-away site (never a site with real data). Copy the
+app to `apps/foss_booking`, `pip install -e apps/foss_booking --no-deps`, add the line `foss_booking` to `sites/apps.txt`, then
+ALWAYS clear the cache before the install (with a warm module cache `install-app` syncs no DocTypes):
+
+```
+bench --site <site> clear-cache
+bench --site <site> install-app foss_booking
+cd sites && ../env/bin/python ../apps/foss_booking/tests/integration/run_all.py <site>
+```
+
+Mail only reaches the Email Queue and is never sent. See `AGENTS.md` for the rules of work in this repository.

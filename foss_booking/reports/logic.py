@@ -38,6 +38,24 @@ def day_bounds(zone_name, first, last):
 	return low.replace(tzinfo=None), high.replace(tzinfo=None)
 
 
+def card(value, fieldtype, report, **route_options):
+	"""The result of a Number Card method: the number, how to show it and the report that the click opens."""
+	result = {
+		"value": value,
+		"fieldtype": fieldtype,
+		"route": ["query-report", report],
+		"route_options": route_options,
+	}
+	if fieldtype == "Percent":
+		result["precision"] = 1  # "6.7%", not "7%"
+	return result
+
+
+def day_counts(counts):
+	"""`(day of the month, total)` per period: a short label that stays readable with thirty bars."""
+	return [(str(c["start"].day), c["total"]) for c in counts]
+
+
 # --- periods -------------------------------------------------------------------------------------------------------
 
 

@@ -28,8 +28,13 @@ def reasons(row):
 
 def columns(zone):
 	return [
-		{"label": _("Booking"), "fieldname": "name", "fieldtype": "Link", "options": "Booking", "width": 150},
-		{"label": _("Start ({0})").format(zone), "fieldname": "start", "fieldtype": "Data", "width": 140},
+		{"label": _("Booking"), "fieldname": "name", "fieldtype": "Link", "options": "Booking", "width": 170},
+		{
+			"label": _("Start ({0})").format(data.zone_text(zone)),
+			"fieldname": "start",
+			"fieldtype": "Data",
+			"width": 170,
+		},
 		{"label": _("Service"), "fieldname": "service", "fieldtype": "Data", "width": 160},
 		{"label": _("Specialist"), "fieldname": "specialists", "fieldtype": "Data", "width": 160},
 		{"label": _("Booker"), "fieldname": "booker", "fieldtype": "Data", "width": 160},

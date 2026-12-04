@@ -15,9 +15,9 @@ BASE = Rules(duration=60, step=60)  # only the schedule and the time off of the 
 def columns():
 	return [
 		{"label": _("Specialist"), "fieldname": "specialist", "fieldtype": "Data", "width": 200},
-		{"label": _("Available (minutes)"), "fieldname": "available", "fieldtype": "Int", "width": 140},
-		{"label": _("Booked (minutes)"), "fieldname": "booked", "fieldtype": "Int", "width": 130},
-		{"label": _("Free (minutes)"), "fieldname": "free", "fieldtype": "Int", "width": 120},
+		{"label": _("Available (min)"), "fieldname": "available", "fieldtype": "Int", "width": 140},
+		{"label": _("Booked (min)"), "fieldname": "booked", "fieldtype": "Int", "width": 130},
+		{"label": _("Free (min)"), "fieldname": "free", "fieldtype": "Int", "width": 120},
 		{"label": _("Load (%)"), "fieldname": "load", "fieldtype": "Float", "precision": 1, "width": 100},
 	]
 
@@ -86,8 +86,8 @@ def execute(filters=None):
 		"data": {
 			"labels": [r["specialist"] for r in result],
 			"datasets": [
-				{"name": _("Available (minutes)"), "values": [r["available"] for r in result]},
-				{"name": _("Booked (minutes)"), "values": [r["booked"] for r in result]},
+				{"name": _("Available (min)"), "values": [r["available"] for r in result]},
+				{"name": _("Booked (min)"), "values": [r["booked"] for r in result]},
 			],
 		},
 		"type": "bar",

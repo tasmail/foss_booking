@@ -13,7 +13,7 @@
    "label": "Bookings by Specialist"
   }
  ],
- "content": "[{\"id\":\"86ec9f1a62\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Today</b></span>\",\"col\":12}},{\"id\":\"b398d378d6\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Bookings Today\",\"col\":3}},{\"id\":\"30290d3991\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Upcoming 7 Days\",\"col\":3}},{\"id\":\"836dc0ecfb\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Needs Attention Count\",\"col\":3}},{\"id\":\"39adeb1492\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"No-show Rate 30 Days\",\"col\":3}},{\"id\":\"abe365847a\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"57274e221c\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Last 30 days</b></span>\",\"col\":12}},{\"id\":\"d7b7eee683\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Bookings per Day\",\"col\":4}},{\"id\":\"b4b8804ab3\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Bookings by Service\",\"col\":4}},{\"id\":\"df1534c72b\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Bookings by Specialist\",\"col\":4}},{\"id\":\"e45941932f\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"308cd5a83a\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Shortcuts</b></span>\",\"col\":12}},{\"id\":\"e7a1e8a97f\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking\",\"col\":3}},{\"id\":\"0615b81308\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Event Type\",\"col\":3}},{\"id\":\"43e6601ac9\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Specialist\",\"col\":3}},{\"id\":\"54275094a0\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Availability Schedule\",\"col\":3}},{\"id\":\"5201dd960c\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Settings\",\"col\":3}},{\"id\":\"72ace7ec0b\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"4719aaa582\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Reports</b></span>\",\"col\":12}},{\"id\":\"f5feee6b14\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking List\",\"col\":3}},{\"id\":\"53af41ea82\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Bookings by Period\",\"col\":3}},{\"id\":\"3996650d0a\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Load by Specialist\",\"col\":3}},{\"id\":\"fd95600730\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Cancellations and No-shows\",\"col\":3}},{\"id\":\"4cf7536183\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Lead Time\",\"col\":3}},{\"id\":\"7473064202\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Upcoming Day List\",\"col\":3}},{\"id\":\"066ac9bb7c\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Needs Attention\",\"col\":3}}]",
+ "content": "[{\"id\":\"86ec9f1a62\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Today</b></span>\",\"col\":12}},{\"id\":\"b398d378d6\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Bookings Today\",\"col\":3}},{\"id\":\"30290d3991\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Upcoming 7 Days\",\"col\":3}},{\"id\":\"836dc0ecfb\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Needs Attention\",\"col\":3}},{\"id\":\"39adeb1492\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"No-show Rate 30 Days\",\"col\":3}},{\"id\":\"abe365847a\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"57274e221c\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Last 30 days</b></span>\",\"col\":12}},{\"id\":\"d7b7eee683\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Bookings per Day\",\"col\":12}},{\"id\":\"b4b8804ab3\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Bookings by Service\",\"col\":12}},{\"id\":\"df1534c72b\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Bookings by Specialist\",\"col\":12}},{\"id\":\"e45941932f\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"308cd5a83a\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Shortcuts</b></span>\",\"col\":12}},{\"id\":\"e7a1e8a97f\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking\",\"col\":3}},{\"id\":\"0615b81308\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Event Type\",\"col\":3}},{\"id\":\"43e6601ac9\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Specialist\",\"col\":3}},{\"id\":\"54275094a0\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Availability Schedule\",\"col\":3}},{\"id\":\"5201dd960c\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Settings\",\"col\":3}},{\"id\":\"72ace7ec0b\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"4719aaa582\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Reports</b></span>\",\"col\":12}},{\"id\":\"f5feee6b14\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking List\",\"col\":3}},{\"id\":\"53af41ea82\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Bookings by Period\",\"col\":3}},{\"id\":\"3996650d0a\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Load by Specialist\",\"col\":3}},{\"id\":\"fd95600730\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Cancellations and No-shows\",\"col\":3}},{\"id\":\"4cf7536183\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Booking Lead Time\",\"col\":3}},{\"id\":\"7473064202\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Upcoming Day List\",\"col\":3}},{\"id\":\"066ac9bb7c\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Needs Attention\",\"col\":3}}]",
  "creation": "2026-12-03 12:00:00.000000",
  "custom_blocks": [],
  "docstatus": 0,
@@ -26,25 +26,25 @@
  "is_hidden": 0,
  "label": "Online Booking",
  "links": [],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-04 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Online Booking",
  "number_cards": [
   {
-   "label": "Bookings today",
+   "label": "Bookings Today",
    "number_card_name": "Bookings Today"
   },
   {
-   "label": "Upcoming 7 days",
+   "label": "Upcoming 7 Days",
    "number_card_name": "Upcoming 7 Days"
   },
   {
-   "label": "Needs attention",
-   "number_card_name": "Needs Attention Count"
+   "label": "Needs Attention",
+   "number_card_name": "Needs Attention"
   },
   {
-   "label": "No-show rate, 30 days",
+   "label": "No-show Rate 30 Days",
    "number_card_name": "No-show Rate 30 Days"
   }
  ],

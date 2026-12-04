@@ -11,17 +11,27 @@ EXTRA = "b.booker_name, b.booker_email, b.booker_phone, b.duration_minutes, b.cr
 
 def columns(zone):
 	return [
-		{"label": _("Booking"), "fieldname": "name", "fieldtype": "Link", "options": "Booking", "width": 150},
-		{"label": _("Start ({0})").format(zone), "fieldname": "start", "fieldtype": "Data", "width": 140},
+		{"label": _("Booking"), "fieldname": "name", "fieldtype": "Link", "options": "Booking", "width": 170},
+		{
+			"label": _("Start ({0})").format(data.zone_text(zone)),
+			"fieldname": "start",
+			"fieldtype": "Data",
+			"width": 170,
+		},
 		{"label": _("Service"), "fieldname": "service", "fieldtype": "Data", "width": 160},
-		{"label": _("Specialist"), "fieldname": "specialists", "fieldtype": "Data", "width": 160},
+		{"label": _("Specialist"), "fieldname": "specialists", "fieldtype": "Data", "width": 200},
 		{"label": _("Booker"), "fieldname": "booker", "fieldtype": "Data", "width": 160},
-		{"label": _("Customer e-mail"), "fieldname": "email", "fieldtype": "Data", "width": 180},
-		{"label": _("Customer phone"), "fieldname": "phone", "fieldtype": "Data", "width": 120},
+		{"label": _("Customer e-mail"), "fieldname": "email", "fieldtype": "Data", "width": 270},
+		{"label": _("Customer phone"), "fieldname": "phone", "fieldtype": "Data", "width": 170},
 		{"label": _("Status"), "fieldname": "status", "fieldtype": "Data", "width": 130},
 		{"label": _("Source"), "fieldname": "source", "fieldtype": "Data", "width": 80},
-		{"label": _("Duration (minutes)"), "fieldname": "duration", "fieldtype": "Int", "width": 90},
-		{"label": _("Created ({0})").format(zone), "fieldname": "created", "fieldtype": "Data", "width": 140},
+		{"label": _("Duration (min)"), "fieldname": "duration", "fieldtype": "Int", "width": 120},
+		{
+			"label": _("Created ({0})").format(data.zone_text(zone)),
+			"fieldname": "created",
+			"fieldtype": "Data",
+			"width": 200,
+		},
 	]
 
 

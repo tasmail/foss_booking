@@ -11,7 +11,7 @@ Acme Studio
 Дата и время: суббота, 27 февраля 2027, 08:00 (London, UTC+0)
 Время в нашем поясе: суббота, 27 февраля 2027, 10:00 (Kyiv, UTC+2)
 Длительность: 30 мин
-Место: Main street 1
+Место проведения: Main street 1
 Номер записи: x7k2-m9qa-4wzd
 
 Управлять записью: https://example.com/book/manage#id=SAMPLE&t=preview

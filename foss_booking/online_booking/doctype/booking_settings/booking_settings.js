@@ -14,6 +14,10 @@ frappe.ui.form.on("Booking Settings", {
 			frm.add_custom_button(__("Preview slots"), () => preview_slots(frm));
 			frm.add_custom_button(__("Preview e-mail"), () => preview_email(frm));
 		}
+		if (frappe.user.has_role("Booking Manager") || frappe.user.has_role("System Manager")) {
+			frm.add_custom_button(__("Create demo data"), () => create_demo(false), __("Demo data"));
+			frm.add_custom_button(__("Remove demo data"), () => remove_demo(), __("Demo data"));
+		}
 	},
 });
 
@@ -115,4 +119,51 @@ function preview_email(frm) {
 	}
 	dialog.show();
 	refresh();
+}
+
+function create_demo(force) {
+	const ask = force
+		? __(
+				"This site already has real bookings. Creating the demo data on a live site overwrites the public settings (business name, brand colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until you remove it. The real bookings stay as they are. Create it anyway?"
+		  )
+		: __("Create a small demo business with services, specialists and sample bookings? It sends no mail.");
+	frappe.confirm(ask, () => {
+		frappe.call({
+			method: "foss_booking.demo.create_demo_data",
+			args: { force: force ? 1 : 0 },
+			freeze: true,
+			callback: (response) => {
+				const result = response.message || {};
+				if (result.status === "refused" && result.reason === "bookings") {
+					create_demo(true);
+				} else if (result.status === "refused") {
+					frappe.msgprint(result.message);
+				} else if (result.status === "exists") {
+					frappe.msgprint(__("The demo data already exists."));
+				} else {
+					frappe.show_alert({ message: __("Demo data created."), indicator: "green" });
+				}
+			},
+		});
+	});
+}
+
+function remove_demo() {
+	frappe.confirm(
+		__("Delete all demo data? The demo bookings, services and specialists are removed and the settings are put back."),
+		() => {
+			frappe.call({
+				method: "foss_booking.demo.remove_demo_data",
+				freeze: true,
+				callback: (response) => {
+					const result = response.message || {};
+					if (result.status === "refused") {
+						frappe.msgprint(result.message);
+					} else {
+						frappe.show_alert({ message: __("Demo data removed."), indicator: "green" });
+					}
+				},
+			});
+		}
+	);
 }

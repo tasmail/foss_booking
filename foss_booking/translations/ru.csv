@@ -159,7 +159,7 @@ Law requires keeping the financial fields,Закон требует хранит
 Lead,Лид
 Lead created by the app,Лид создан приложением
 Links,Связи
-Location,Место
+Location,Место проведения
 Mailed,Письмо отправлено
 Microsoft,Microsoft
 Minimum notice (minutes),Минимальное предупреждение (минут)
@@ -232,7 +232,7 @@ Saturday,Суббота
 Schedule,Расписание
 Schedule time zone,Часовой пояс расписания
 Scopes granted,Предоставленные разрешения
-Seat,Место
+Seat,Номер места
 Seats per slot,Мест на слот
 Select,Выбор
 Sent at,Отправлено
@@ -434,9 +434,7 @@ The text of {kind} must contain the placeholder {placeholder}.,Текст «{kin
 31 days or more,31 день и больше
 8 to 31 days,От 8 до 31 дня
 A public image: it is shown in the header of every e-mail.,Публичное изображение: оно показывается в шапке каждого письма.
-Available (minutes),Доступно (минут)
 Average (days),Среднее (дней)
-Booked (minutes),Забронировано (минут)
 Booking Confirmation Slip,Подтверждение записи (талон)
 Booking Day List,Список записей дня
 Booking Lead Time,Заблаговременность записи
@@ -483,7 +481,7 @@ Start ({0}),Начало ({0})
 The ERPNext link failed,Не удалось связать с ERPNext
 The e-mail was not sent,Письмо не отправлено
 The logo must be a public image: an address starting with https:// or a file of this site.,Логотип должен быть публичным изображением: адрес на https:// или файл этого сайта.
-"The look of the e-mails (and, later, of the public pages). The colour is made readable automatically.",Вид писем (а позже и публичных страниц). Цвет автоматически делается читаемым.
+The look of the booking pages and of the e-mails. The colour is made readable automatically.,Вид страниц записи и писем. Цвет автоматически делается читаемым.
 The time zone rules changed,Изменились правила часового пояса
 Time in your zone,Время в вашем поясе
 To date,До даты
@@ -608,3 +606,25 @@ These buttons work on this page only. Open a booking now: the page cannot be sho
 You have no open bookings.,У вас нет действующих записей.
 Your bookings,Ваши записи
 Ask for a new link,Запросить новую ссылку
+"Create a small demo business with services, specialists and sample bookings? It sends no mail.","Создать небольшой демонстрационный бизнес с услугами, специалистами и образцами записей? Письма не отправляются."
+Create demo data,Создать демонстрационные данные
+"Delete all demo data? The demo bookings, services and specialists are removed and the settings are put back.","Удалить все демонстрационные данные? Демонстрационные записи, услуги и специалисты будут удалены, а настройки возвращены."
+Demo data,Демонстрационные данные
+Demo data created.,Демонстрационные данные созданы.
+Demo data removed.,Демонстрационные данные удалены.
+Remove demo data,Удалить демонстрационные данные
+The demo data already exists.,Демонстрационные данные уже есть.
+This site already has bookings. Create the demo data anyway? The real bookings stay as they are.,На этом сайте уже есть записи. Всё равно создать демонстрационные данные? Настоящие записи останутся как есть.
+Only a System Manager or a Booking Manager can do this.,Это может делать только Системный менеджер или Менеджер записи.
+Bookings Today,Записи сегодня
+Upcoming 7 Days,Ближайшие 7 дней
+No-show Rate 30 Days,Доля неявок за 30 дней
+Available (min),Доступно (мин)
+Booked (min),Занято (мин)
+Free (min),Свободно (мин)
+Duration (min),Длительность (мин)
+"A service, a specialist or a schedule named {name} already exists. The demo data was not created.","Услуга, специалист или расписание с названием {name} уже существует. Демо-данные не созданы."
+Real bookings use the demo services or specialists. The demo data was not removed.,Реальные записи используют демо-услуги или специалистов. Демо-данные не удалены.
+The confirmation was not understood.,Подтверждение не распознано.
+"This site already has real bookings. Creating the demo data on a live site overwrites the public settings (business name, brand colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until you remove it. The real bookings stay as they are. Create it anyway?","На этом сайте уже есть реальные записи. Создание демо-данных на рабочем сайте перезаписывает публичные настройки (название бизнеса, цвет бренда, текст согласия, подвал, контактную почту, язык по умолчанию) и публикует три услуги, доступные для записи, пока вы их не удалите. Реальные записи не меняются. Всё равно создать?"
+The number the customer sees on the booking page and in the mails.,"Номер, который клиент видит на странице записи и в письмах."

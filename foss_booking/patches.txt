@@ -2,3 +2,4 @@
 
 [post_model_sync]
 foss_booking.patches.backfill_created_utc
+foss_booking.patches.rename_needs_attention_card

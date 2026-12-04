@@ -55,7 +55,7 @@ body.fb-embed {
 }
 
 a {
-	color: var(--fb-link);
+	color: var(--fb-brand-text);
 	text-underline-offset: 0.15em;
 }
 
@@ -200,7 +200,7 @@ p {
 
 .fb-embed .fb-lang a,
 .fb-embed .fb-lang .fb-link {
-	color: var(--fb-link);
+	color: var(--fb-brand-text);
 }
 
 .fb-footer {
@@ -438,7 +438,7 @@ legend {
 
 .fb-more summary {
 	cursor: pointer;
-	color: var(--fb-link);
+	color: var(--fb-brand-text);
 	font-size: 0.9rem;
 }
 
@@ -536,7 +536,7 @@ legend {
 	align-items: center;
 	justify-content: center;
 	min-height: 2.75rem;
-	min-width: 2.75rem;
+	min-width: 0;  /* a narrow frame shrinks the day instead of letting it spill over its neighbour */
 	border-radius: var(--fb-radius-md);
 	text-decoration: none;
 	font-variant-numeric: tabular-nums;

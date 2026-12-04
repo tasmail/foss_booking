@@ -28,7 +28,7 @@ def per_day(**kwargs):
 	"""Bookings per day, the last 30 days."""
 	zone, first, last, rows = _last_rows()
 	counts = logic.count_by_period([(r.start_utc, r.status) for r in rows], zone, first, last, "Day")
-	return _chart([(c["label"], c["total"]) for c in counts], _("Bookings"))
+	return _chart(logic.day_counts(counts), _("Bookings"))
 
 
 @frappe.whitelist()

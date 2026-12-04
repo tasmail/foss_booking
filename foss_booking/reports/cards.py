@@ -8,15 +8,6 @@ import frappe
 from foss_booking.reports import data, logic
 
 
-def _card(value, fieldtype, report, **route_options):
-	return {
-		"value": value,
-		"fieldtype": fieldtype,
-		"route": ["query-report", report],
-		"route_options": route_options,
-	}
-
-
 @frappe.whitelist()
 def todays_bookings(filters=None):
 	"""Bookings that start today (business zone) and take the time of a specialist."""
@@ -24,7 +15,7 @@ def todays_bookings(filters=None):
 	day = data.today(zone)
 	low, high = logic.day_bounds(zone, day, day)
 	rows = data.fetch(low, high, statuses=logic.BOOKED)
-	return _card(len(rows), "Int", "Upcoming Day List", date=day.isoformat())
+	return logic.card(len(rows), "Int", "Upcoming Day List", date=day.isoformat())
 
 
 @frappe.whitelist()
@@ -34,7 +25,7 @@ def upcoming_week(filters=None):
 	now = datetime.now(logic.UTC).replace(tzinfo=None)
 	rows = data.fetch(now, now + timedelta(days=7), statuses=logic.OPEN)
 	day = data.today(zone)
-	return _card(
+	return logic.card(
 		len(rows),
 		"Int",
 		"Booking List",
@@ -48,7 +39,7 @@ def needing_attention(filters=None):
 	"""Bookings that need the staff (the report "Needs Attention" with its default range)."""
 	from foss_booking.online_booking.report.needs_attention.needs_attention import attention_rows
 
-	return _card(len(attention_rows(frappe._dict(), data.zone())), "Int", "Needs Attention")
+	return logic.card(len(attention_rows(frappe._dict(), data.zone())), "Int", "Needs Attention")
 
 
 @frappe.whitelist()
@@ -59,7 +50,7 @@ def no_show_rate(filters=None):
 	low, high = logic.day_bounds(zone, first, last)
 	rows = data.fetch(low, high, statuses=("Completed", "No-show"))
 	missed = sum(1 for r in rows if r.status == "No-show")
-	return _card(
+	return logic.card(
 		logic.no_show_rate(len(rows) - missed, missed),
 		"Percent",
 		"Cancellations and No-shows",
