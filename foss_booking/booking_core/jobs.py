@@ -19,13 +19,18 @@ def expire_holds(now=None):
 	if not frappe.db.get_single_value("Booking Settings", "enabled"):
 		return 0
 	now = logic.to_db(now or datetime.now(UTC))
-	names = frappe.db.sql_list(
-		"""select name from `tabBooking` where status in %(holds)s and hold_expires_at < %(now)s
-		order by hold_expires_at limit %(limit)s""",
-		{"holds": logic.HOLDS, "now": now, "limit": BATCH},
+	rows = frappe.db.sql(
+		"""(select name, 0 from `tabBooking` where status in %(holds)s and hold_expires_at < %(now)s
+		order by hold_expires_at limit %(limit)s)
+		union all
+		(select name, 1 from `tabBooking` where status = %(expired)s and owner_pending_since is not null
+		limit %(limit)s)""",  # ONE statement: the holds that are over, and the expired requests nobody was told about
+		{"holds": logic.HOLDS, "expired": logic.EXPIRED, "now": now, "limit": BATCH},
 	)
+	names = [name for name, told in rows if not told]
+	untold = [name for name, told in rows if told]  # another booking's step A expired them first
 	if not names:
-		_announce_expired()  # also the ones another booking's step A expired first
+		_announce(untold)
 		return 0
 
 	def work():
@@ -33,7 +38,13 @@ def expire_holds(now=None):
 			return cells.expire_locked(cells.lock_bookings(names), now)
 
 	expired = cells.retry_deadlock(work)
-	_announce_expired()
+	_announce(
+		untold
+		+ frappe.db.sql_list(
+			"select name from `tabBooking` where name in %(names)s and owner_pending_since is not null",
+			{"names": tuple(expired or [""])},
+		)
+	)
 	if len(names) == BATCH:
 		frappe.enqueue(
 			"foss_booking.booking_core.jobs.expire_holds",
@@ -44,15 +55,12 @@ def expire_holds(now=None):
 	return len(expired)
 
 
-def _announce_expired(limit=50):
+def _announce(names):
 	"""Tell the booker of each rental request that expired while it waited for the owner (`owner_pending_since` is still
-	set on an Expired booking), then clear the marker. One indexed query when there is nothing to tell."""
+	set on an Expired booking), then clear the marker."""
 	from foss_booking.notify import send
 
-	for name in frappe.db.sql_list(
-		"select name from `tabBooking` where status = %(status)s and owner_pending_since is not null limit %(limit)s",
-		{"status": logic.EXPIRED, "limit": limit},
-	):
+	for name in names:
 		send.after_expired(name)
 		frappe.db.set_value("Booking", name, "owner_pending_since", None, update_modified=False)
 		frappe.db.commit()

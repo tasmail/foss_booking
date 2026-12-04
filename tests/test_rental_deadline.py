@@ -78,7 +78,7 @@ def test_the_expiry_job_announces_once_and_the_settings_say_what_the_deadline_is
 	import json
 
 	jobs = read("booking_core/jobs.py")
-	assert "def _announce_expired" in jobs and '"owner_pending_since", None' in jobs
+	assert "def _announce" in jobs and '"owner_pending_since", None' in jobs
 	fields = {
 		f["fieldname"]: f
 		for f in json.loads(read("online_booking/doctype/booking_settings/booking_settings.json"))["fields"]
