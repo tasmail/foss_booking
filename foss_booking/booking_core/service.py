@@ -191,6 +191,7 @@ def _insert_booking(ctx, plan, win, state, booker, answers, source, through):
 		answers=answers,
 		price=event.price,
 		currency=event.currency or None,
+		consent_at=logic.to_db(datetime.now(UTC)),
 	)
 	doc = frappe.get_doc(values)
 	doc.flags.via_core = True

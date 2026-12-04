@@ -24,7 +24,7 @@ FIXED = {
 	"business_name": "Acme Studio",
 	"contact_email": "hello@example.com",
 	"footer_text": "Open Monday to Friday",
-	"brand_colour": "#b3261e",
+	"brand_colour": "",
 	"base": BASE,
 	"zone": "Europe/Kyiv",
 	"now": NOW,
@@ -284,8 +284,8 @@ def test_the_order_of_the_parts_is_header_headline_text_summary_buttons_policy_f
 
 def test_every_text_part_has_a_plain_text_twin_with_the_buttons_as_addresses():
 	text = mail("confirmation", "en").text
-	assert "Manage booking: https://example.com/book/manage?id=SAMPLE&t=preview" in text
-	assert "Cancel booking: https://example.com/book/manage?id=SAMPLE&t=preview&do=cancel" in text
+	assert "Manage booking: https://example.com/book/manage#id=SAMPLE&t=preview" in text
+	assert "Cancel booking: https://example.com/book/manage#id=SAMPLE&t=preview&do=cancel" in text
 	assert "Reschedule booking: " in text and text.rstrip().endswith("Acme Studio.")
 	assert "\n-- \n" in text
 
@@ -392,14 +392,14 @@ def test_without_a_token_only_the_manage_button_is_offered():
 		[],
 		"reminder",
 		["en"],
-		content.text_values("A", "S", "t", "", "B", "Acme", "https://example.com/book/manage?id=1"),
+		content.text_values("A", "S", "t", "", "B", "Acme", "https://example.com/book/manage#id=1"),
 		layout.MailContext(
 			language="en",
 			links=content.build_links(BASE, "book", "1"),
 			own_prefix=PREFIX,
 		),
 	)
-	assert "Manage booking: https://example.com/book/manage?id=1" in built.text
+	assert "Manage booking: https://example.com/book/manage#id=1" in built.text
 	assert "Cancel booking" not in built.text and "Reschedule booking" not in built.text
 
 

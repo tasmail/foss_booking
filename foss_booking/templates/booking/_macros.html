@@ -1,0 +1,64 @@
+{% macro switcher(page) %}
+{% if page.languages|length > 1 %}
+{% if page.state is none %}
+<nav class="fb-lang" aria-label="{{ _('Language') }}">
+	<ul>
+	{% for item in page.languages %}
+		<li>{% if item.current %}<span aria-current="true" lang="{{ item.code }}">{{ item.name }}</span>{% else %}<a href="{{ item.href }}" lang="{{ item.code }}" hreflang="{{ item.code }}" rel="nofollow">{{ item.name }}</a>{% endif %}</li>
+	{% endfor %}
+	</ul>
+</nav>
+{% else %}
+<form class="fb-lang" method="post" action="{{ page.action }}" aria-label="{{ _('Language') }}">
+	{% for key, value in page.state.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+	<ul>
+	{% for item in page.languages %}
+		<li>{% if item.current %}<span aria-current="true" lang="{{ item.code }}">{{ item.name }}</span>{% else %}<button type="submit" name="lang" value="{{ item.code }}" lang="{{ item.code }}" class="fb-link">{{ item.name }}</button>{% endif %}</li>
+	{% endfor %}
+	</ul>
+</form>
+{% endif %}
+{% endif %}
+{% endmacro %}
+
+{% macro summary(view, page) %}
+<dl class="fb-facts">
+	<div><dt>{{ _("Service") }}</dt><dd>{{ view.service }}</dd></div>
+	{% if view.specialist_names %}
+	<div><dt>{{ _("Specialists") if view.specialist_names|length > 1 else _("Specialist") }}</dt><dd>{{ view.specialist_names|join(", ") }}</dd></div>
+	{% endif %}
+	<div><dt>{{ _("Date and time") }}</dt><dd>{{ view.when }}</dd></div>
+	{% if view.when_business %}<div><dt>{{ _("Time in our time zone") }}</dt><dd>{{ view.when_business }}</dd></div>{% endif %}
+	<div><dt>{{ _("Duration") }}</dt><dd>{{ view.duration }}</dd></div>
+	{% if view.number %}<div><dt>{{ _("Booking number") }}</dt><dd class="fb-number">{{ view.number }}</dd></div>{% endif %}
+	{% if view.place %}<div><dt>{{ _("Place") }}</dt><dd>{{ view.place }}</dd></div>{% endif %}
+	<div><dt>{{ _("Status") }}</dt><dd><span class="fb-badge fb-{{ view.badge }}">{{ view.status_text }}</span></dd></div>
+</dl>
+{% endmacro %}
+
+{% macro hidden(state) %}{% for key, value in state.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}{% endmacro %}
+
+{% macro notice(page) %}
+<div class="fb-live" role="status" aria-live="polite" id="fb-status">{% if page.notice %}<p class="fb-note">{{ page.notice }}</p>{% endif %}</div>
+{% if page.error %}<div class="fb-alert" role="alert"><p>{{ page.error }}</p></div>{% endif %}
+{% endmacro %}
+
+{% macro credentials() %}
+<input type="hidden" name="id" value="" data-fb-id>
+<input type="hidden" name="t" value="" data-fb-token>
+<input type="hidden" name="do" value="" data-fb-do>
+{% endmacro %}
+
+{% macro newlink_form(route, lang, values, error="") %}
+<section class="fb-nolink" data-fb-nolink aria-labelledby="fb-nl-h">
+	<h2 id="fb-nl-h">{{ _("Need a new link?") }}</h2>
+	<p>{{ _("Enter the e-mail address of the booking. If it has bookings that are still open, we send a message with a link to them.") }}</p>
+	{% if error %}<div class="fb-alert" role="alert"><p>{{ error }}</p></div>{% endif %}
+	<form class="fb-form" method="post" action="{{ route }}/new-link" novalidate>
+		{{ hidden({"lang": lang}) }}
+		<div class="fb-field"><label for="fb-mail">{{ _("E-mail") }}</label><input id="fb-mail" name="email" type="email" required maxlength="140" autocomplete="email" value="{{ values.email }}"></div>
+		<div class="fb-field"><label for="fb-pid">{{ _("Booking number (optional)") }}</label><input id="fb-pid" name="id" type="text" maxlength="40" autocomplete="off" value="{{ values.id }}" data-fb-newlink-id><p class="fb-help">{{ _("It is in your confirmation e-mail, for example abcd-efgh-ijkl.") }}</p></div>
+		<button class="fb-btn fb-primary" type="submit">{{ _("Send a new link") }}</button>
+	</form>
+</section>
+{% endmacro %}

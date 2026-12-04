@@ -60,6 +60,15 @@ def js_strings():
 	return found
 
 
+def template_strings():
+	"""The first string argument of every `_("...")` or `_('...')` in the Jinja templates of the public pages."""
+	found = set()
+	pattern = re.compile(r"""\b_\(\s*(["'])((?:(?!\1)[^\\]|\\.)*)\1""")
+	for path in sorted(PACKAGE.glob("templates/**/*.html")):
+		found |= {m.group(2) for m in pattern.finditer(path.read_text(encoding="utf-8"))}
+	return found
+
+
 def _load(path):
 	return json.loads(path.read_text(encoding="utf-8"))
 
@@ -91,4 +100,6 @@ def metadata_strings():
 
 
 def all_strings():
-	return doctype_strings() | python_strings() | js_strings() | metadata_strings() | EXTRA
+	return (
+		doctype_strings() | python_strings() | js_strings() | template_strings() | metadata_strings() | EXTRA
+	)

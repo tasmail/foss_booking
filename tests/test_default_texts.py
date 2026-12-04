@@ -28,7 +28,8 @@ def test_placeholders_are_known_and_the_links_are_where_they_belong():
 			assert not {"manage_link", "confirm_link", "start_local", "location"} & set(
 				PLACEHOLDER.findall(body)
 			)
-			assert body.count("\n") == 4  # greeting, sentence, signature
+			# greeting, sentence, signature; the confirmation has no sentence: its headline already says it
+			assert body.count("\n") == (2 if kind == "confirmation" else 4)
 		for kind in ("export_link", "erase_link"):
 			assert "{{ data_link }}" in TEXTS[language][kind][1]
 

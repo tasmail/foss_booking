@@ -1,0 +1,115 @@
+{% extends "booking/base.html" %}
+{% from "booking/_macros.html" import hidden, notice, summary, credentials, newlink_form %}
+{% block content %}
+{% if mode == "confirm" %}
+	{% if result %}{% include "booking/_result.html" %}{% else %}
+	<h1>{{ _("Confirm your booking") }}</h1>
+	{{ notice(page) }}
+	<form class="fb-form" method="post" action="{{ route }}/confirm" data-fb-token-form hidden>
+		<p>{{ _("Press the button to confirm your e-mail address and complete the booking.") }}</p>
+		{{ hidden({"lang": lang}) }}
+		{{ credentials() }}
+		<button type="submit" class="fb-btn fb-primary">{{ _("Confirm booking") }}</button>
+	</form>
+	<p class="fb-note" data-fb-nolink>{{ _("Open the link from your e-mail to confirm the booking. If it does not work (for example when JavaScript is off), ask for a new link below.") }}</p>
+	{{ newlink_form(route, lang, values) }}
+	{% endif %}
+{% elif mode == "manage" and not view %}
+	<h1>{{ _("Your booking") }}</h1>
+	{{ notice(page) }}
+	<form class="fb-form" method="post" action="{{ route }}/manage" data-fb-token-form data-fb-auto hidden>
+		{{ hidden({"lang": lang}) }}
+		{{ credentials() }}
+		<button type="submit" class="fb-btn fb-primary">{{ _("Open my booking") }}</button>
+	</form>
+	<p class="fb-note" data-fb-nolink>{{ _("Open the link from your e-mail to see your booking. If it does not work (for example when JavaScript is off), ask for a new link below.") }}</p>
+	{{ newlink_form(route, lang, values) }}
+{% elif mode == "manage" %}
+	{% set state = {"id": view.public_id, "t": view.token, "lang": lang} %}
+	<h1>{% if view.status == "Cancelled" %}{{ _("Your booking is cancelled") }}{% else %}{{ _("Your booking") }}{% endif %}</h1>
+	{{ notice(page) }}
+	{{ summary(view, page) }}
+	{% if view.policy and (view.can_cancel or view.can_move) %}<p class="fb-note">{{ view.policy }}</p>{% endif %}
+	{% if action == "cancel" %}
+	<section class="fb-confirm" aria-labelledby="fb-cancel-h">
+		<h2 id="fb-cancel-h">{{ _("Cancel this booking?") }}</h2>
+		<form method="post" action="{{ route }}/manage" class="fb-actions">
+			{{ hidden(state) }}
+			<button class="fb-btn fb-danger" type="submit" name="do" value="cancel_confirm">{{ _("Yes, cancel the booking") }}</button>
+			<button class="fb-btn" type="submit" name="do" value="">{{ _("Keep the booking") }}</button>
+		</form>
+	</section>
+	{% elif action == "reschedule" %}
+	<section aria-labelledby="fb-move-h">
+		<h2 id="fb-move-h">{{ _("Choose a new time") }}</h2>
+		{% include "booking/_picker.html" %}
+		<form id="fb-move" method="post" action="{{ route }}/manage" class="fb-actions">
+			{{ hidden(state) }}
+			<input type="hidden" name="do" value="reschedule_confirm">
+			<button class="fb-btn fb-primary" type="submit">{{ _("Move the booking") }}</button>
+			<button class="fb-btn" type="submit" name="do" value="">{{ _("Keep the booking") }}</button>
+		</form>
+	</section>
+	{% else %}
+	<div class="fb-actions">
+		{% if view.can_move %}<form method="post" action="{{ route }}/manage">{{ hidden(state) }}<button class="fb-btn fb-primary" type="submit" name="do" value="reschedule">{{ _("Reschedule") }}</button></form>{% endif %}
+		{% if view.can_cancel %}<form method="post" action="{{ route }}/manage">{{ hidden(state) }}<button class="fb-btn fb-danger" type="submit" name="do" value="cancel">{{ _("Cancel booking") }}</button></form>{% endif %}
+		{% if view.can_calendar %}<form method="post" action="{{ route }}/manage">{{ hidden(state) }}<button class="fb-btn" type="submit" name="do" value="ics">{{ _("Add to calendar") }}</button></form>{% endif %}
+		<button class="fb-btn fb-print" type="button" data-fb-print>{{ _("Print") }}</button>
+	</div>
+	{% if view.status in ("Cancelled", "Expired") %}
+	<p><a class="fb-btn fb-primary" href="{{ route }}/{{ view.slug }}?lang={{ lang }}">{{ _("Book again") }}</a></p>
+	{% endif %}
+	<details class="fb-data">
+		<summary>{{ _("My data") }}</summary>
+		<p>{{ _("You can ask for a copy of your data or ask us to delete it. We will send a message with a link to your e-mail address.") }}</p>
+		<form method="post" action="{{ route }}/manage" class="fb-actions">
+			{{ hidden(state) }}
+			<button class="fb-btn" type="submit" name="do" value="export">{{ _("Send me my data") }}</button>
+			<button class="fb-btn" type="submit" name="do" value="erase">{{ _("Delete my data") }}</button>
+		</form>
+	</details>
+	{% endif %}
+{% elif mode == "link" %}
+	<h1>{{ _("Get a new link") }}</h1>
+	{% if answer %}
+	<p role="status">{{ answer }}</p>
+	{% else %}
+	{{ newlink_form(route, lang, values, page.error) }}
+	{% endif %}
+{% elif mode == "bookings" %}
+	<h1>{{ _("Your bookings") }}</h1>
+	{% if views is none %}
+	<p>{{ _("Press the button to see your open bookings. Each one is shown once, with a button that opens it. The links from earlier e-mails stop working.") }}</p>
+	<form class="fb-form" method="post" action="{{ action_url }}">
+		{{ hidden({"lang": lang}) }}
+		<button class="fb-btn fb-primary" type="submit">{{ _("Show my bookings") }}</button>
+	</form>
+	{% elif not views %}
+	<p role="status">{{ _("You have no open bookings.") }}</p>
+	{% else %}
+	<p class="fb-note">{{ _("These buttons work on this page only. Open a booking now: the page cannot be shown again.") }}</p>
+	{% for view in views %}
+	<section class="fb-card-booking" aria-label="{{ view.service }}">
+		{{ summary(view, page) }}
+		<div class="fb-actions">
+			{% if view.hold %}<form method="post" action="{{ route }}/confirm">{{ hidden({"id": view.public_id, "t": view.token, "lang": lang}) }}<button class="fb-btn fb-primary" type="submit">{{ _("Confirm booking") }}</button></form>{% endif %}
+			<form method="post" action="{{ route }}/manage">{{ hidden({"id": view.public_id, "t": view.token, "lang": lang}) }}<button class="fb-btn{{ '' if view.hold else ' fb-primary' }}" type="submit">{{ _("Open booking") }}</button></form>
+		</div>
+	</section>
+	{% endfor %}
+	{% endif %}
+{% elif mode == "data" %}
+	{% if answer %}
+	<h1>{{ heading }}</h1>
+	<p role="status">{{ answer }}</p>
+	{% else %}
+	<h1>{{ heading }}</h1>
+	<p>{{ intro }}</p>
+	<form class="fb-form" method="post" action="{{ action_url }}">
+		{{ hidden({"lang": lang}) }}
+		<button class="fb-btn fb-primary{{ ' fb-danger' if danger }}" type="submit">{{ button }}</button>
+	</form>
+	{% endif %}
+{% endif %}
+{% endblock %}

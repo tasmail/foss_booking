@@ -50,6 +50,7 @@ class Summary:
 	duration_minutes: int = 0
 	place: str = ""
 	video_link: str = ""  # an https address of the owner's video room: the only place link that is clickable
+	number: str = ""  # the booking number in its readable form (`abcd-efgh-ijkl`)
 
 
 @dataclass(frozen=True)
@@ -98,12 +99,16 @@ def words(language):
 
 def zone_label(zone, instant):
 	"""A friendly name of a zone at an instant, never the raw IANA id: the city and the UTC offset, `London, UTC+0`,
-	`Kyiv, UTC+2`, `Kolkata, UTC+5:30`; `UTC` for UTC."""
+	`Kyiv, UTC+2`, `Kolkata, UTC+5:30`; `UTC` for UTC; the offset alone (`UTC-5`) for an `Etc/` zone."""
 	if zone.key == "UTC":
 		return "UTC"
 	minutes = int(instant.astimezone(zone).utcoffset().total_seconds() // 60)
 	sign, minutes = ("+" if minutes >= 0 else "-"), abs(minutes)
 	offset = f"UTC{sign}{minutes // 60}" + (f":{minutes % 60:02d}" if minutes % 60 else "")
+	if zone.key.startswith(
+		"Etc/"
+	):  # `Etc/GMT+5` is a fixed offset, not a place: the offset alone is the label
+		return offset if minutes else "UTC"
 	return f"{zone.key.rsplit('/', 1)[-1].replace('_', ' ')}, {offset}"
 
 
@@ -179,6 +184,8 @@ def _summary_rows(summary, kind, language):
 	if summary.place:
 		link = summary.video_link if summary.video_link.startswith("https://") else ""
 		rows.append((label["place"], summary.place, link if link == summary.place else ""))
+	if summary.number:
+		rows.append((label["number"], summary.number, ""))
 	return rows
 
 

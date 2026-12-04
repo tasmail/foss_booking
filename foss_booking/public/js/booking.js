@@ -1,0 +1,469 @@
+/* Online Booking: the script of the public pages. Plain JavaScript, no library, no external request.
+   The pages work without it; it adds the picker without a reload, the time zone of the visitor, the form without a
+   page change, messages next to the fields, the link fragment (id and token never go to the server in a URL) and the
+   height message of the embed. */
+(function () {
+	"use strict";
+	var root = document.documentElement;
+	root.classList.add("fb-js");
+
+	var T = {};
+	try {
+		T = JSON.parse(document.getElementById("fb-i18n").textContent);
+	} catch (error) {
+		T = {};
+	}
+	var body = document.body;
+	var api = body.getAttribute("data-fb-api") || "";
+	var embedded = body.classList.contains("fb-embed");
+
+	function say(text) {
+		var region = document.getElementById("fb-status");
+		if (region) {
+			region.textContent = text || "";
+		}
+	}
+
+	function query(values) {
+		var pairs = [];
+		Object.keys(values).forEach(function (key) {
+			if (values[key]) {
+				pairs.push(encodeURIComponent(key) + "=" + encodeURIComponent(values[key]));
+			}
+		});
+		return pairs.join("&");
+	}
+
+	/* --- links with a fragment: #id=..&t=..&do=.. ---------------------------------------------------------------- */
+
+	function takeFragment() {
+		var data = {};
+		var raw = window.location.hash.replace(/^#/, "");
+		if (!raw) {
+			return data;
+		}
+		raw.split("&").forEach(function (pair) {
+			var parts = pair.split("=");
+			if (parts[0]) {
+				try {
+					data[parts[0]] = decodeURIComponent(parts.slice(1).join("="));
+				} catch (error) {
+					data[parts[0]] = "";
+				}
+			}
+		});
+		// the token leaves the address bar and the history at once
+		if (window.history && window.history.replaceState) {
+			window.history.replaceState(null, "", window.location.pathname + window.location.search);
+		}
+		return data;
+	}
+
+	function tokenForms() {
+		var form = document.querySelector("[data-fb-token-form]");
+		if (!form) {
+			return;
+		}
+		var data = takeFragment();
+		if (!data.id) {
+			return;
+		}
+		var number = document.querySelector("[data-fb-newlink-id]");
+		if (number && !number.value) {
+			number.value = data.id;
+		}
+		if (!data.t) {
+			return;
+		}
+		form.querySelector("[data-fb-id]").value = data.id;
+		form.querySelector("[data-fb-token]").value = data.t;
+		form.querySelector("[data-fb-do]").value = data.do || "";
+		form.hidden = false;
+		Array.prototype.forEach.call(document.querySelectorAll("[data-fb-nolink]"), function (node) {
+			node.hidden = true;
+		});
+		if (form.hasAttribute("data-fb-auto")) {
+			form.submit();
+		}
+	}
+
+	/* --- the picker ------------------------------------------------------------------------------------------------ */
+
+	function picker() {
+		return document.querySelector("[data-fb-picker]");
+	}
+
+	function currentParams(extra) {
+		var box = picker();
+		var filter = document.querySelector("[data-fb-filter]");
+		var values = {
+			slug: box.getAttribute("data-slug"),
+			lang: box.getAttribute("data-lang"),
+			specialist: box.getAttribute("data-specialist"),
+			tz: box.getAttribute("data-tz"),
+			form: box.getAttribute("data-form")
+		};
+		if (filter) {
+			var specialist = filter.querySelector("[name=specialist]");
+			var zone = filter.querySelector("[name=tz]");
+			values.specialist = specialist ? specialist.value : values.specialist;
+			values.tz = zone ? zone.value : values.tz;
+		}
+		Object.keys(extra || {}).forEach(function (key) {
+			values[key] = extra[key];
+		});
+		return values;
+	}
+
+	/* one tab stop in the calendar (the selected day, else the first); the arrow keys move inside it */
+	function roving(active) {
+		var days = Array.prototype.slice.call(document.querySelectorAll(".fb-day[data-fb-day]"));
+		if (!days.length) {
+			return;
+		}
+		var keep = active || document.querySelector(".fb-day.is-selected") || days[0];
+		days.forEach(function (link) {
+			link.setAttribute("tabindex", link === keep ? "0" : "-1");
+		});
+	}
+
+	function swapPicker(html, focus) {
+		var box = picker();
+		var holder = document.createElement("div");
+		holder.innerHTML = html;
+		var fresh = holder.firstElementChild;
+		box.parentNode.replaceChild(fresh, box);
+		var zone = document.querySelector("[data-fb-tz-field]");
+		if (zone) {
+			zone.value = fresh.getAttribute("data-tz");
+		}
+		var select = document.querySelector("[data-fb-tz]");
+		if (select) {  // the select follows the name the server settled on (a renamed zone, or one not in the short list)
+			var wanted = fresh.getAttribute("data-tz");
+			var have = Array.prototype.filter.call(select.options, function (option) {
+				return option.value === wanted;
+			})[0];
+			if (!have) {
+				have = document.createElement("option");
+				have.value = wanted;
+				have.textContent = fresh.getAttribute("data-zone-label") || wanted;
+				select.insertBefore(have, select.firstChild);
+			}
+			if (have.hasAttribute("data-js") && fresh.getAttribute("data-zone-label")) {
+				have.textContent = fresh.getAttribute("data-zone-label");  // "Bangkok, UTC+7", not the raw name
+			}
+			select.value = wanted;
+			Array.prototype.forEach.call(select.querySelectorAll("option[data-js]"), function (option) {
+				if (option.value !== wanted) {
+					option.parentNode.removeChild(option);
+				}
+			});
+		}
+		var wrap = document.querySelector("[data-fb-book-wrap]");
+		if (wrap) {
+			wrap.hidden = !fresh.querySelector(".fb-slot");
+		}
+		roving();
+		var target = null;
+		if (focus === "month") {
+			target = fresh.querySelector(".fb-month");
+		} else if (focus === "slots") {
+			target = fresh.querySelector(".fb-slots legend");
+		}
+		if (target) {
+			target.setAttribute("tabindex", "-1");
+			target.focus();
+		}
+	}
+
+	function loadPicker(extra, focus) {
+		var box = picker();
+		if (!box) {
+			return Promise.resolve();
+		}
+		say(T.loading);
+		box.setAttribute("aria-busy", "true");
+		return window
+			.fetch(api + "slots?" + query(currentParams(extra)), { credentials: "same-origin", headers: { Accept: "application/json" } })
+			.then(function (response) {
+				return response.json().then(function (data) {
+					return { ok: response.ok, data: data.message || data };
+				});
+			})
+			.then(function (result) {
+				box.removeAttribute("aria-busy");
+				say("");
+				if (result.ok && result.data.html) {
+					swapPicker(result.data.html, focus);
+				} else {
+					say(T.error);
+				}
+			})
+			.catch(function () {
+				box.removeAttribute("aria-busy");
+				say(T.network);
+			});
+	}
+
+	document.addEventListener("click", function (event) {
+		var link = event.target.closest && event.target.closest("a[data-fb-month], a[data-fb-day], button[data-fb-month], button[data-fb-day]");
+		if (!link || !picker() || event.metaKey || event.ctrlKey || event.shiftKey || event.button) {
+			return;
+		}
+		event.preventDefault();
+		if (link.hasAttribute("data-fb-month") && link.hasAttribute("data-fb-day")) {
+			loadPicker({ month: link.getAttribute("data-fb-month"), day: link.getAttribute("data-fb-day") }, "slots");
+		} else if (link.hasAttribute("data-fb-day")) {
+			loadPicker({ month: picker().getAttribute("data-month"), day: link.getAttribute("data-fb-day") }, "slots");
+		} else {
+			loadPicker({ month: link.getAttribute("data-fb-month"), day: "" }, "month");
+		}
+	});
+
+	document.addEventListener("change", function (event) {
+		if (event.target.hasAttribute && event.target.hasAttribute("data-fb-refresh") && picker()) {
+			loadPicker({ month: "", day: "" }, "month");
+		}
+	});
+
+	/* the arrow keys move between the days that have free times; Page Up and Page Down change the month */
+	document.addEventListener("keydown", function (event) {
+		var day = event.target.closest && event.target.closest(".fb-day[data-fb-day]");
+		if (!day) {
+			return;
+		}
+		if (event.key === "PageUp" || event.key === "PageDown") {
+			var month = document.querySelector('.fb-nav[data-fb-dir="' + (event.key === "PageUp" ? "prev" : "next") + '"]');
+			if (month) {
+				event.preventDefault();
+				month.click();
+			}
+			return;
+		}
+		var steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+		var cells = Array.prototype.slice.call(document.querySelectorAll(".fb-grid td"));
+		var here = cells.indexOf(day.parentNode);
+		var found = null;
+		if (event.key in steps) {
+			for (var index = here + steps[event.key]; index >= 0 && index < cells.length; index += steps[event.key]) {
+				found = cells[index].querySelector("[data-fb-day]");
+				if (found) {
+					break;
+				}
+			}
+		} else if (event.key === "Home" || event.key === "End") {
+			var days = Array.prototype.slice.call(document.querySelectorAll(".fb-day[data-fb-day]"));
+			found = event.key === "Home" ? days[0] : days[days.length - 1];
+		} else {
+			return;
+		}
+		event.preventDefault();
+		if (found) {
+			roving(found);
+			found.focus();
+		}
+	});
+
+	function detectZone() {
+		var select = document.querySelector("[data-fb-tz]");
+		if (!select || /(^|&|\?)tz=/.test(window.location.search)) {
+			return;
+		}
+		var zone = "";
+		try {
+			zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+		} catch (error) {
+			zone = "";
+		}
+		if (!/^[A-Za-z0-9_+\/-]{1,64}$/.test(zone) || select.value === zone) {
+			return;
+		}
+		var known = Array.prototype.some.call(select.options, function (option) {
+			return option.value === zone;
+		});
+		if (!known) {
+			var option = document.createElement("option");
+			option.value = zone;
+			option.setAttribute("data-js", "1");
+			option.textContent = zone.replace(/_/g, " ");
+			select.insertBefore(option, select.firstChild);
+		}
+		select.value = zone;
+		loadPicker({ tz: zone, month: "", day: "" }, "");
+	}
+
+	/* --- the booking form -------------------------------------------------------------------------------------------- */
+
+	function bookForm() {
+		var form = document.querySelector("[data-fb-book]");
+		if (!form) {
+			return;
+		}
+		var errorBox = form.querySelector("[data-fb-error]");
+		var button = form.querySelector("[data-fb-submit]");
+
+		function clearErrors() {
+			errorBox.hidden = true;
+			errorBox.textContent = "";
+			Array.prototype.forEach.call(document.querySelectorAll(".fb-err[data-js]"), function (node) {
+				node.parentNode.removeChild(node);
+			});
+			Array.prototype.forEach.call(form.querySelectorAll("[aria-invalid]"), function (node) {
+				node.removeAttribute("aria-invalid");
+				node.removeAttribute("aria-describedby");
+			});
+		}
+
+		/* a message next to the field, tied to it with aria-describedby */
+		function mark(field, text) {
+			var id = "fb-err-" + (field.name || "x").replace(/[^a-z0-9_-]/gi, "");
+			var note = document.createElement("p");
+			note.className = "fb-err";
+			note.id = id;
+			note.setAttribute("data-js", "1");
+			note.textContent = text;
+			var holder = field.closest(".fb-field") || field.parentNode;
+			holder.appendChild(note);
+			field.setAttribute("aria-invalid", "true");
+			field.setAttribute("aria-describedby", id);
+		}
+
+		function validate() {
+			var first = null;
+			var fields = form.querySelectorAll("input[required], select[required], textarea[required]");
+			Array.prototype.forEach.call(fields, function (field) {
+				var bad = "";
+				if (field.type === "checkbox") {
+					bad = field.checked ? "" : field.name === "consent" ? T.v_consent : T.v_required;
+				} else if (!field.value.trim()) {
+					bad = T.v_required;
+				} else if (field.type === "email" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(field.value.trim())) {
+					bad = T.v_email;
+				}
+				if (bad) {
+					mark(field, bad);
+					first = first || field;
+				}
+			});
+			if (!document.querySelector("input[name=start]:checked")) {
+				var slots = document.querySelector("[data-fb-slots-live]");
+				if (slots) {
+					var note = document.createElement("p");
+					note.className = "fb-err";
+					note.setAttribute("data-js", "1");
+					note.id = "fb-err-start";
+					note.textContent = T.v_slot;
+					slots.appendChild(note);
+					var radio = document.querySelector("input[name=start]");
+					if (radio) {
+						radio.setAttribute("aria-describedby", "fb-err-start");
+						radio.setAttribute("aria-invalid", "true");
+						first = first || radio;
+					}
+				}
+			}
+			return first;
+		}
+
+		function fail(text, field) {
+			button.disabled = false;
+			button.textContent = T.book || button.textContent;
+			var target = field ? form.elements[field] : null;
+			if (target && target.nodeType === 1) {
+				mark(target, text);
+				target.focus();
+				return;
+			}
+			errorBox.textContent = text;
+			errorBox.hidden = false;
+			errorBox.setAttribute("tabindex", "-1");
+			errorBox.focus();
+		}
+
+		form.addEventListener("submit", function (event) {
+			if (!window.FormData || !window.fetch) {
+				return;
+			}
+			clearErrors();
+			event.preventDefault();
+			var first = validate();
+			if (first) {
+				first.focus();
+				return;
+			}
+			var data = new window.FormData(form);
+			if (embedded) {
+				data.set("embed", "1");
+			}
+			button.disabled = true;
+			button.textContent = T.sending || "";
+			window
+				.fetch(api + "book", { method: "POST", body: new window.URLSearchParams(data), credentials: "same-origin", headers: { Accept: "application/json" } })
+				.then(function (response) {
+					return response.json().then(function (data2) {
+						return { ok: response.ok, status: response.status, data: data2.message || data2 };
+					});
+				})
+				.then(function (result) {
+					if (result.ok && result.data.html) {
+						var flow = document.querySelector("[data-fb-flow]");
+						flow.innerHTML = result.data.html;
+						var shown = flow.querySelector("[data-fb-result]");
+						if (shown) {
+							shown.focus();
+						}
+						window.scrollTo(0, 0);
+						return;
+					}
+					var info = result.data || {};
+					if (info.ts && form.elements.ts) {
+						form.elements.ts.value = info.ts;  // a fresh stamp: the form can be sent again at once
+					}
+					if (info.html && picker()) {
+						swapPicker(info.html, "slots");
+					}
+					fail(info.error || T.error, info.field && info.field !== "start" ? info.field : "");
+				})
+				.catch(function () {
+					fail(T.network, "");
+				});
+		});
+	}
+
+	/* --- the height of the embed ----------------------------------------------------------------------------------- */
+
+	function reportHeight() {
+		if (!embedded || window.parent === window) {
+			return;
+		}
+		var origins = (body.getAttribute("data-fb-origins") || "").split(" ").filter(Boolean);
+		var last = 0;
+		function send() {
+			var height = Math.ceil(document.documentElement.getBoundingClientRect().height);
+			if (height === last) {
+				return;
+			}
+			last = height;
+			origins.forEach(function (origin) {
+				window.parent.postMessage({ type: "foss_booking:height", height: height }, origin);
+			});
+		}
+		send();
+		if (window.ResizeObserver) {
+			new window.ResizeObserver(send).observe(document.documentElement);
+		}
+		window.addEventListener("load", send);
+	}
+
+	document.addEventListener("click", function (event) {
+		if (event.target.closest && event.target.closest("[data-fb-print]")) {
+			window.print();
+		}
+	});
+
+	tokenForms();
+	roving();
+	detectZone();
+	bookForm();
+	reportHeight();
+})();

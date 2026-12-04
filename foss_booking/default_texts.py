@@ -27,7 +27,7 @@ TEXTS = {
 		),
 		"confirmation": (
 			"Your booking is confirmed",
-			"Hello {{ booker_name }},\n\nYour booking is confirmed.\n\n{{ business_name }}",
+			"Hello {{ booker_name }},\n\n{{ business_name }}",
 		),
 		"erase_link": (
 			"Confirm the deletion of your data",
@@ -115,7 +115,7 @@ TEXTS = {
 		),
 		"confirmation": (
 			"Ваша запись подтверждена",
-			"Здравствуйте, {{ booker_name }}!\n\nВаша запись подтверждена.\n\n{{ business_name }}",
+			"Здравствуйте, {{ booker_name }}!\n\n{{ business_name }}",
 		),
 		"erase_link": (
 			"Подтвердите удаление ваших данных",
@@ -210,7 +210,7 @@ TEXTS = {
 		),
 		"confirmation": (
 			"Ваш запис підтверджено",
-			"Вітаємо, {{ booker_name }}!\n\nВаш запис підтверджено.\n\n{{ business_name }}",
+			"Вітаємо, {{ booker_name }}!\n\n{{ business_name }}",
 		),
 		"erase_link": (
 			"Підтвердіть видалення ваших даних",

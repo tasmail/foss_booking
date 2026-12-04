@@ -173,7 +173,6 @@ No free slots on this day.,На этот день свободных слото�
 No-show,Не явился
 Nonce hash,Хеш одноразового кода
 None,Нет
-Notes,Заметки
 Notifications,Уведомления
 Notify the specialist,Уведомлять специалиста
 "One option per line, for the answer type Select.","Один вариант на строку, для типа ответа «Выбор»."
@@ -502,3 +501,110 @@ Footer text (Ukrainian),Текст в подвале письма (на укра
 The logo file is too large; use an image of at most 1 MB.,Файл логотипа слишком большой; используйте изображение до 1 МБ.
 "The logo must be a PNG, JPG, GIF or WEBP image; mail programs do not show SVG.","Логотип должен быть изображением PNG, JPG, GIF или WEBP; почтовые программы не показывают SVG."
 Duration,Длительность
+Add to calendar,Добавить в календарь
+Allow search engines to index the list of services,Разрешить поисковым системам индексировать список услуг
+Being checked by the business,Проверяется бизнесом
+Book,Записаться
+Book an appointment,Онлайн-запись
+Booking number,Номер записи
+Cancel this booking?,Отменить эту запись?
+Check your e-mail,Проверьте почту
+Choose a day with free times.,Выберите день со свободным временем.
+Choose a new time,Выберите новое время
+Choose a time,Выбрать время
+Choose a time first.,Сначала выберите время.
+Choose a time on {0},Выберите время: {0}
+Choose another time,Выбрать другое время
+Comment,Комментарий
+Confirm booking,Подтвердить запись
+Confirm your booking,Подтвердите запись
+Delete my data,Удалить мои данные
+Did not come,Не пришёл
+Download,Скачать
+Download my data,Скачать мои данные
+E-mail,Эл. почта
+Get a new link,Получить новую ссылку
+I agree to the processing of my data for this booking.,Я согласен на обработку моих данных для этой записи.
+Keep the booking,Оставить запись
+Leave this field empty,Оставьте это поле пустым
+Loading times...,Загрузка времени…
+Manage booking,Управлять записью
+Move the booking,Перенести запись
+My data,Мои данные
+Next month,Следующий месяц
+Off by default: the booking pages are not offered to search engines. The pages of a booking link are never indexed.,По умолчанию выключено: страницы записи не предлагаются поисковым системам. Страницы по ссылке из письма не индексируются никогда.
+Open my booking,Открыть мою запись
+Open the booking page,Открыть страницу записи
+Please agree to the terms to continue.,"Чтобы продолжить, согласитесь с условиями."
+Press the button to confirm your e-mail address and complete the booking.,"Нажмите кнопку, чтобы подтвердить адрес эл. почты и завершить запись."
+Press the button to delete the data we keep about your bookings. Your future bookings will be cancelled. This cannot be undone.,"Нажмите кнопку, чтобы удалить данные о ваших записях. Будущие записи будут отменены. Это нельзя отменить."
+Press the button to download a copy of the data we keep about your bookings. The link works only once.,"Нажмите кнопку, чтобы скачать копию данных о ваших записях. Ссылка работает только один раз."
+Previous month,Предыдущий месяц
+Print,Печать
+Privacy policy,Политика конфиденциальности
+Reschedule,Перенести
+Send a new link,Отправить новую ссылку
+Send me my data,Отправить мне мои данные
+Sending...,Отправка…
+Show times,Показать время
+Skip to the content,Перейти к содержимому
+Some parts of this page work better with JavaScript turned on.,Часть этой страницы работает лучше с включённым JavaScript.
+Something went wrong,Что-то пошло не так
+Something went wrong. Please try again.,Что-то пошло не так. Попробуйте ещё раз.
+Terms,Условия
+The booking form could not be loaded here. Open the page in a new window.,Форму записи здесь не удалось загрузить. Откройте страницу в новом окне.
+The booking is waiting for the business to approve it. You will get a message when it is decided.,"Запись ожидает одобрения. Вы получите сообщение, когда решение будет принято."
+The booking system could not answer. Please try again in a moment.,Система записи не смогла ответить. Попробуйте через минуту.
+The business time zone is {0}.,Часовой пояс бизнеса: {0}.
+The connection failed. Please try again.,Соединение не удалось. Попробуйте ещё раз.
+The form could not be sent. Please reload the page and try again.,Форму не удалось отправить. Перезагрузите страницу и попробуйте ещё раз.
+There are no free times at the moment. Please check again later.,Сейчас свободного времени нет. Загляните позже.
+There are no services to book at the moment.,Сейчас нет услуг для записи.
+This link is not valid or is no longer valid.,Эта ссылка недействительна или больше не действует.
+This page does not exist.,Этой страницы не существует.
+This page is not available,Эта страница недоступна
+Time in our time zone,Время по нашему поясу
+Times are shown in {0}.,Время показано в поясе {0}.
+Waiting for confirmation,Ожидает подтверждения
+Waiting for payment,Ожидает оплаты
+We also sent this link to your e-mail.,Мы также отправили эту ссылку на вашу почту.
+"We sent a message to your address. Open it and confirm the booking within {0} minutes, or the time will be released.","Мы отправили письмо на ваш адрес. Откройте его и подтвердите запись в течение {0} мин, иначе время будет освобождено."
+With: {0},Специалисты: {0}
+"Yes, cancel the booking","Да, отменить запись"
+You can ask for a copy of your data or ask us to delete it. We will send a message with a link to your e-mail address.,Вы можете попросить копию ваших данных или их удаление. Мы отправим письмо со ссылкой на ваш адрес эл. почты.
+Your booking,Ваша запись
+Your booking is cancelled,Ваша запись отменена
+Your booking is confirmed,Ваша запись подтверждена
+Your booking is moved. We sent the new details to your e-mail.,Ваша запись перенесена. Мы отправили новые данные на вашу почту.
+Your details,Ваши данные
+Your request is received,Ваш запрос получен
+Your time zone,Ваш часовой пояс
+{0}: {1} free times,{0}: свободных мест — {1}
+{slug} is used by the booking pages; choose another address part.,{slug} используется страницами записи; выберите другую часть адреса.
+Back to the booking page,Назад на страницу записи
+Book again,Записаться снова
+Booking number (optional),Номер записи (необязательно)
+"Enter the e-mail address of the booking. If it has bookings that are still open, we send a message with a link to them.","Введите адрес эл. почты, указанный в записи. Если по нему есть действующие записи, мы отправим письмо со ссылкой на них."
+"It is in your confirmation e-mail, for example abcd-efgh-ijkl.","Он есть в письме-подтверждении, например abcd-efgh-ijkl."
+More,Подробнее
+Need a new link?,Нужна новая ссылка?
+Next available day: {0},Ближайший свободный день: {0}
+"Open the link from your e-mail to confirm the booking. If it does not work (for example when JavaScript is off), ask for a new link below.","Чтобы подтвердить запись, откройте ссылку из письма. Если она не работает (например, выключен JavaScript), запросите новую ниже."
+"Open the link from your e-mail to see your booking. If it does not work (for example when JavaScript is off), ask for a new link below.","Чтобы увидеть свою запись, откройте ссылку из письма. Если она не работает (например, выключен JavaScript), запросите новую ниже."
+Other time zone...,Другой часовой пояс…
+Please correct the marked fields.,Исправьте отмеченные поля.
+Please fill in this field.,Заполните это поле.
+There are no free times in this month.,В этом месяце свободного времени нет.
+Too many attempts. Please try again later.,Слишком много попыток. Попробуйте позже.
+We sent the details and the link to manage the booking to your e-mail.,Мы отправили подробности и ссылку для управления записью на вашу почту.
+Notes,Заметки
+"If this address has bookings that are still open, we have sent a message with a link to them.","Если по этому адресу есть действующие записи, мы отправили письмо со ссылкой на них."
+Open booking,Открыть запись
+"Press the button to see your open bookings. Each one is shown once, with a button that opens it. The links from earlier e-mails stop working.","Нажмите кнопку, чтобы увидеть свои действующие записи. Каждая показана один раз, с кнопкой, которая её открывает. Ссылки из прежних писем перестанут действовать."
+Show my bookings,Показать мои записи
+The form was open for too long. Please check your details and send it again.,Форма была открыта слишком долго. Проверьте данные и отправьте её ещё раз.
+"The site already has a page at /{route}. While Online Booking is on, the booking pages win and that page cannot be reached. Choose another public address, or remove that page.","На сайте уже есть страница по адресу /{route}. Пока онлайн-запись включена, страницы записи имеют приоритет, и та страница недоступна. Выберите другой публичный адрес или удалите ту страницу."
+These buttons work on this page only. Open a booking now: the page cannot be shown again.,Эти кнопки действуют только на этой странице. Откройте запись сейчас: страницу нельзя показать второй раз.
+You have no open bookings.,У вас нет действующих записей.
+Your bookings,Ваши записи
+Ask for a new link,Запросить новую ссылку

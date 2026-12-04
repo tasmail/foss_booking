@@ -1,0 +1,18 @@
+{% extends "booking/base.html" %}
+{% block content %}
+<h1>{{ _("Book an appointment") }}</h1>
+{% if services %}
+<ul class="fb-cards">
+	{% for item in services %}
+	<li class="fb-card">
+		<h2><a href="{{ item.href }}">{{ item.title }}</a></h2>
+		{% if item.description %}<p>{{ item.description }}</p>{% endif %}
+		<p class="fb-meta">{{ item.duration }}{% if item.price %} &middot; {{ item.price }}{% endif %}</p>
+		<a class="fb-btn" href="{{ item.href }}">{{ _("Choose a time") }}</a>
+	</li>
+	{% endfor %}
+</ul>
+{% else %}
+<p class="fb-note">{{ _("There are no services to book at the moment.") }}</p>
+{% endif %}
+{% endblock %}

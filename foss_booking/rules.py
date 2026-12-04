@@ -43,10 +43,19 @@ PLACEHOLDERS = (
 	"confirm_link",
 	"data_link",
 )
-RESERVED_ROUTES = frozenset(
+OLD_RESERVED_ROUTES = frozenset(
 	"""admin api app assets cart checkout desk error files login logout me method orders private products
 	public search signup socket.io update-password website""".split()  # noqa: SIM905
 )
+ADDED_ROUTES = frozenset(  # reserved since M4: an install that already uses one is warned, not stopped
+	"""contact about message list printview 404 unsubscribe rss robots sitemap complete-signup qrcode billing apps
+	book-appointment all-products shop-by-category support lms home index blog help privacy-policy terms
+	personal-data-download-request personal-data-deletion-request update-profile sitemap.xml robots.txt""".split()  # noqa: SIM905
+)
+RESERVED_ROUTES = OLD_RESERVED_ROUTES | ADDED_ROUTES
+RESERVED_SLUGS = frozenset(
+	{"confirm", "manage", "embed", "my-data", "my-bookings", "new-link"}
+)  # paths of the public pages
 DAY = 24 * 60
 LANGUAGES = ("uk", "ru", "en")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -93,6 +102,7 @@ MSG_NO_SCHEDULE = "Choose a schedule for the specialist."
 MSG_TIME_OFF_ORDER = "A time off must end after it starts."
 MSG_SLUG = "The address part {slug} may use only lower-case letters, digits and single hyphens."
 MSG_SLUG_EMPTY = "Enter the address part (slug); it cannot be made from this title."
+MSG_SLUG_RESERVED = "{slug} is used by the booking pages; choose another address part."
 MSG_NEEDS_ZONE = "Choose the business time zone before the public pages are opened."
 MSG_REMINDER = "A reminder must be a positive number of minutes before the start, and each one only once."
 MSG_DATA_LINK_REQUIRED = "The text of {kind} must contain the placeholder {placeholder}."
@@ -112,6 +122,10 @@ MSG_TEMPLATE = (
 MSG_SLUG_CHANGED = "The address part cannot be changed after the first save."
 MSG_ROUTE_EMPTY = "Enter the public address."
 MSG_ROUTE_RESERVED = "{route} is reserved by the site; choose another public address."
+MSG_ROUTE_SHADOWS = (
+	"The site already has a page at /{route}. While Online Booking is on, the booking pages win and that page cannot "
+	"be reached. Choose another public address, or remove that page."
+)
 MSG_URL = "{url} is not a web address starting with http:// or https://."
 MSG_COLOUR = "{colour} is not a colour like #b3261e."
 MSG_LOGO = "The logo must be a public image: an address starting with https:// or a file of this site."
@@ -352,9 +366,15 @@ def check_email_texts(rows):
 _ORIGIN = re.compile(r"https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?", re.IGNORECASE)
 
 
+def port_ok(origin):
+	"""A port in an origin is 1 to 65535 (the pattern alone allows five digits)."""
+	port = origin.rsplit(":", 1)[1] if re.search(r":[0-9]+$", origin) else None
+	return port is None or 1 <= int(port) <= 65535
+
+
 def check_origin(origin):
 	"""A site address of scheme, host and optional port, without a path (it feeds `frame-ancestors`)."""
-	if not _ORIGIN.fullmatch(origin or ""):
+	if not _ORIGIN.fullmatch(origin or "") or not port_ok(origin):
 		raise RuleError(MSG_ORIGIN, origin=origin)
 
 
@@ -376,6 +396,8 @@ def check_slug(slug):
 		raise RuleError(MSG_SLUG_EMPTY)
 	if not _SLUG.fullmatch(slug):
 		raise RuleError(MSG_SLUG, slug=slug)
+	if slug in RESERVED_SLUGS:
+		raise RuleError(MSG_SLUG_RESERVED, slug=slug)
 
 
 def check_booking_times(start, end, blocked_start=None, blocked_end=None, seat=1, status=None, duration=0):

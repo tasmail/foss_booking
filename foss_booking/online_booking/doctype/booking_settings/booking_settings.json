@@ -9,6 +9,7 @@
   "business_name",
   "business_time_zone",
   "public_route",
+  "allow_indexing",
   "general_col",
   "languages_offered",
   "default_language",
@@ -95,6 +96,13 @@
    "fieldtype": "Data",
    "label": "Public address",
    "default": "book"
+  },
+  {
+   "default": "0",
+   "description": "Off by default: the booking pages are not offered to search engines. The pages of a booking link are never indexed.",
+   "fieldname": "allow_indexing",
+   "fieldtype": "Check",
+   "label": "Allow search engines to index the list of services"
   },
   {
    "fieldname": "general_col",

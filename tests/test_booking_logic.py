@@ -278,6 +278,7 @@ def test_the_booker_is_cleaned():
 		"time_zone": "",
 		"language": "uk",
 		"notes": "",
+		"consent": False,
 	}
 	with pytest.raises(BookingError) as caught:
 		logic.check_booker({"name": " ", "email": "a@b.co"})
@@ -360,6 +361,14 @@ def test_the_booking_stores_the_hash_of_the_token_never_the_token():
 	issued, row = values()
 	assert row["token_hash"] == issued.token_hash == hash_token(issued.token)
 	assert issued.token not in str(row) and issued.token != row["token_hash"]
+
+
+def test_the_consent_moment_is_on_the_row_only_when_the_booker_agreed():
+	stamp = D + timedelta(minutes=1)
+	assert values(consent_at=stamp)[1].get("consent_at") is None  # no consent given: nothing is stored
+	agreed = {**BOOKER, "consent": True}
+	assert values(booker=agreed, consent_at=stamp)[1]["consent_at"] == stamp
+	assert "consent_at" not in values(booker=agreed)[1]
 
 
 def test_the_booking_row_carries_the_instant_and_the_intent():

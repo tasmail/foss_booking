@@ -184,22 +184,37 @@ def render_mail(rows, kind, chain, values, own_prefix=None):
 # --- links -------------------------------------------------------------------------------------------------------
 
 
+def display_id(public_id):
+	"""The booking number in a readable, copy-friendly form: `abcd-efgh-ijkl` (the stored id has no hyphens)."""
+	text = str(public_id or "")
+	return "-".join(text[i : i + 4] for i in range(0, len(text), 4))
+
+
+def normalise_id(text):
+	"""The stored form of a booking number typed or pasted by a person: lower case, letters and digits only."""
+	return re.sub(r"[^a-z0-9]", "", str(text or "").lower())[:40]
+
+
+def fragment(public_id, token=None, action=""):
+	"""The fragment of a link to a public page: `#id=..&t=..[&do=..]`. A fragment never reaches a server log or a
+	`Referer` header, so the token stays out of every log; the page script moves it into a form (a POST)."""
+	pairs = [("id", public_id)] + ([("t", token)] if token else []) + ([("do", action)] if action else [])
+	return "#" + urlencode(pairs, quote_via=quote)
+
+
 def build_links(base, route, public_id, token=None):
-	"""The addresses of the public pages (placeholders until M4 builds them): `/<route>/manage?id=..&t=..` and its
-	`do=cancel` and `do=reschedule` forms, and `/<route>/confirm?id=..&t=..`. Without a token (a reminder, a notice
-	to the staff) the manage address carries only the id and `confirm_link` is empty: the page offers a new link."""
+	"""The addresses of the public pages: `/<route>/manage#id=..&t=..` and its `do=cancel` and `do=reschedule`
+	forms, and `/<route>/confirm#id=..&t=..`. Without a token (a reminder, a notice to the staff) the manage address
+	carries only the id and `confirm_link` is empty: the page offers a new link."""
 	root = f"{base.rstrip('/')}/{route.strip('/')}"
-	query = {"id": public_id}
-	if token:
-		query["t"] = token
-	manage = f"{root}/manage?{urlencode(query, quote_via=quote)}"
+	manage = f"{root}/manage{fragment(public_id, token)}"
 	if not token:
 		return {"manage_link": manage, "confirm_link": "", "cancel_link": "", "reschedule_link": ""}
 	return {
 		"manage_link": manage,
-		"confirm_link": f"{root}/confirm?{urlencode(query, quote_via=quote)}",
-		"cancel_link": f"{manage}&do=cancel",
-		"reschedule_link": f"{manage}&do=reschedule",
+		"confirm_link": f"{root}/confirm{fragment(public_id, token)}",
+		"cancel_link": f"{root}/manage{fragment(public_id, token, 'cancel')}",
+		"reschedule_link": f"{root}/manage{fragment(public_id, token, 'reschedule')}",
 	}
 
 
@@ -208,6 +223,12 @@ def build_data_link(base, route, kind, nonce):
 	`/<route>/my-data/erase/<nonce>` (`erase_link`). Opening it changes nothing; the page sends the POST."""
 	step = "download" if kind == "export_link" else "erase"
 	return f"{base.rstrip('/')}/{route.strip('/')}/my-data/{step}/{quote(nonce, safe='')}"
+
+
+def build_bookings_link(base, route, nonce):
+	"""The page address of the "your bookings" mail: `/<route>/my-bookings/<nonce>`. Opening it changes nothing; the
+	page sends the POST that renews the links of the bookings and shows them once."""
+	return f"{base.rstrip('/')}/{route.strip('/')}/my-bookings/{quote(nonce, safe='')}"
 
 
 def ics_description(plain, language, links):
