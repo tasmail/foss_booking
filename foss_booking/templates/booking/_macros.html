@@ -52,7 +52,7 @@
 {% macro newlink_form(route, lang, values, error="") %}
 <section class="fb-nolink" data-fb-nolink aria-labelledby="fb-nl-h">
 	<h2 id="fb-nl-h">{{ _("Need a new link?") }}</h2>
-	<p>{{ _("Enter the e-mail address of the booking. If it has bookings that are still open, we send a new link for each of them.") }}</p>
+	<p>{{ _("Enter the e-mail address of the booking. If it has bookings that are still open, we send a message with a link to them.") }}</p>
 	{% if error %}<div class="fb-alert" role="alert"><p>{{ error }}</p></div>{% endif %}
 	<form class="fb-form" method="post" action="{{ route }}/new-link" novalidate>
 		{{ hidden({"lang": lang}) }}

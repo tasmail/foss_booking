@@ -225,6 +225,12 @@ def build_data_link(base, route, kind, nonce):
 	return f"{base.rstrip('/')}/{route.strip('/')}/my-data/{step}/{quote(nonce, safe='')}"
 
 
+def build_bookings_link(base, route, nonce):
+	"""The page address of the "your bookings" mail: `/<route>/my-bookings/<nonce>`. Opening it changes nothing; the
+	page sends the POST that renews the links of the bookings and shows them once."""
+	return f"{base.rstrip('/')}/{route.strip('/')}/my-bookings/{quote(nonce, safe='')}"
+
+
 def ics_description(plain, language, links):
 	"""The DESCRIPTION of the invitation: the rendered mail text, and the cancel and reschedule addresses (labelled
 	in the booker's language) when the mail carries a live link."""

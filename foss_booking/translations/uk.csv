@@ -560,7 +560,6 @@ The connection failed. Please try again.,З’єднання не вдалося
 The form could not be sent. Please reload the page and try again.,Форму не вдалося надіслати. Перезавантажте сторінку й спробуйте ще раз.
 There are no free times at the moment. Please check again later.,Наразі вільного часу немає. Зазирніть пізніше.
 There are no services to book at the moment.,Наразі немає послуг для запису.
-This form has expired. Please reload the page and try again.,Термін дії форми минув. Перезавантажте сторінку й спробуйте ще раз.
 This link is not valid or is no longer valid.,Це посилання недійсне або вже не діє.
 This page does not exist.,Цієї сторінки не існує.
 This page is not available,Ця сторінка недоступна
@@ -585,14 +584,13 @@ Your time zone,Ваш часовий пояс
 Back to the booking page,Назад до сторінки запису
 Book again,Записатися знову
 Booking number (optional),Номер запису (необов’язково)
-"Enter the e-mail address of the booking. If it has bookings that are still open, we send a new link for each of them.","Введіть адресу ел. пошти, вказану в записі. Якщо за нею є чинні записи, ми надішлемо нове посилання для кожного з них."
-"If this address has bookings that are still open, we have sent a new link for each of them.","Якщо за цією адресою є чинні записи, ми надіслали нове посилання для кожного з них."
+"Enter the e-mail address of the booking. If it has bookings that are still open, we send a message with a link to them.","Введіть адресу ел. пошти, вказану в записі. Якщо за нею є чинні записи, ми надішлемо листа з посиланням на них."
 "It is in your confirmation e-mail, for example abcd-efgh-ijkl.","Він є в листі-підтвердженні, наприклад abcd-efgh-ijkl."
 More,Докладніше
 Need a new link?,Потрібне нове посилання?
 Next available day: {0},Найближчий вільний день: {0}
-Open the link from your e-mail to confirm the booking.,"Щоб підтвердити запис, відкрийте посилання з листа."
-Open the link from your e-mail to see your booking.,"Щоб побачити свій запис, відкрийте посилання з листа."
+"Open the link from your e-mail to confirm the booking. If it does not work (for example when JavaScript is off), ask for a new link below.","Щоб підтвердити запис, відкрийте посилання з листа. Якщо воно не працює (наприклад, вимкнено JavaScript), запросіть нове нижче."
+"Open the link from your e-mail to see your booking. If it does not work (for example when JavaScript is off), ask for a new link below.","Щоб побачити свій запис, відкрийте посилання з листа. Якщо воно не працює (наприклад, вимкнено JavaScript), запросіть нове нижче."
 Other time zone...,Інший часовий пояс…
 Please correct the marked fields.,Виправте позначені поля.
 Please fill in this field.,Заповніть це поле.
@@ -600,3 +598,12 @@ There are no free times in this month.,Цього місяця вільного 
 Too many attempts. Please try again later.,Забагато спроб. Спробуйте пізніше.
 We sent the details and the link to manage the booking to your e-mail.,Ми надіслали подробиці та посилання для керування записом на вашу пошту.
 Notes,Примітки
+"If this address has bookings that are still open, we have sent a message with a link to them.","Якщо за цією адресою є чинні записи, ми надіслали листа з посиланням на них."
+Open booking,Відкрити запис
+"Press the button to see your open bookings. Each one is shown once, with a button that opens it. The links from earlier e-mails stop working.","Натисніть кнопку, щоб побачити свої чинні записи. Кожен показано один раз, з кнопкою, що його відкриває. Посилання з попередніх листів перестануть діяти."
+Show my bookings,Показати мої записи
+The form was open for too long. Please check your details and send it again.,Форма була відкрита надто довго. Перевірте дані й надішліть її ще раз.
+"The site already has a page at /{route}. While Online Booking is on, the booking pages win and that page cannot be reached. Choose another public address, or remove that page.","На сайті вже є сторінка за адресою /{route}. Поки онлайн-запис увімкнено, сторінки запису мають перевагу, і та сторінка недоступна. Оберіть іншу публічну адресу або видаліть ту сторінку."
+These buttons work on this page only. Open a booking now: the page cannot be shown again.,Ці кнопки діють лише на цій сторінці. Відкрийте запис зараз: сторінку не можна показати вдруге.
+You have no open bookings.,У вас немає чинних записів.
+Your bookings,Ваші записи

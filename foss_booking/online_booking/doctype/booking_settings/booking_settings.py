@@ -2,9 +2,11 @@ import frappe
 from frappe.model.document import Document
 
 from foss_booking.rules import (
+	ADDED_ROUTES,
 	LIMITS,
 	MSG_NEEDS_ZONE,
 	MSG_ROUTE_RESERVED,
+	MSG_ROUTE_SHADOWS,
 	RuleError,
 	check_brand_colour,
 	check_default_language,
@@ -19,6 +21,7 @@ from foss_booking.rules import (
 	check_url,
 	check_zone,
 )
+from foss_booking.shadow import site_resolves
 from foss_booking.utils import label, rule_errors
 
 NOT_NEGATIVE = (  # the rest of the counts; the ones in LIMITS have their own ceilings
@@ -34,6 +37,21 @@ NOT_NEGATIVE = (  # the rest of the counts; the ones in LIMITS have their own ce
 
 
 class BookingSettings(Document):
+	def check_public_route(self):
+		"""A changed address must be free: not reserved and not a page of the site. An address that is already in use
+		only warns (an existing install must keep saving): the booking pages win over the site's page."""
+		changed = self.is_new() or self.has_value_changed("public_route")
+		try:
+			check_route(self.public_route)
+		except RuleError as error:
+			if changed or self.public_route not in ADDED_ROUTES:
+				raise
+			warn(error.template, **error.params)
+		if site_resolves(self.public_route):
+			if changed:
+				raise RuleError(MSG_ROUTE_RESERVED, route=self.public_route)
+			warn(MSG_ROUTE_SHADOWS, route=self.public_route)
+
 	def validate(self):
 		with rule_errors():
 			if self.business_time_zone:
@@ -51,9 +69,7 @@ class BookingSettings(Document):
 				check_minutes(label(self, name), self.get(name))
 			check_reminders([row.minutes_before for row in self.reminder_offsets])
 			check_email_texts([(row.kind, row.language, row.subject, row.body) for row in self.email_texts])
-			check_route(self.public_route)
-			if (self.is_new() or self.has_value_changed("public_route")) and site_resolves(self.public_route):
-				raise RuleError(MSG_ROUTE_RESERVED, route=self.public_route)
+			self.check_public_route()
 			check_brand_colour(self.brand_colour)
 			check_logo(
 				self.logo, self.logo and frappe.db.get_value("File", {"file_url": self.logo}, "file_size")
@@ -64,15 +80,6 @@ class BookingSettings(Document):
 				check_origin(row.origin)
 
 
-def site_resolves(route):
-	"""Whether the site already answers the path with a page of its own (a `www` page, a web page, a web form, a
-	redirect, a document route): such a route would hide that page, so it is refused. The check runs only when the route
-	changes, so it never sees this app's own renderer answering the route it already has."""
-	from frappe.website.page_renderers.not_found_page import NotFoundPage
-	from frappe.website.path_resolver import PathResolver
-
-	try:
-		_endpoint, renderer = PathResolver(route).resolve()
-	except Exception:  # noqa: BLE001 - a path that cannot even be resolved is free
-		return False
-	return not isinstance(renderer, NotFoundPage)
+def warn(template, **params):
+	"""A message in the Desk that does not stop the save."""
+	frappe.msgprint(frappe._(template).format(**params), indicator="orange", alert=True)

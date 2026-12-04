@@ -560,7 +560,6 @@ The connection failed. Please try again.,Соединение не удалос�
 The form could not be sent. Please reload the page and try again.,Форму не удалось отправить. Перезагрузите страницу и попробуйте ещё раз.
 There are no free times at the moment. Please check again later.,Сейчас свободного времени нет. Загляните позже.
 There are no services to book at the moment.,Сейчас нет услуг для записи.
-This form has expired. Please reload the page and try again.,Срок действия формы истёк. Перезагрузите страницу и попробуйте ещё раз.
 This link is not valid or is no longer valid.,Эта ссылка недействительна или больше не действует.
 This page does not exist.,Этой страницы не существует.
 This page is not available,Эта страница недоступна
@@ -585,14 +584,13 @@ Your time zone,Ваш часовой пояс
 Back to the booking page,Назад на страницу записи
 Book again,Записаться снова
 Booking number (optional),Номер записи (необязательно)
-"Enter the e-mail address of the booking. If it has bookings that are still open, we send a new link for each of them.","Введите адрес эл. почты, указанный в записи. Если по нему есть действующие записи, мы отправим новую ссылку для каждой из них."
-"If this address has bookings that are still open, we have sent a new link for each of them.","Если по этому адресу есть действующие записи, мы отправили новую ссылку для каждой из них."
+"Enter the e-mail address of the booking. If it has bookings that are still open, we send a message with a link to them.","Введите адрес эл. почты, указанный в записи. Если по нему есть действующие записи, мы отправим письмо со ссылкой на них."
 "It is in your confirmation e-mail, for example abcd-efgh-ijkl.","Он есть в письме-подтверждении, например abcd-efgh-ijkl."
 More,Подробнее
 Need a new link?,Нужна новая ссылка?
 Next available day: {0},Ближайший свободный день: {0}
-Open the link from your e-mail to confirm the booking.,"Чтобы подтвердить запись, откройте ссылку из письма."
-Open the link from your e-mail to see your booking.,"Чтобы увидеть свою запись, откройте ссылку из письма."
+"Open the link from your e-mail to confirm the booking. If it does not work (for example when JavaScript is off), ask for a new link below.","Чтобы подтвердить запись, откройте ссылку из письма. Если она не работает (например, выключен JavaScript), запросите новую ниже."
+"Open the link from your e-mail to see your booking. If it does not work (for example when JavaScript is off), ask for a new link below.","Чтобы увидеть свою запись, откройте ссылку из письма. Если она не работает (например, выключен JavaScript), запросите новую ниже."
 Other time zone...,Другой часовой пояс…
 Please correct the marked fields.,Исправьте отмеченные поля.
 Please fill in this field.,Заполните это поле.
@@ -600,3 +598,12 @@ There are no free times in this month.,В этом месяце свободно
 Too many attempts. Please try again later.,Слишком много попыток. Попробуйте позже.
 We sent the details and the link to manage the booking to your e-mail.,Мы отправили подробности и ссылку для управления записью на вашу почту.
 Notes,Заметки
+"If this address has bookings that are still open, we have sent a message with a link to them.","Если по этому адресу есть действующие записи, мы отправили письмо со ссылкой на них."
+Open booking,Открыть запись
+"Press the button to see your open bookings. Each one is shown once, with a button that opens it. The links from earlier e-mails stop working.","Нажмите кнопку, чтобы увидеть свои действующие записи. Каждая показана один раз, с кнопкой, которая её открывает. Ссылки из прежних писем перестанут действовать."
+Show my bookings,Показать мои записи
+The form was open for too long. Please check your details and send it again.,Форма была открыта слишком долго. Проверьте данные и отправьте её ещё раз.
+"The site already has a page at /{route}. While Online Booking is on, the booking pages win and that page cannot be reached. Choose another public address, or remove that page.","На сайте уже есть страница по адресу /{route}. Пока онлайн-запись включена, страницы записи имеют приоритет, и та страница недоступна. Выберите другой публичный адрес или удалите ту страницу."
+These buttons work on this page only. Open a booking now: the page cannot be shown again.,Эти кнопки действуют только на этой странице. Откройте запись сейчас: страницу нельзя показать второй раз.
+You have no open bookings.,У вас нет действующих записей.
+Your bookings,Ваши записи

@@ -288,12 +288,21 @@ def test_the_theme_and_the_text_helpers():
 def test_the_finished_booking_address_is_signed_and_bound_to_the_service():
 	from foss_booking.pages import logic
 
-	value = logic.sign_done("secret", "haircut", "hold", 1800000000)
-	assert logic.check_done("secret", value, "haircut") == ("hold", 1800000000)
+	value = logic.sign_done("secret", "haircut", "hold", 1800000000, "abcd2345wxyz")
+	assert logic.check_done("secret", value, "haircut") == ("hold", 1800000000, "abcd2345wxyz")
 	assert logic.check_done("secret", value, "massage") is None
 	assert logic.check_done("other", value, "haircut") is None
 	assert logic.check_done("secret", value.replace("hold", "ok", 1), "haircut") is None
-	for broken in (None, "", "x", "hold.1.2.3", "bad.1." + "0" * 32, "hold." + "9" * 30 + ".0"):
+	assert logic.check_done("secret", value.replace("abcd2345wxyz", "other"), "haircut") is None
+	for broken in (
+		None,
+		"",
+		"x",
+		"hold.1.2",
+		"bad.1..x",
+		"hold." + "9" * 30 + ".a." + "0" * 32,
+		"hold.1.A.x",
+	):
 		assert logic.check_done("secret", broken, "haircut") is None
 
 
@@ -309,3 +318,19 @@ def test_the_short_list_of_zones_has_only_real_zones_and_the_current_one_is_kept
 	assert {"Asia/Kathmandu", "Europe/Kyiv"} <= {name for name, _label in rows} and len(rows) <= len(
 		logic.COMMON_ZONES
 	) + 2
+
+
+def test_the_default_danger_tone_is_far_from_the_default_brand_in_hue_and_keeps_contrast():
+	import colorsys
+
+	from foss_booking.design import tokens
+
+	def hue(colour):
+		r, g, b = (c / 255 for c in tokens.parse_hex(colour))
+		return colorsys.rgb_to_hls(r, g, b)[0] * 360
+
+	defaults = tokens.default_tokens()
+	for mode in ("light", "dark"):
+		gap = abs(hue(defaults[mode]["brand"]) - hue(defaults[mode]["danger"]))
+		assert min(gap, 360 - gap) >= 25, (mode, gap)
+	assert not tokens.failing_pairs(defaults)

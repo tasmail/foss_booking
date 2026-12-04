@@ -45,6 +45,7 @@ scheduler_events = {
 		"*/10 * * * *": ["foss_booking.notify.reminders.send_reminders"],
 	},
 	"daily": [
+		"foss_booking.shadow.warn_if_shadowed",
 		"foss_booking.notify.purge.purge_mail_bodies",
 		"foss_booking.privacy.jobs.purge_old_data",
 		"foss_booking.booking_core.tzrecheck.recheck_future_bookings",

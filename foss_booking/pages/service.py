@@ -33,6 +33,7 @@ from foss_booking.engine.tokens import issue_token
 from foss_booking.engine.tz import UTC, load_zone
 from foss_booking.notify import content, layout, send
 from foss_booking.pages import logic
+from foss_booking.privacy import logic as privacy_logic
 from foss_booking.privacy import service as privacy
 from foss_booking.rules import RuleError
 
@@ -49,7 +50,10 @@ LIMITS = {  # kind: (requests, seconds) per client address
 	"data": (10, 3600),
 }
 REQUESTABLE = (booking_logic.PENDING_CONFIRMATION, booking_logic.CONFIRMED)
-LINKS_PER_REQUEST = 3  # a new-link request renews and mails at most this many open bookings of an address
+LISTED_BOOKINGS = (
+	10  # the "your bookings" page renews and shows at most this many open bookings of an address
+)
+LINKS_TTL = 24 * 3600  # the one-time address of the "your bookings" mail works for one day
 FIELDS = {  # the message of a refused booking -> the form field it is about
 	MSG_NAME: "name",
 	MSG_EMAIL: "email",
@@ -424,7 +428,9 @@ def _book(form, embed):
 		raise refused
 	reason = logic.check_stamp(secret(), form.get("ts"), event.name, time.time())
 	if reason == "expired":
-		raise PublicError(400, _("This form has expired. Please reload the page and try again."), "expired")
+		raise PublicError(
+			400, _("The form was open for too long. Please check your details and send it again."), "expired"
+		)
 	if reason:
 		raise refused
 	limited("book")
@@ -613,8 +619,7 @@ def reschedule(public_id, token, start, lang):
 
 def request_new_link(public_id, email, lang):
 	"""`send me a new link`: the SAME answer and the same work whatever the address and the number are. The request only
-	checks the format, counts and queues a job; the job finds the open bookings of the address (the number is
-	optional and narrows them to one) and mails a new link for each, up to `LINKS_PER_REQUEST`."""
+	checks the format, counts and queues a job. Nothing is renewed here or in the job."""
 	limited("link")
 	try:
 		digest = booking_logic.email_hash(email, secret_salt())
@@ -630,7 +635,7 @@ def request_new_link(public_id, email, lang):
 	)
 	return {
 		"message": _(
-			"If this address has bookings that are still open, we have sent a new link for each of them."
+			"If this address has bookings that are still open, we have sent a message with a link to them."
 		)
 	}
 
@@ -641,39 +646,76 @@ def secret_salt():
 	return get_encryption_key()
 
 
-def process_link_request(public_id, email_hash, language=None):
-	"""The job of `request_new_link`. For the open future bookings of the address (all, or the one numbered) it replaces
-	the token (the old link dies) and mails the new link. Nothing is counted or changed when nothing matches, so
-	guessing numbers or addresses can neither use up the daily cap of someone else nor kill a link. Returns the
-	number of bookings that got a link."""
+def open_bookings(email_hash, public_id=""):
+	"""The open future bookings of an address (or the one numbered), soonest first; nothing is changed."""
 	filters = {"booker_email_hash": email_hash, "status": ["in", REQUESTABLE]}
 	if public_id:
 		filters["public_id"] = public_id
 	rows = frappe.get_all(
 		"Booking",
 		filters=filters,
-		fields=["name", "status", "hold_expires_at", "end_utc", "erasure_status"],
+		fields=[
+			"name",
+			"status",
+			"hold_expires_at",
+			"end_utc",
+			"erasure_status",
+			"booker_email",
+			"booker_name",
+		],
 		order_by="start_utc",
 	)
 	now = _now_db()
-	rows = [
+	return [
 		row
 		for row in rows
 		if get_datetime(row.end_utc) > now and row.erasure_status not in ("Erased", "Erasing")
-	][:LINKS_PER_REQUEST]
+	][:LISTED_BOOKINGS]
+
+
+def _links_key(nonce_hash):
+	return f"foss_booking:links:{nonce_hash}"
+
+
+def process_link_request(public_id, email_hash, language=None):
+	"""The job of `request_new_link`: when the address has open bookings and its daily mail cap allows, ONE mail with
+	ONE one-time address (only its hash is kept, in the cache, for a day). No token is renewed and no booking is
+	changed, so a stranger who types somebody's address can cause at most one mail and loses nothing for the owner.
+	Nothing is counted when nothing matches. Returns the number of mails queued."""
+	rows = open_bookings(email_hash, public_id)
 	if not rows:
 		return 0
 	cap = settings().max_mails_per_recipient_per_day or 6
 	if not hit("link", subject=f"mail:{email_hash}", limit=cap, seconds=24 * 3600):
 		return 0
-	sent = 0
-	for row in rows:
+	nonce, nonce_hash = privacy_logic.new_link_token()
+	frappe.cache().set_value(
+		_links_key(nonce_hash), {"email_hash": email_hash, "public_id": public_id}, expires_in_sec=LINKS_TTL
+	)
+	queued = send.send_bookings_link(rows[0].name, rows[0].booker_email, rows[0].booker_name, nonce, language)
+	frappe.db.commit()
+	return 1 if queued else 0
+
+
+def my_bookings(nonce, lang):
+	"""The POST of the "your bookings" page: use the one-time address up (one atomic delete decides who wins), then
+	renew the token of each open booking of the address and return their views, each with its token (shown once)."""
+	limited("token")
+	pair = logic.clean_credentials("x", nonce)
+	if not pair:
+		raise invalid_link()
+	cache = frappe.cache()
+	key = _links_key(privacy_logic.presented_hash(nonce))
+	data = cache.get_value(key)
+	if not data or cache.delete(cache.make_key(key)) != 1:
+		raise invalid_link()
+	views = []
+	for row in open_bookings(data["email_hash"], data.get("public_id") or ""):
 		issued = issue_token()
 		frappe.db.set_value("Booking", row.name, "token_hash", issued.token_hash, update_modified=False)
-		frappe.db.commit()
-		hold = row.status == booking_logic.PENDING_CONFIRMATION and row.hold_expires_at is not None
-		sent += 1 if send.notify(row.name, "hold" if hold else "manage", issued.token) else 0
-	return sent
+		views.append(booking_view(frappe.get_doc("Booking", row.name), lang, token=issued.token))
+	frappe.db.commit()
+	return views
 
 
 # --- data rights -----------------------------------------------------------------------------------------------------

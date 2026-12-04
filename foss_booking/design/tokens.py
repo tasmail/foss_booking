@@ -15,16 +15,16 @@ AA = 4.5  # WCAG 2.x AA for normal text
 BUTTON_TEXT = {"light": "#ffffff", "dark": "#111111"}
 
 LIGHT = {
-	"brand": "#b3261e",  # the button and the header band
+	"brand": "#4a3fb0",  # the button and the header band (blue-violet: never mistaken for the red of a danger)
 	"on_brand": "#ffffff",  # the text on the brand colour
-	"brand_text": "#b3261e",  # the brand colour as text on a surface
-	"band": "#b3261e",  # the header band of a mail: the owner's raw brand colour
+	"brand_text": "#4a3fb0",  # the brand colour as text on a surface
+	"band": "#4a3fb0",  # the header band of a mail: the owner's raw brand colour
 	"on_band": "#ffffff",  # the text on the band, black or white by contrast
 	"text": "#1f2328",
 	"muted": "#5a6169",
 	"bg": "#f3f4f6",  # the page behind the card
 	"surface": "#ffffff",  # the card
-	"surface_alt": "#f6f2f1",  # the key facts block
+	"surface_alt": "#f3f2f9",  # the key facts block
 	"border": "#d8dce0",  # not a text colour: no ratio is required
 	"link": "#0b57d0",
 	"success": "#1e6b35",
@@ -32,11 +32,11 @@ LIGHT = {
 	"danger": "#b3261e",
 }
 DARK = {
-	"brand": "#f2a29c",
+	"brand": "#b9b3f7",
 	"on_brand": "#111111",
-	"brand_text": "#f2a29c",
+	"brand_text": "#b9b3f7",
 	"band": "#27282b",  # the dark mode keeps a muted band (the brand colour is the text on it)
-	"on_band": "#f2a29c",
+	"on_band": "#b9b3f7",
 	"text": "#ececec",
 	"muted": "#b0b6bd",
 	"bg": "#121212",

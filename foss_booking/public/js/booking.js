@@ -149,6 +149,9 @@
 				have.textContent = fresh.getAttribute("data-zone-label") || wanted;
 				select.insertBefore(have, select.firstChild);
 			}
+			if (have.hasAttribute("data-js") && fresh.getAttribute("data-zone-label")) {
+				have.textContent = fresh.getAttribute("data-zone-label");  // "Bangkok, UTC+7", not the raw name
+			}
 			select.value = wanted;
 			Array.prototype.forEach.call(select.querySelectorAll("option[data-js]"), function (option) {
 				if (option.value !== wanted) {

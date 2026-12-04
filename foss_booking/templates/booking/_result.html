@@ -15,7 +15,10 @@
 	{{ summary(result, page) }}
 	{% if result.confirmed and result.token %}
 	<div class="fb-actions">
-		<a class="fb-btn fb-primary" href="{{ page.route }}/manage#id={{ result.public_id }}&amp;t={{ result.token }}"{% if page.embed %} target="_blank" rel="noopener"{% endif %}>{{ _("Manage booking") }}</a>
+		<form method="post" action="{{ page.route }}/manage"{% if page.embed %} target="_blank"{% endif %}>
+			{{ hidden({"id": result.public_id, "t": result.token, "lang": page.lang}) }}
+			<button class="fb-btn fb-primary" type="submit">{{ _("Manage booking") }}</button>
+		</form>
 		{% if result.can_calendar %}
 		<form method="post" action="{{ page.route }}/manage">
 			{{ hidden({"id": result.public_id, "t": result.token, "do": "ics", "lang": page.lang}) }}

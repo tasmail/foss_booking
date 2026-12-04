@@ -265,15 +265,15 @@ def route_list(params, lang):
 	return page, chrome
 
 
-def _done_view(event, lang, kind, epoch, params):
+def _done_view(event, lang, kind, epoch, number, params):
 	"""The result page of a redirect after the form POST: the summary without a token, from the signed address."""
 	s = service.settings()
 	business = s.business_time_zone
 	zone = logic.visitor_zone(params.get("tz"), business)
 	start = datetime.fromtimestamp(epoch, UTC)
 	return {
-		"public_id": "",
-		"number": "",
+		"public_id": number,
+		"number": content.display_id(number),
 		"token": None,
 		"status": "",
 		"status_text": {
@@ -318,7 +318,10 @@ def route_service(slug, params, lang, embed, post):
 		else:  # post, redirect, get: a reload shows the page again and sends nothing
 			kind = "ok" if view["confirmed"] else "hold" if view["hold"] else "waiting"
 			start = view["start_epoch"]
-			query = {"lang": lang, "done": logic.sign_done(service.secret(), slug, kind, start)}
+			query = {
+				"lang": lang,
+				"done": logic.sign_done(service.secret(), slug, kind, start, view["public_id"]),
+			}
 			if params.get("tz"):
 				query["tz"] = params["tz"]
 			if logic.clean_theme(params.get("theme")):
@@ -327,7 +330,7 @@ def route_service(slug, params, lang, embed, post):
 	elif params.get("done"):
 		checked = logic.check_done(service.secret(), params.get("done"), slug)
 		if checked:
-			result = _done_view(event, lang, *checked, params)
+			result = _done_view(event, lang, *checked[:2], checked[2], params)
 	context, path = _service_context(
 		event,
 		lang,
@@ -512,6 +515,18 @@ def route_link(params, lang, post):
 	return page, chrome
 
 
+def route_bookings(nonce, params, lang, post):
+	"""The page of the "your bookings" mail. A GET shows a button and nothing else; the POST uses the one-time address
+	up, renews the links of the open bookings and shows each of them once, with buttons that need no script."""
+	path = f"/{service.route()}/my-bookings/{nonce}"
+	views = service.my_bookings(nonce, lang) if post else None
+	chrome = _token_chrome(lang, False, _("Your bookings"), path=path, action=path)
+	page = Page(
+		"booking/token.html", kind=logic.TOKEN, mode="bookings", lang=lang, views=views, action_url=path
+	)
+	return page, chrome
+
+
 def route_data(step, nonce, params, lang, post):
 	path = f"/{service.route()}/my-data/{step}/{nonce}"
 	download = step == "download"
@@ -604,6 +619,8 @@ def dispatch(path):
 		return route_manage(params, lang, post)
 	if name == "link":
 		return route_link(params, lang, post)
+	if name == "bookings":
+		return route_bookings(arg, params, lang, post)
 	return route_data(name.split("_")[1], arg, params, lang, post)
 
 
@@ -611,6 +628,8 @@ class BookingPageRenderer(BaseRenderer):
 	"""Answers the public route of Booking Settings. Off => no path is rendered here (plain 404)."""
 
 	def can_render(self):
+		if frappe.flags.get("fb_skip_renderer"):  # the question "does the site itself have this page?"
+			return False
 		s = service.settings()
 		route = service.route()
 		return bool(s.enabled) and (self.path == route or self.path.startswith(route + "/"))

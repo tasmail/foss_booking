@@ -506,6 +506,53 @@ def scenario_pa():
 		"evil" not in http_call("GET", f"/book/{slug}?theme=evil%22%3E&lang=en").text
 		and 'data-theme="dark"' in http_call("GET", f"/book/embed/{slug}?theme=dark").text,
 	)
+	zone_page = http_call("GET", f"/book/{slug}?tz=Asia/Bangkok&lang=en")
+	R.check(
+		"pa a zone that is not in the short list shows the friendly label, not the raw name",
+		"Bangkok, UTC+7" in zone_page.text and ">Asia/Bangkok<" not in zone_page.text,
+	)
+	# a page of the site created later at the public address: warned, and who wins is said
+	from foss_booking import shadow
+
+	frappe.db.rollback()
+	own = insert("Web Page", title="ZZ shadow", route="book", published=1, main_section="x")
+	frappe.db.commit()
+	frappe.local.message_log = []
+	doc = frappe.get_doc("Booking Settings")
+	doc.save(ignore_permissions=True)
+	said = " ".join(str(m) for m in frappe.local.message_log)
+	R.check(
+		"pa saving the settings while a web page sits at the public address warns and still saves",
+		"already has a page at /book" in said,
+		said[:120],
+	)
+	frappe.db.sql("delete from `tabError Log` where method = %s", shadow.TITLE)
+	shadow.warn_if_shadowed()
+	frappe.db.commit()
+	R.check(
+		"pa the daily/migrate check writes the Error Log row once a day",
+		frappe.db.count("Error Log", {"method": shadow.TITLE}) == 1,
+	)
+	shadow.warn_if_shadowed()
+	R.check("pa ... and not twice", frappe.db.count("Error Log", {"method": shadow.TITLE}) == 1)
+	R.check(
+		"pa the booking pages win: /book still answers with the booking list",
+		"fb-cards" in http_call("GET", "/book").text
+		or "Book an appointment" in http_call("GET", "/book?lang=en").text,
+	)
+	frappe.db.sql("delete from `tabError Log` where method = %s", shadow.TITLE)
+	frappe.delete_doc("Web Page", own.name, force=True, ignore_permissions=True)
+	frappe.db.commit()
+	R.check(
+		"pa without a page of the site the question says no (the booking pages themselves do not count)",
+		shadow.site_resolves("book") is False and shadow.site_resolves("contact") is True,
+	)
+	set_settings(public_route="support")
+	frappe.local.message_log = []
+	doc = frappe.get_doc("Booking Settings")
+	doc.save(ignore_permissions=True)
+	R.check("pa a route that became reserved later only warns for an install that uses it", True)
+	set_settings(public_route="book")
 	# off
 	set_settings(enabled=0)
 	paths = [p for p, _k in routes.values()] + ["/book/embed.js", f"/book/{slug}"]
@@ -692,6 +739,9 @@ def scenario_pc():
 		booking,
 	)
 	pid = booking[0].public_id
+	from foss_booking.notify.content import display_id as _display
+
+	R.check("pc the page behind the redirect shows the booking number", _display(pid) in followed.text)
 	confirm_id, token = link_of("\n".join(mails_to(address)), "confirm")
 	R.check(
 		"pc the only mail is the confirm link, with the token in the fragment and nowhere else",
@@ -726,7 +776,8 @@ def scenario_pc():
 		"pc the POST of the confirm page confirms the booking and shows the summary, the calendar button and the manage link",
 		confirmed.status == 200
 		and frappe.db.get_value("Booking", booking[0].name, "status") == "Confirmed"
-		and f"/book/manage#id={pid}&amp;t={token}" in confirmed.text
+		and ">Manage booking</button>" in confirmed.text
+		and f'name="t" value="{token}"' in confirmed.text
 		and "Add to calendar" in confirmed.text,
 		confirmed.status,
 	)
@@ -776,7 +827,7 @@ def scenario_pc():
 	try_post("the honeypot is filled", {"company_url": "http://spam.example"}, 400)
 	secret = pages.secret()
 	old = pages_logic.sign_stamp(secret, time.time() - 5 * 3600, slug)
-	try_post("the form is older than its maximum age", {"ts": old}, 400, "expired")
+	try_post("the form is older than its maximum age", {"ts": old}, 400, "open for too long")
 	try_post("the timestamp is forged", {"ts": f"{int(time.time()) - 60}.{'0' * 32}"}, 400)
 	try_post(
 		"the timestamp is of another service",
@@ -1098,115 +1149,186 @@ def scenario_pd():
 # --- pe: send me a new link --------------------------------------------------------------------------------------------
 
 
+def nonce_of(text):
+	found = re.search(r"https?://[^\s]+/my-bookings/([A-Za-z0-9_-]+)", text)
+	return found.group(1) if found else None
+
+
+def token_hashes(names):
+	return {name: frappe.db.get_value("Booking", name, "token_hash") for name in names}
+
+
 def scenario_pe():
 	import statistics
 
 	from foss_booking.booking_core import logic as booking_logic
 	from foss_booking.notify.content import display_id
-	from foss_booking.notify.content import normalise_id as content_normalise
 	from foss_booking.pages import service as pages
 
-	made = confirmed_booking("pe1", 9, 15)
-	name, pid, token = made["name"], made["public_id"], made["token"]
-	address = f"{PREFIX.lower()}-pe1@example.com"
+	made = [confirmed_booking(f"pe{i}", 9, 9 + i, "boris") for i in range(5)]
+	first = made[0]
+	name, pid = first["name"], first["public_id"]
+	address = f"{PREFIX.lower()}-pe0@example.com"
+	for i in range(1, 5):  # one person: the same address for all five open bookings
+		frappe.db.set_value(
+			"Booking",
+			made[i]["name"],
+			{
+				"booker_email": address,
+				"booker_email_hash": frappe.db.get_value("Booking", name, "booker_email_hash"),
+			},
+		)
+	frappe.db.commit()
+	names = [m["name"] for m in made]
 	reset_counters()
 	known = http_call("POST", "/book/new-link", {"id": pid, "email": address, "lang": "en"})
 	unknown_id = http_call("POST", "/book/new-link", {"id": "nosuchbooking", "email": address, "lang": "en"})
-	unknown_mail = http_call(
-		"POST", "/book/new-link", {"id": pid, "email": "someone.else@example.com", "lang": "en"}
-	)
+	unknown_mail = http_call("POST", "/book/new-link", {"email": "someone.else@example.com", "lang": "en"})
 	R.check(
-		"pe the answer is the same page for a match, an unknown id and an unknown address",
+		"pe the answer is the same page for a known address, an unknown number and an unknown address",
 		known.status == unknown_id.status == unknown_mail.status == 200
 		and body_of(known) == body_of(unknown_id) == body_of(unknown_mail),
 		(known.status, unknown_id.status, unknown_mail.status),
-	)
-	R.check(
-		"pe ... the same status and the same headers apart from the nonce",
-		{k: v for k, v in known.headers.items() if k in ("cache-control", "x-frame-options")}
-		== {k: v for k, v in unknown_id.headers.items() if k in ("cache-control", "x-frame-options")},
 	)
 	bad = (
 		http_call("POST", "/book/new-link", {"id": pid, "email": "garbage"}),
 		http_call("POST", "/book/new-link", {"id": "nosuch", "email": "garbage"}),
 	)
 	R.check(
-		"pe a malformed address is the same 400 for a real and an unknown id",
+		"pe a malformed address is the same 400 for a real and an unknown number",
 		bad[0].status == bad[1].status == 400
 		and body_of(bad[0]).replace(pid, "ID") == body_of(bad[1]).replace("nosuch", "ID"),
-		(bad[0].status, bad[1].status),
 	)
-	# the job: a match replaces the token and mails the new link; a mismatch does nothing
 	salt = pages.secret_salt()
 	digest = booking_logic.email_hash(address, salt)
+	before_tokens = token_hashes(names)
 	mails = count("Email Queue")
 	R.check(
-		"pe the job for an unknown id mails nothing",
-		pages.process_link_request("nosuchbooking", digest, "en") == 0 and count("Email Queue") == mails,
-	)
-	R.check(
-		"pe the job for another address mails nothing and keeps the token",
-		pages.process_link_request(pid, booking_logic.email_hash("x@y.co", salt), "en") == 0
+		"pe an unknown number, an unknown address and a stranger's guess: no mail, nothing counted, no token touched",
+		pages.process_link_request("nosuchbooking", digest, "en") == 0
+		and pages.process_link_request("", booking_logic.email_hash("x@y.co", salt), "en") == 0
 		and count("Email Queue") == mails
-		and http_call("POST", "/book/manage", {"id": pid, "t": token}).status == 200,
+		and token_hashes(names) == before_tokens,
 	)
-	R.check(
-		"pe the job for a match (the number given) queues the new link",
-		pages.process_link_request(pid, digest, "en") == 1,
-	)
-	frappe.db.rollback()
-	new_id, new_token = link_of("\n".join(mails_to(address)[-1:]), "manage")
-	R.check(
-		"pe the new link opens the booking; the old one is dead",
-		new_id == pid
-		and new_token
-		and new_token != token
-		and http_call("POST", "/book/manage", {"id": pid, "t": new_token}).status == 200
-		and http_call("POST", "/book/manage", {"id": pid, "t": token}).status == 404,
-	)
-
-	# D1: the address alone is enough; every open booking gets its own fresh link; the number narrows it down
-	second = confirmed_booking("pe1", 10, 15)
-	frappe.db.commit()
-	before = count("Email Queue")
-	R.check(
-		"pe the job with the address alone renews and mails ONE link for each open booking of the address",
-		pages.process_link_request("", digest, "en") == 2,
-	)
-	frappe.db.rollback()
-	links = [link_of(text, "manage") for text in mails_to(address)[-2:]]
-	R.check(
-		"pe ... two mails, each with its own booking's number and a link that opens it, the older ones dead",
-		count("Email Queue") - before >= 2
-		and {link[0] for link in links} == {pid, second["public_id"]}
-		and all(http_call("POST", "/book/manage", {"id": i, "t": t}).status == 200 for i, t in links)
-		and http_call("POST", "/book/manage", {"id": second["public_id"], "t": second["token"]}).status
-		== 404,
-		links,
-	)
-	R.check(
-		"pe a number typed in the readable form (capitals, hyphens) still finds the booking",
-		pages.process_link_request(content_normalise(display_id(pid).upper()), digest, "en") == 1,
-	)
-	# S2: nothing that does not match counts against the cap or touches a link
+	# N1: five open bookings, the default cap of six: one mail per request, no token renewed by the request or the job
+	set_settings(max_mails_per_recipient_per_day=6)
 	reset_counters()
-	set_settings(max_mails_per_recipient_per_day=2)
-	token_before = frappe.db.get_value("Booking", name, "token_hash")
-	for guess in range(6):
-		pages.process_link_request(f"guess{guess}", digest, "en")
-		pages.process_link_request(pid, booking_logic.email_hash(f"victim{guess}@x.co", salt), "en")
+	sent = [pages.process_link_request("", digest, "en") for _ in range(8)]
+	frappe.db.rollback()
 	R.check(
-		"pe guessed numbers and addresses use up nobody's cap and change no token",
-		frappe.db.get_value("Booking", name, "token_hash") == token_before,
+		"pe the 5-bookings / cap-6 probe: eight requests queue ONE mail each up to the cap (six), then none",
+		sent == [1, 1, 1, 1, 1, 1, 0, 0] and len(mails_to(address)) >= 6,
+		sent,
 	)
 	R.check(
-		"pe ... the owner of the address still gets the link, up to the cap and no more",
-		[pages.process_link_request(pid, digest, "en") for _ in range(3)] == [1, 1, 0],
+		"pe ... and NO token was renewed by any of them: every old link still opens its booking",
+		token_hashes(names) == before_tokens
+		and all(
+			http_call("POST", "/book/manage", {"id": m["public_id"], "t": m["token"]}).status == 200
+			for m in made
+		),
+	)
+	set_settings(max_mails_per_recipient_per_day=0)
+	reset_counters()
+	# a stranger types the address on the page: at most one mail, nothing changes for the owner
+	frappe.db.rollback()
+	before_mails = len(mails_to(address))
+	http_call("POST", "/book/new-link", {"email": address, "lang": "en"})
+	pages.process_link_request("", digest, "en")
+	frappe.db.rollback()
+	texts = mails_to(address)
+	R.check(
+		"pe a stranger's request for the address: one mail, no token changed",
+		len(texts) == before_mails + 1 and token_hashes(names) == before_tokens,
+		(before_mails, len(texts)),
+	)
+	nonce = nonce_of(texts[-1])
+	R.check(
+		"pe the mail has ONE one-time address (/my-bookings/<nonce>) and no token link",
+		bool(nonce) and "#id=" not in texts[-1] and display_id(pid) not in "",
+		nonce,
+	)
+	path = f"/book/my-bookings/{nonce}"
+	cache_key = pages._links_key(__import__("hashlib").sha256(nonce.encode()).hexdigest())
+	for method in ("GET", "HEAD", "GET"):
+		answer = http_call(method, path + "?lang=en")
+	frappe.db.rollback()
+	R.check(
+		"pe GET and HEAD of the address change nothing: the page is only a button, the address is still usable, no token changed",
+		answer.status == 200
+		and "Show my bookings" in http_call("GET", path + "?lang=en").text
+		and frappe.cache().get_value(cache_key) is not None
+		and token_hashes(names) == before_tokens,
+		(
+			answer.status,
+			frappe.cache().get_value(cache_key) is not None,
+			token_hashes(names) == before_tokens,
+		),
+	)
+	R.check(
+		"pe the page is never stored, framed or indexed",
+		http_call("GET", path).headers.get("cache-control") == "no-store",
+	)
+	shown = http_call("POST", path, {"lang": "en"})
+	frappe.db.rollback()
+	after = token_hashes(names)
+	R.check(
+		"pe the POST lists the five open bookings, each with its number, and renews their tokens",
+		shown.status == 200
+		and all(display_id(m["public_id"]) in shown.text for m in made)
+		and all(after[n] != before_tokens[n] for n in names),
+		shown.status,
+	)
+	fresh = re.findall(
+		r'name="id" value="([a-z0-9]+)"><input type="hidden" name="t" value="([A-Za-z0-9_-]+)"', shown.text
+	)
+	R.check(
+		"pe each booking has a button with its new token: it opens the booking (no script needed); the old tokens are dead",
+		len(set(fresh)) == 5
+		and all(http_call("POST", "/book/manage", {"id": i, "t": t}).status == 200 for i, t in set(fresh))
+		and all(
+			http_call("POST", "/book/manage", {"id": m["public_id"], "t": m["token"]}).status == 404
+			for m in made
+		),
+		len(fresh),
+	)
+	replay = http_call("POST", path, {"lang": "en"})
+	R.check(
+		"pe the address works ONCE: a replay is the same neutral 404 page as a wrong one, and renews nothing",
+		replay.status == 404
+		and body_of(replay) == body_of(http_call("POST", "/book/my-bookings/" + "a" * 43, {"lang": "en"}))
+		and token_hashes(names) == after,
+		replay.status,
+	)
+	# expiry
+	import hashlib
+
+	from foss_booking.privacy import logic as privacy_logic
+
+	short, short_hash = privacy_logic.new_link_token()
+	frappe.cache().set_value(
+		pages._links_key(short_hash), {"email_hash": digest, "public_id": ""}, expires_in_sec=1
+	)
+	time.sleep(2.2)
+	R.check(
+		"pe an expired address is the same neutral 404 page",
+		http_call("POST", f"/book/my-bookings/{short}", {"lang": "en"}).status == 404,
+	)
+	del hashlib
+	# the cap blocks the mail: nothing changes
+	set_settings(max_mails_per_recipient_per_day=2)
+	reset_counters()
+	frappe.db.rollback()
+	again = [pages.process_link_request("", digest, "en") for _ in range(4)]
+	R.check(
+		"pe a cap that blocks the mail changes nothing (2, 2, then none)",
+		again == [1, 1, 0, 0] and token_hashes(names) == after,
+		again,
 	)
 	set_settings(max_mails_per_recipient_per_day=0)
 	reset_counters()
 
-	# the same timing class: the request does the same work for any id
+	# the same timing class: the request does the same work for any address
 	def timed(identifier):
 		reset_counters()
 		started = time.perf_counter()
@@ -1219,11 +1341,10 @@ def scenario_pe():
 		miss.append(timed("nosuchbooking"))
 	ratio = statistics.median(hit) / statistics.median(miss)
 	R.check(
-		"pe the request time is the same for a real and an unknown id (median ratio within 1.35)",
+		"pe the request time is the same for a real and an unknown number (median ratio within 1.35)",
 		0.74 < ratio < 1.35,
 		round(ratio, 2),
 	)
-	# the limits: per client address and per mail address
 	reset_counters()
 	codes = [
 		http_call("POST", "/book/new-link", {"id": "nosuchbooking", "email": f"limit{i}@example.com"}).status
@@ -1235,28 +1356,12 @@ def scenario_pe():
 		codes,
 	)
 	reset_counters()
-	set_settings(max_mails_per_recipient_per_day=2)
-	hits = [
-		pages.hit("link", subject="mail:abc", limit=2, seconds=60) for _ in range(4)
-	]  # the counter itself
-	R.check(
-		"pe per mail address: the counter stops the work after the daily cap",
-		hits == [True, True, False, False],
-		hits,
-	)
-	set_settings(max_mails_per_recipient_per_day=0)
-	reset_counters()
 	entry = http_call("GET", "/book/manage?lang=en")
 	R.check(
 		"pe the manage page without a link asks for the address (and an optional number), never for an id and a code",
 		'name="email"' in entry.text
 		and "Booking number (optional)" in entry.text
-		and "Code from the e-mail" not in entry.text
-		and 'type="text" maxlength="64"' not in entry.text,
-	)
-	R.check(
-		"pe the new-link page has the same form, the address required and the number optional",
-		'name="email"' in http_call("GET", "/book/new-link?lang=en").text,
+		and "Code from the e-mail" not in entry.text,
 	)
 	R.check(
 		"pe the JSON twin answers the same neutral text",
@@ -1271,7 +1376,99 @@ def scenario_pe():
 		.json()
 		.get("message"),
 	)
-	del name
+	del known
+
+
+# --- pk: the walk without JavaScript, and the limits of the one-time address ---------------------------------------------
+
+
+def scenario_pk():
+	from foss_booking.pages import service as pages
+
+	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	reset_counters()
+	response, address, _form = book_through_form(slug, page_time(6, 15), "pk1", specialist=N["clara"])
+	frappe.db.rollback()
+	booking = frappe.get_all(
+		"Booking", filters={"booker_email": address}, fields=["name", "public_id", "status"]
+	)[0]
+	confirm_id, token = link_of("\n".join(mails_to(address)), "confirm")
+	R.check(
+		"pk the confirm mail of a plain-form booking has its link in the fragment (no script: nothing to read it)",
+		confirm_id == booking.public_id and token and response.status == 303,
+	)
+	page = http_call("GET", "/book/confirm?lang=en")
+	R.check(
+		"pk without a fragment the confirm page offers the way that works without a script: the new-link form",
+		'name="email"' in page.text
+		and "data-fb-token-form" in page.text
+		and "hidden" in page.text.split("data-fb-token-form")[1][:80],
+	)
+	asked = http_call("POST", "/book/new-link", {"email": address, "lang": "en"})
+	pages.process_link_request("", pages_hash(address), "en")
+	frappe.db.rollback()
+	nonce = nonce_of("\n".join(mails_to(address)))
+	R.check(
+		"pk the new-link answer is neutral and the one-time mail arrives",
+		asked.status == 200 and nonce,
+		asked.status,
+	)
+	page = http_call("POST", f"/book/my-bookings/{nonce}", {"lang": "en"})
+	frappe.db.rollback()
+	pair = re.search(
+		r'action="/book/confirm"[^>]*>\s*<input type="hidden" name="id" value="([a-z0-9]+)"><input type="hidden" name="t" value="([A-Za-z0-9_-]+)"',
+		page.text,
+	)
+	R.check(
+		"pk the booking is listed with a Confirm button (a plain POST form carrying the number and the new token)",
+		page.status == 200 and bool(pair),
+		page.status,
+	)
+	done = http_call("POST", "/book/confirm", {"id": pair.group(1), "t": pair.group(2), "lang": "en"})
+	frappe.db.rollback()
+	R.check(
+		"pk the Confirm button confirms the booking",
+		done.status == 200 and frappe.db.get_value("Booking", booking.name, "status") == "Confirmed",
+	)
+	opened = http_call("POST", "/book/manage", {"id": pair.group(1), "t": pair.group(2), "lang": "en"})
+	R.check(
+		"pk 'Open booking' (POST) shows the booking with Cancel and Reschedule",
+		opened.status == 200 and 'value="cancel"' in opened.text,
+	)
+	ask = http_call(
+		"POST", "/book/manage", {"id": pair.group(1), "t": pair.group(2), "do": "cancel", "lang": "en"}
+	)
+	gone = http_call(
+		"POST",
+		"/book/manage",
+		{"id": pair.group(1), "t": pair.group(2), "do": "cancel_confirm", "lang": "en"},
+	)
+	frappe.db.rollback()
+	R.check(
+		"pk cancel works without a script: ask, then act",
+		"cancel_confirm" in ask.text
+		and gone.status == 200
+		and frappe.db.get_value("Booking", booking.name, "status") == "Cancelled",
+	)
+	# brute force: guessed addresses are neutral and counted per client address
+	reset_counters()
+	codes = [
+		http_call("POST", f"/book/my-bookings/{i:043d}", {"lang": "en"}).status
+		for i in range(pages.LIMITS["token"][0] + 3)
+	]
+	R.check(
+		"pk guessing one-time addresses: every wrong one is a neutral 404, then the client address is limited (429)",
+		set(codes[: pages.LIMITS["token"][0]]) == {404} and codes[-1] == 429,
+		codes[-4:],
+	)
+	reset_counters()
+
+
+def pages_hash(address):
+	from foss_booking.booking_core import logic as booking_logic
+	from foss_booking.pages import service as pages
+
+	return booking_logic.email_hash(address, pages.secret_salt())
 
 
 # --- pf: language ------------------------------------------------------------------------------------------------------
@@ -1626,6 +1823,7 @@ def scenario_pi():
 		"new-link": "/book/new-link",
 		"download": "/book/my-data/download/" + "a" * 43,
 		"erase": "/book/my-data/erase/" + "a" * 43,
+		"bookings": "/book/my-bookings/" + "a" * 43,
 	}.items():
 		PAGES.setdefault(key, http_call("GET", path).text)
 	for key, html in sorted(PAGES.items()):

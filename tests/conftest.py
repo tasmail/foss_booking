@@ -115,6 +115,7 @@ def _make_frappe():
 		return [row[kwargs["pluck"]] for row in rows] if kwargs.get("pluck") else rows
 
 	fake._ = lambda text: fake.translated.get(text, text)
+	fake.msgprint = lambda *a, **k: None
 	fake.throw = throw
 	fake.whitelist = lambda *args, **kwargs: lambda function: function
 	fake.get_roles = lambda user=None: fake.roles

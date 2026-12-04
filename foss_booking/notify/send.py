@@ -349,6 +349,33 @@ def send_data_link(request, address, kind, booker_name, nonce, language):
 	return row.name if row else None
 
 
+def send_bookings_link(booking, address, booker_name, nonce, language):
+	"""Queue the ONE mail of a lost-link request: a single one-time address (`/<route>/my-bookings/<nonce>`) that lists
+	the open bookings of `address` and renews their links when its button is pressed. No token is renewed here. The
+	mail refers to the first booking, so the erasure of that booker removes it with the rest. Returns the Email Queue
+	name."""
+	settings = frappe.get_cached_doc("Booking Settings")
+	offered = [row.language for row in settings.languages_offered]
+	chain = content.language_chain(language, offered, settings.default_language)
+	route = (settings.public_route or "book").strip("/")
+	link = content.build_bookings_link(frappe.utils.get_url(), route, nonce)
+	values = content.text_values(booker_name, "", "", "", "", settings.business_name, manage_link=link)
+	rows = [(r.kind, r.language, r.subject, r.body) for r in settings.email_texts]
+	tokens, footer = _design(settings, chain[0])
+	context = layout.MailContext(
+		language=chain[0],
+		business_name=content.clean_line(settings.business_name),
+		contact_email=content.clean_line(settings.contact_email),
+		footer_text=footer,
+		tokens=tokens,
+		links={"manage_link": link},
+		own_prefix=f"{frappe.utils.get_url().rstrip('/')}/{route}/",
+	)
+	mail = content.build_mail(rows, "manage_link", chain, values, context)
+	row = _queue(address, mail, ("Booking", booking), settings.contact_email, None, live_link=True)
+	return row.name if row else None
+
+
 # --- after an event of a booking: never raises ---------------------------------------------------------------------
 
 

@@ -43,14 +43,19 @@ PLACEHOLDERS = (
 	"confirm_link",
 	"data_link",
 )
-RESERVED_ROUTES = frozenset(
+OLD_RESERVED_ROUTES = frozenset(
 	"""admin api app assets cart checkout desk error files login logout me method orders private products
-	public search signup socket.io update-password website
-	contact about message list printview 404 unsubscribe rss robots sitemap complete-signup qrcode billing apps
+	public search signup socket.io update-password website""".split()  # noqa: SIM905
+)
+ADDED_ROUTES = frozenset(  # reserved since M4: an install that already uses one is warned, not stopped
+	"""contact about message list printview 404 unsubscribe rss robots sitemap complete-signup qrcode billing apps
 	book-appointment all-products shop-by-category support lms home index blog help privacy-policy terms
 	personal-data-download-request personal-data-deletion-request update-profile sitemap.xml robots.txt""".split()  # noqa: SIM905
 )
-RESERVED_SLUGS = frozenset({"confirm", "manage", "embed", "my-data", "new-link"})  # paths of the public pages
+RESERVED_ROUTES = OLD_RESERVED_ROUTES | ADDED_ROUTES
+RESERVED_SLUGS = frozenset(
+	{"confirm", "manage", "embed", "my-data", "my-bookings", "new-link"}
+)  # paths of the public pages
 DAY = 24 * 60
 LANGUAGES = ("uk", "ru", "en")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -117,6 +122,10 @@ MSG_TEMPLATE = (
 MSG_SLUG_CHANGED = "The address part cannot be changed after the first save."
 MSG_ROUTE_EMPTY = "Enter the public address."
 MSG_ROUTE_RESERVED = "{route} is reserved by the site; choose another public address."
+MSG_ROUTE_SHADOWS = (
+	"The site already has a page at /{route}. While Online Booking is on, the booking pages win and that page cannot "
+	"be reached. Choose another public address, or remove that page."
+)
 MSG_URL = "{url} is not a web address starting with http:// or https://."
 MSG_COLOUR = "{colour} is not a colour like #b3261e."
 MSG_LOGO = "The logo must be a public image: an address starting with https:// or a file of this site."

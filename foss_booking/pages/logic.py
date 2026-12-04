@@ -266,27 +266,29 @@ def check_stamp(secret, stamp, scope, now, minimum=MIN_FILL_SECONDS, maximum=MAX
 	return "expired" if age > maximum else None
 
 
-def sign_done(secret, slug, kind, epoch):
-	"""`<kind>.<epoch>.<hmac>` of a finished booking for the address a redirect points at (no token, no personal data):
-	`kind` is `hold` (check your e-mail), `waiting` (the owner decides) or `ok`; `epoch` is the start of the booking."""
-	epoch = int(epoch)
-	return f"{kind}.{epoch}.{_mac(secret, epoch, f'done:{slug}:{kind}')}"
+def sign_done(secret, slug, kind, epoch, number=""):
+	"""`<kind>.<epoch>.<number>.<hmac>` of a finished booking for the address a redirect points at: no token and no
+	personal data. `kind` is `hold` (check your e-mail), `waiting` (the owner decides) or `ok`; `epoch` is the start of
+	the booking; `number` is its public id (it opens nothing without the token)."""
+	epoch, number = int(epoch), re.sub(r"[^a-z0-9]", "", str(number))[:20]
+	return f"{kind}.{epoch}.{number}.{_mac(secret, epoch, f'done:{slug}:{kind}:{number}')}"
 
 
 def check_done(secret, value, slug):
-	"""`(kind, epoch)` of a genuine `done` value for this service, else None."""
+	"""`(kind, epoch, number)` of a genuine `done` value for this service, else None."""
 	parts = str(value or "").split(".")
 	if (
-		len(parts) != 3
+		len(parts) != 4
 		or parts[0] not in ("hold", "waiting", "ok")
 		or not parts[1].isdigit()
 		or len(parts[1]) > 12
+		or not re.fullmatch(r"[a-z0-9]{0,20}", parts[2])
 	):
 		return None
-	good = hmac.compare_digest(
-		parts[2].encode(), _mac(secret, int(parts[1]), f"done:{slug}:{parts[0]}").encode()
-	)
-	return (parts[0], int(parts[1])) if good else None
+	expected = _mac(secret, int(parts[1]), f"done:{slug}:{parts[0]}:{parts[2]}")
+	if not hmac.compare_digest(parts[3].encode(), expected.encode()):
+		return None
+	return parts[0], int(parts[1]), parts[2]
 
 
 # --- links and credentials -----------------------------------------------------------------------------------------
@@ -378,7 +380,7 @@ FIXED = {"confirm": "confirm", "manage": "manage", "new-link": "link", "embed.js
 
 def match_route(rest):
 	"""`(name, argument)` of a path below the public route (no slashes at the ends), or None: `list`, `service`
-	(slug), `embed` (slug), `confirm`, `manage`, `link`, `data_download` / `data_erase` (nonce) and `script`."""
+	(slug), `embed` (slug), `confirm`, `manage`, `link`, `bookings` and `data_download` / `data_erase` (nonce) and `script`."""
 	parts = rest.split("/") if rest else []
 	if any(not part for part in parts):
 		return None
@@ -390,6 +392,8 @@ def match_route(rest):
 		return ("service", parts[0]) if _SLUG.fullmatch(parts[0]) and parts[0] not in RESERVED_SLUGS else None
 	if len(parts) == 2 and parts[0] == "embed" and _SLUG.fullmatch(parts[1]):
 		return "embed", parts[1]
+	if len(parts) == 2 and parts[0] == "my-bookings":
+		return ("bookings", parts[1]) if _NONCE.fullmatch(parts[1]) else None
 	if len(parts) == 3 and parts[0] == "my-data" and parts[1] in ("download", "erase"):
 		return (f"data_{parts[1]}", parts[2]) if _NONCE.fullmatch(parts[2]) else None
 	return None

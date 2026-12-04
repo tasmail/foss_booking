@@ -55,3 +55,6 @@ def after_migrate():
 	ensure_roles()
 	ensure_email_texts()
 	ensure_schema()
+	from foss_booking.shadow import warn_if_shadowed
+
+	warn_if_shadowed()

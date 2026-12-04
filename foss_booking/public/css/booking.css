@@ -442,6 +442,10 @@ legend {
 	font-size: 0.9rem;
 }
 
+.fb-card-booking {
+	margin: 0 0 var(--fb-space-4);
+}
+
 .fb-number {
 	font-family: var(--fb-font-mono);
 	letter-spacing: 0.04em;
