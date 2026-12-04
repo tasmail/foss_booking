@@ -30,8 +30,13 @@ For staff:
   when there is one; an existing Contact is linked) and ONE draft Sales Order for the billable hours at the rate of the
   request, never submitted (the manager adds transport or an operator); a rental confirmed any other way gets none. When
   a booker asks for the erasure of his data, a Customer the booking made, its draft order, Contact and Lead are deleted
-  if nothing else uses the Customer; a shared Customer stays, anonymised; submitted orders and invoices are never
-  touched;
+  if Frappe's own link check finds nothing else that uses the Customer (another booking, a submitted order, an invoice,
+  a quotation, an opportunity, ...); otherwise it stays with its name, e-mail and phone anonymised. Submitted orders and
+  invoices are never changed: the Customer's docname usually equals the booker's name and stays in them, so for a
+  Customer that accounting records use, erasure is limited by those records; a rental whose order the manager
+  submitted but has not invoiced is therefore erased through this anonymising branch even under the keep-paid policy.
+  Only the booking that makes the Customer is flagged: a later booking of the same booker reuses the Customer and
+  does not delete it;
 - a double booking is closed in the database, not only in the page;
 - designed e-mails, a Workspace with number cards and charts (the charts use the default brand colour), script reports (bookings, load, upcoming day, lead
   time, needs attention, cancellations), print formats, a busy-time feed read from a calendar address (ICS), and the

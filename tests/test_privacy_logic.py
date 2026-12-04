@@ -217,15 +217,13 @@ def test_the_neutral_texts_do_not_depend_on_the_address():
 
 def test_the_erasure_never_changes_an_accounting_document():
 	"""Sales Invoice, Payment Request, Payment Entry and the ledgers are legal records of the owner (plan 5, F2): the
-	erasure module has no statement that could touch them; it only LOOKS for them (`_other_documents`) to see whether
-	a Customer is still used. Of the Sales Orders it deletes only the DRAFT (docstatus 0) of a rental the booking made."""
+	erasure module has no statement that could touch them; Frappe's own link check decides whether a Customer is still
+	used. Of the Sales Orders it deletes only the DRAFT (docstatus 0) of a rental the booking made."""
 	from pathlib import Path
 
 	source = (Path(__file__).resolve().parent.parent / "foss_booking" / "privacy" / "erasure.py").read_text()
-	source = source.replace(
-		source[source.index("def _other_documents") : source.index("def _erase_customers")], ""
-	)
-	assert '{"name": order, "docstatus": 0}' in source  # the only Sales Order statement: a draft
+	assert '{"name": o.sales_order, "docstatus": 0}' in source  # the only Sales Order statement: a draft
+	source = source.replace('"Sales Order"', "")
 	code = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith(("#", '"""')))
 	for doctype in (
 		"Sales Invoice",

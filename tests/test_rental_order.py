@@ -77,9 +77,6 @@ def test_a_rental_gets_its_customer_and_order_only_from_the_owner_approval():
 	confirm = read("booking_core/erp.py").split("def finalize_confirmation")[1].split("def _move")[0]
 	assert "order." not in confirm  # a payment or an e-mail confirmation (a Guest) never makes an order
 	order = read("booking_core/order.py")
-	assert (
-		'frappe.set_user("Administrator")' in order and "frappe.set_user(user)" in order
-	)  # scoped, restored
 	assert "_make_customer(lead, ignore_permissions=True)" in order
 
 
@@ -88,3 +85,50 @@ def test_erasing_the_booker_removes_the_customer_the_booking_made():
 	assert "_erase_customers(rows, names)" in erasure
 	assert erasure.index("_erase_customers(rows, names)") < erasure.index("_delete_party(rows, names)")
 	assert '"created_customer"' in erasure
+
+
+def test_the_elevated_block_puts_the_request_back_even_when_it_raises(monkeypatch):
+	"""`frappe.set_user` wipes the form, the session data and the caches: the block restores all of it."""
+	import types
+
+	import pytest
+
+	from foss_booking.booking_core import elevated
+
+	local = types.SimpleNamespace(
+		session=types.SimpleNamespace(user="manager@example.com", sid="abc123", data={"csrf": "t"}),
+		form_dict={"name": "BKG-1"},
+		cache={"roles": ["Booking Manager"]},
+		jenv_restricted="jr",
+		jenv_unrestricted="ju",
+		role_permissions={"Booking": 1},
+		new_doc_templates={"x": 1},
+		user_perms="perms",
+	)
+
+	def set_user(username):  # what Frappe does
+		local.session.user = username
+		local.session.sid = username
+		local.session.data = {}
+		local.cache = {}
+		local.form_dict = {}
+		local.jenv_restricted = local.jenv_unrestricted = None
+		local.role_permissions = {}
+		local.new_doc_templates = {}
+		local.user_perms = None
+
+	fake = types.SimpleNamespace(local=local, set_user=set_user)
+	monkeypatch.setattr(elevated, "frappe", fake)
+	with elevated.unrestricted():
+		assert local.session.user == "Administrator" and local.form_dict == {}
+	assert (local.session.user, local.session.sid, local.session.data) == (
+		"manager@example.com",
+		"abc123",
+		{"csrf": "t"},
+	)
+	assert local.form_dict == {"name": "BKG-1"} and local.cache == {"roles": ["Booking Manager"]}
+	assert local.user_perms == "perms" and local.role_permissions == {"Booking": 1}
+	with pytest.raises(RuntimeError), elevated.unrestricted():
+		raise RuntimeError("the insert failed")
+	assert local.session.user == "manager@example.com" and local.form_dict == {"name": "BKG-1"}
+	assert local.cache == {"roles": ["Booking Manager"]}

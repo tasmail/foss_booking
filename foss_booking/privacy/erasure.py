@@ -32,6 +32,9 @@ LINKED = (  # (doctype, the column that holds the booking's name, the column tha
 )
 
 
+SAVEPOINT = "erase_customer"
+
+
 def claim(request, email_hash, paid_policy):
 	"""Mark the bookings of an address that the owner's rules let go as `Erasing` for the request; returns their names
 	(the ones marked before included, so a re-run finds them). A paid booking is left out under the policy
@@ -175,33 +178,19 @@ def _redact_payment(rows):
 			)
 
 
-def _other_documents(customer, names):
-	"""True when something besides the bookings being erased (and their draft orders) still uses the Customer: another
-	booking, an order that is not one of their drafts, an invoice, a quotation, a delivery or a payment."""
-	if frappe.db.exists("Booking", {"customer": customer, "name": ["not in", names]}):
-		return True
-	drafts = frappe.get_all(
-		"Booking", filters={"name": ["in", names], "customer": customer}, pluck="sales_order"
-	)
-	if frappe.db.exists(
-		"Sales Order", {"customer": customer, "name": ["not in", [d for d in drafts if d] or [""]]}
-	):
-		return True
-	if frappe.db.exists("Sales Order", {"customer": customer, "docstatus": ["!=", 0]}):
-		return True
-	for doctype in ("Sales Invoice", "Quotation", "Delivery Note"):
-		if frappe.db.exists(doctype, {"customer": customer}):
-			return True
-	return bool(frappe.db.exists("Payment Entry", {"party_type": "Customer", "party": customer}))
-
-
 def _erase_customers(rows, names):
-	"""The Customer a booking CREATED (`created_customer`) holds the booker's name, e-mail and phone. When nothing else
-	uses it, the draft Sales Orders, the Customer and its own Contacts are deleted. When it is shared (another booking
-	or any order, invoice or payment of its own), the document stays and the personal data in it is anonymised. Runs
-	BEFORE `_delete_party` (which clears the links of the bookings and deletes the Lead the Customer came from)."""
+	"""The Customer a booking CREATED (`created_customer`) holds the booker's name, e-mail and phone. Its draft Sales
+	Orders and its Contact of the booker are deleted and then the Customer through Frappe's own link check: when ANY
+	other document still links to it (another booking, a submitted order, an invoice, a quotation, an opportunity, a
+	ledger row, ...), nothing of this is kept - the step is undone and the Customer stays with its name, e-mail and
+	phone anonymised (its docname usually equals the booker's name and stays: it is part of the accounting records).
+	Submitted documents are never changed. Runs BEFORE `_delete_party` (which clears the links of the bookings and
+	deletes the Lead the Customer came from)."""
 	if not frappe.db.table_exists("Customer"):
 		return
+	frappe.local.dynamic_link_map = (
+		None  # Frappe builds it once per process; a Customer may have gained links since
+	)
 	customers = {}
 	for row in rows:
 		if row.created_customer and row.customer and frappe.db.exists("Customer", row.customer):
@@ -218,31 +207,37 @@ def _erase_customers(rows, names):
 			if frappe.db.exists("Contact Email", {"parent": c, "email_id": address})
 			and frappe.db.count("Dynamic Link", {"parent": c, "parenttype": "Contact"}) == 1
 		]
-		drafts = [o.sales_order for o in owners if o.sales_order]
-		if not _other_documents(customer, names):
-			for order in drafts:
-				if frappe.db.exists("Sales Order", {"name": order, "docstatus": 0}):
-					frappe.db.sql(
-						"update `tabBooking` set sales_order = null where sales_order = %s", (order,)
-					)
-					_delete_docs("Sales Order", [order])
-			frappe.db.sql("update `tabBooking` set customer = null where customer = %s", (customer,))
+		drafts = [
+			o.sales_order
+			for o in owners
+			if o.sales_order and frappe.db.exists("Sales Order", {"name": o.sales_order, "docstatus": 0})
+		]
+		frappe.db.savepoint(SAVEPOINT)
+		try:
+			frappe.db.sql(
+				"update `tabBooking` set sales_order = null where sales_order in %s", (tuple(drafts or [""]),)
+			)
+			frappe.db.sql("update `tabBooking` set customer = null where name in %s", (tuple(names),))
+			_delete_docs("Sales Order", drafts)
 			_delete_docs("Contact", contacts)
-			_delete_docs("Customer", [customer])
-			continue
-		_delete_docs("Contact", contacts)
-		frappe.db.set_value(
-			"Customer",
-			customer,
-			{"customer_name": privacy.ERASED, "email_id": None, "mobile_no": None, "lead_name": None},
-			update_modified=False,
-		)
-		for order in drafts:
-			frappe.db.set_value("Sales Order", order, "customer_name", privacy.ERASED, update_modified=False)
-	for (
-		customer,
-		owners,
-	) in customers.items():  # a Lead the Customer came from is deleted next: no dangling link
+			frappe.delete_doc(
+				"Customer", customer, ignore_permissions=True
+			)  # no `force`: the link check runs
+			_forget_deleted("Customer", [customer])
+		except frappe.LinkExistsError:
+			frappe.db.rollback(save_point=SAVEPOINT)
+			_delete_docs("Contact", contacts)
+			frappe.db.set_value(
+				"Customer",
+				customer,
+				{"customer_name": privacy.ERASED, "email_id": None, "mobile_no": None},
+				update_modified=False,
+			)
+			for order in drafts:
+				frappe.db.set_value(
+					"Sales Order", order, "customer_name", privacy.ERASED, update_modified=False
+				)
+	for customer in customers:  # a Lead the Customer came from is deleted next: no dangling link
 		frappe.db.sql("update `tabCustomer` set lead_name = null where name = %s", (customer,))
 
 

@@ -1779,6 +1779,32 @@ def scenario_ro():
 			),
 		)
 
+		# the elevated block puts the request back (the real Frappe), also when the insert raises
+		from foss_booking.booking_core.elevated import unrestricted
+
+		frappe.set_user(manager)
+		frappe.local.form_dict["zz_probe"] = "1"
+		frappe.local.cache["zz_probe"] = "cached"
+		sid = frappe.local.session.sid
+		try:
+			with unrestricted():
+				inside = frappe.session.user
+				raise RuntimeError("the insert failed")
+		except RuntimeError:
+			pass
+		after = (
+			frappe.session.user,
+			frappe.local.form_dict.get("zz_probe"),
+			frappe.local.cache.get("zz_probe"),
+			frappe.local.session.sid,
+		)
+		frappe.set_user("Administrator")
+		R.check(
+			"ro after the elevated block (even a failed one) the user, the form, the session and the cache are as before",
+			inside == "Administrator" and after == (manager, "1", "cached", sid),
+			(inside, after),
+		)
+
 		# a rental confirmed any other way (a payment, as a Guest) makes no Customer and no order
 		d, _ = request(addresses[3], 57)
 		frappe.set_user("Guest")
@@ -1994,7 +2020,7 @@ def scenario_re():
 		specialists=[{"specialist": crane.name}],
 	)
 	frappe.db.commit()
-	addresses = ["zz-era-a@example.com", "zz-era-b@example.com"]
+	addresses = ["zz-era-a@example.com", "zz-era-b@example.com"]  # more are added below
 
 	def approved(address, week):
 		start = local_slot(week, 9)
@@ -2063,6 +2089,44 @@ def scenario_re():
 			(row, frappe.db.exists("Sales Order", order2)),
 		)
 		frappe.db.set_value("Booking", other, "customer", None)
+
+		# a document that Frappe's link check finds (an Opportunity, a Quotation by party_name) keeps the Customer
+		set_settings(create_lead=0)
+		for week, address, kind in (
+			(62, "zz-era-c@example.com", "Opportunity"),
+			(63, "zz-era-d@example.com", "Quotation"),
+		):
+			addresses.append(address)
+			third = approved(address, week)
+			held, order3 = third.customer, third.sales_order
+			made["customers"].append(held)
+			if kind == "Opportunity":
+				linked = frappe.get_doc(
+					{"doctype": "Opportunity", "opportunity_from": "Customer", "party_name": held}
+				).insert(ignore_permissions=True)
+			else:
+				linked = frappe.get_doc(
+					{
+						"doctype": "Quotation",
+						"quotation_to": "Customer",
+						"party_name": held,
+						"order_type": "Sales",
+						"items": [{"item_code": "ZZ-ERA-ITEM", "qty": 1, "rate": 1}],
+					}
+				).insert(ignore_permissions=True)
+			frappe.db.commit()
+			made["linked"] = [*made.get("linked", []), (kind, linked.name)]
+			erase(third.name)
+			row = frappe.db.get_value("Customer", held, ["customer_name", "email_id"], as_dict=True)
+			R.check(
+				f"re a Customer that a {kind} links to is NOT deleted: anonymised, the {kind} and the draft untouched",
+				row
+				and row.customer_name == "[erased]"
+				and not row.email_id
+				and frappe.db.exists(kind, linked.name)
+				and frappe.db.exists("Sales Order", order3),
+				(row, frappe.db.exists(kind, linked.name)),
+			)
 		R.check(
 			"re a draft order is not a payment: no is_paid, so the money rule of Release 1 is unchanged",
 			__import__("foss_booking.privacy.logic", fromlist=["is_paid"]).is_paid({"sales_order": order2})
@@ -2072,8 +2136,12 @@ def scenario_re():
 		frappe.db.rollback()
 		for name in made["bookings"]:
 			frappe.db.set_value("Booking", name, {"sales_order": None, "customer": None})
+		for kind, name in made.get("linked", []):
+			frappe.delete_doc(kind, name, force=True, ignore_permissions=True)
 		for row in frappe.get_all("Sales Order Item", filters={"item_code": "ZZ-ERA-ITEM"}, pluck="parent"):
 			frappe.delete_doc("Sales Order", row, force=True, ignore_permissions=True)
+		for row in frappe.get_all("Quotation Item", filters={"item_code": "ZZ-ERA-ITEM"}, pluck="parent"):
+			frappe.delete_doc("Quotation", row, force=True, ignore_permissions=True)
 		for name in made["bookings"]:
 			cells.delete_cells([name])
 			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)

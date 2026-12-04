@@ -6,27 +6,12 @@ whose service is linked to an Item, only with ERPNext, and once per booking (`Bo
 `erp._guarded`: a failure is logged, sets `erp_link_failed` and never loses the approval. Needs a site: covered by
 `tests/integration`."""
 
-from contextlib import contextmanager
-
 import frappe
 
 from foss_booking.booking_core import erp, logic, orderlogic
+from foss_booking.booking_core.elevated import unrestricted
 from foss_booking.notify.content import display_id
 from foss_booking.reports.logic import to_local
-
-
-@contextmanager
-def _unrestricted():
-	"""The ERPNext documents of the order (Customer, Sales Order) are made on behalf of the approval, whoever approves:
-	a Booking Manager without CRM or Selling rights must still get the order. ERPNext reads other documents with the
-	permission of the session user while it validates them (the Item, the Customer), which a flag on the new document
-	does not cover, so only these inserts run as Administrator; the user is restored on exit."""
-	user = frappe.session.user
-	frappe.set_user("Administrator")
-	try:
-		yield
-	finally:
-		frappe.set_user(user)
 
 
 def _unlinked_contact(contact, customer):
@@ -147,7 +132,7 @@ def create(name):
 	end = to_local(frappe.utils.get_datetime(doc.end_utc), zone)
 	company = frappe.defaults.get_global_default("company")
 	company_currency = erpnext.get_company_currency(company)
-	with _unrestricted():
+	with unrestricted():
 		customer, created = ensure_customer(doc)
 	text = orderlogic.interval_text(
 		f"{start:%Y-%m-%d %H:%M}", f"{end:%Y-%m-%d %H:%M}", display_id(doc.public_id)
@@ -171,7 +156,7 @@ def create(name):
 			"items": [_line(event.item, doc.rental_billable_hours, doc.rate_snapshot, text, start.date())],
 		}
 	)
-	with _unrestricted():
+	with unrestricted():
 		order.insert(ignore_permissions=True)
 	order.add_comment("Comment", f"{text} Created from the booking {doc.name}.")
 	frappe.db.set_value(
