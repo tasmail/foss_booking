@@ -56,10 +56,10 @@ def day_counts(counts):
 	return [(str(c["start"].day), c["total"]) for c in counts]
 
 
-def time_text(start, end):
-	"""`10:00-12:00` for a booking of one day; `10:00 - 12-14 12:00` (the date of the end too) for a rental that runs
-	over days. `start`, `end` are `YYYY-MM-DD HH:MM`."""
-	if start[:10] == end[:10]:
+def time_text(start, end, long=False):
+	"""`10:00-12:00`; for a rental of a day or more (`long`) `10:00 - 12-14 12:00`, the date of the end too. `start`,
+	`end` are `YYYY-MM-DD HH:MM`. An appointment that ends at midnight stays `23:30-00:00`."""
+	if not long:
 		return f"{start[11:]}-{end[11:]}"
 	return f"{start[11:]} - {end[5:]}"
 

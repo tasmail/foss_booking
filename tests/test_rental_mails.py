@@ -154,7 +154,10 @@ def test_the_customer_cannot_move_a_rental_and_the_slip_and_reports_show_the_int
 
 def test_the_day_list_shows_the_date_of_the_end_of_a_long_rental():
 	assert reports_logic.time_text("2027-03-01 10:00", "2027-03-01 12:00") == "10:00-12:00"
-	assert reports_logic.time_text("2027-03-01 10:00", "2027-03-04 12:00") == "10:00 - 03-04 12:00"
+	assert reports_logic.time_text("2027-03-01 10:00", "2027-03-04 12:00", long=True) == "10:00 - 03-04 12:00"
+	assert (
+		reports_logic.time_text("2027-03-28 23:30", "2027-03-29 00:00") == "23:30-00:00"
+	)  # as it always was
 
 
 def test_the_desk_form_shows_the_billed_hours_of_a_rental_only():
