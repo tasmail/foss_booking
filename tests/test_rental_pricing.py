@@ -134,21 +134,20 @@ def test_a_stored_rate_is_used_as_it_is_and_the_item_price_is_not_asked_again(mo
 	)
 
 
-def _shop(monkeypatch, apps, shop_list="", booking_list="", group="All", company="Acme"):
+def _shop(monkeypatch, apps, shop_list="", booking_list=""):
 	"""The settings the rate lookup reads, as a stub of Frappe."""
 	import types
 
 	from foss_booking.rental import rates
 
 	docs = {
-		"Webshop Settings": _Event(price_list=shop_list, default_customer_group="Shop", company="Shop Co"),
+		"Webshop Settings": _Event(price_list=shop_list),
 		"Booking Settings": _Event(rental_price_list=booking_list),
 	}
 	fake = types.SimpleNamespace(
 		get_installed_apps=lambda: apps,
 		get_cached_doc=lambda name: docs[name],
-		db=types.SimpleNamespace(get_single_value=lambda doctype, field: group),
-		defaults=types.SimpleNamespace(get_global_default=lambda key: company),
+		db=types.SimpleNamespace(),
 	)
 	monkeypatch.setattr(rates, "frappe", fake)
 	return rates, fake
@@ -156,11 +155,11 @@ def _shop(monkeypatch, apps, shop_list="", booking_list="", group="All", company
 
 def test_the_price_list_is_the_one_of_the_webshop_else_the_one_of_booking_settings(monkeypatch):
 	rates, _ = _shop(monkeypatch, ["erpnext", "webshop"], shop_list="Web", booking_list="Own")
-	assert rates.price_list_and_party() == ("Web", "Shop", "Shop Co")
+	assert rates.guest_price_list() == "Web"
 	rates, _ = _shop(monkeypatch, ["erpnext", "webshop"], shop_list="", booking_list="Own")
-	assert rates.price_list_and_party() == ("Own", "All", "Acme")  # the Webshop has no list of its own
+	assert rates.guest_price_list() == "Own"  # the Webshop has no list of its own
 	rates, _ = _shop(monkeypatch, ["erpnext"], shop_list="Web", booking_list="Own")
-	assert rates.price_list_and_party()[0] == "Own"  # no Webshop: its settings are not read
+	assert rates.guest_price_list() == "Own"  # no Webshop: its settings are not read
 
 
 def test_the_rate_comes_from_one_row_a_variant_falls_back_to_its_template_and_a_sale_item_only(monkeypatch):

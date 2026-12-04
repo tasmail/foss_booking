@@ -27,18 +27,14 @@ def _installed(app):
 	return app in frappe.get_installed_apps()
 
 
-def price_list_and_party():
-	"""`(price list, customer group, company)` of the guest price: the Webshop's own settings when Webshop is
-	installed and has a list, else `Booking Settings.rental_price_list` with the Selling Settings group and the
-	default company."""
+def guest_price_list():
+	"""The Price List of the guest price: the Webshop's own when Webshop is installed and has one, else
+	`Booking Settings.rental_price_list`."""
 	if _installed("webshop"):
-		shop = frappe.get_cached_doc("Webshop Settings")
-		if shop.price_list:
-			return shop.price_list, shop.default_customer_group, shop.company
-	group = frappe.db.get_single_value("Selling Settings", "customer_group")
-	company = frappe.defaults.get_global_default("company")
-	listed = frappe.get_cached_doc("Booking Settings").get("rental_price_list")
-	return listed, group, company
+		listed = frappe.get_cached_doc("Webshop Settings").price_list
+		if listed:
+			return listed
+	return frappe.get_cached_doc("Booking Settings").get("rental_price_list")
 
 
 def _price_row(item_code, price_list):
@@ -71,7 +67,7 @@ def item_rate(item_code):
 	)
 	if not item or item.disabled or not item.is_sales_item:
 		return None
-	price_list = price_list_and_party()[0]
+	price_list = guest_price_list()
 	if not price_list:
 		return None
 	row = _price_row(item_code, price_list) or (item.variant_of and _price_row(item.variant_of, price_list))

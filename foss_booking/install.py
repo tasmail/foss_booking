@@ -50,15 +50,23 @@ def ensure_settings():
 	settings.save(ignore_permissions=True)
 
 
+def ensure_price_list_type():
+	"""The hidden type of `rental_price_list` (a Dynamic Link): Frappe refuses a link whose type is empty, and a site
+	that saved its settings before the field existed has no stored value (a Single has no default for old rows)."""
+	frappe.db.set_single_value("Booking Settings", "rental_price_list_doctype", "Price List")
+
+
 def after_install():
 	ensure_roles()
 	ensure_settings()
+	ensure_price_list_type()
 	ensure_email_texts()
 	ensure_schema()
 
 
 def after_migrate():
 	ensure_roles()
+	ensure_price_list_type()
 	ensure_email_texts()
 	ensure_schema()
 	from foss_booking.shadow import warn_if_shadowed

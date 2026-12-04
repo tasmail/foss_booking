@@ -1520,6 +1520,42 @@ def scenario_rp():
 		frappe.db.set_value("Item", many, "disabled", 1)
 		frappe.db.commit()
 		R.check("rp a disabled Item has no rate", rates.item_rate(many) is None)
+		# the settings are saved through the real document (a site that stored them before the field existed)
+		import json
+
+		from frappe.desk.form.save import savedocs
+
+		def forget():
+			frappe.db.sql(
+				"delete from `tabSingles` where doctype = 'Booking Settings' "
+				"and field in ('rental_price_list', 'rental_price_list_doctype')"
+			)
+			frappe.db.commit()
+			frappe.clear_cache(doctype="Booking Settings")
+
+		from foss_booking import install
+
+		forget()
+		install.after_migrate()  # what a migrate of an existing site does
+		frappe.clear_cache(doctype="Booking Settings")
+		settings = frappe.get_doc("Booking Settings")
+		settings.rental_price_list = "Test UAH List"
+		settings.save()
+		frappe.db.commit()
+		saved_doc = frappe.db.get_single_value("Booking Settings", "rental_price_list")
+		forget()
+		install.after_migrate()
+		frappe.clear_cache(doctype="Booking Settings")
+		sent = frappe.get_doc("Booking Settings").as_dict()  # the form sends every field, the hidden type too
+		sent["rental_price_list"] = "Test UAH List"
+		savedocs(json.dumps(sent, default=str), "Save")
+		frappe.db.commit()
+		R.check(
+			"rp Booking Settings saves a price list through the document and the Desk save",
+			saved_doc == "Test UAH List"
+			and frappe.db.get_single_value("Booking Settings", "rental_price_list") == "Test UAH List",
+			saved_doc,
+		)
 		set_settings(rental_price_list="")
 		R.check(
 			"rp without a price list the Item has no price and the price field is used",
