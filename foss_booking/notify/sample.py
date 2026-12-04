@@ -30,6 +30,7 @@ def sample_mail(
 	now=None,
 	cancel_hours=24,
 	reschedule_hours=24,
+	rental=False,
 ):
 	"""`content.Mail` of `kind` for a sample booking tomorrow at 10:00 in the business zone `zone`; the booker sits
 	in another zone so the summary shows both times. The links carry a fixed word, never a real token."""
@@ -55,16 +56,21 @@ def sample_mail(
 		links["confirm_link"],
 		links["data_link"],
 	)
+	rental = rental or kind in ("rental_received", "rental_declined", "owner_rental_new")
+	minutes = (3 * 24 + 5) * 60 if rental else 30  # a rental sample: three days and five hours
 	summary = layout.Summary(
 		service=service,
 		specialists=(specialist,),
 		start=start,
-		end=start + timedelta(minutes=30),
+		end=start + timedelta(minutes=minutes),
 		booker_zone=guest_zone,
 		business_zone=home.key,
-		duration_minutes=30,
+		duration_minutes=minutes,
 		place=place,
 		number=content.display_id("x7k2m9qa4wzd"),
+		rental=rental,
+		billed_hours=minutes // 60 if kind == "owner_rental_new" else 0,
+		total_text="539\u00a0000 UAH" if kind == "owner_rental_new" else "",
 	)
 	context = layout.MailContext(
 		language=language,
@@ -77,5 +83,6 @@ def sample_mail(
 		own_prefix=prefix,
 		cancel_cutoff_hours=cancel_hours,
 		reschedule_cutoff_hours=reschedule_hours,
+		desk_link=f"{base.rstrip('/')}/app/booking/SAMPLE" if kind == "owner_rental_new" else "",
 	)
 	return content.build_mail(rows, kind, [language], values, context)

@@ -31,6 +31,7 @@ def day_rows(filters, zone):
 		statuses=STATUSES,
 		specialist=filters.specialist,
 		fields="b.booker_name, b.booker_phone, b.location_snapshot",
+		overlap=True,  # a rental that is on today is listed today, not only on the day it began
 	)
 	return day, rows
 
@@ -44,7 +45,7 @@ def execute(filters=None):
 	names = data.titles("Booking Specialist", [n for group in people.values() for n in group])
 	result = [
 		{
-			"time": f"{data.local_text(r.start_utc, zone)[11:]}-{data.local_text(r.end_utc, zone)[11:]}",
+			"time": logic.time_text(data.local_text(r.start_utc, zone), data.local_text(r.end_utc, zone)),
 			"service": logic.csv_safe(services.get(r.event_type, r.event_type)),
 			"booker": logic.csv_safe(r.booker_name),
 			"phone": logic.csv_safe(r.booker_phone),

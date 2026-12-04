@@ -81,6 +81,18 @@ TEXTS = {
 			"Booking cancelled: {{ event_title }}",
 			"Customer: {{ booker_name }}.\nSpecialist: {{ specialist }}.",
 		),
+		"rental_declined": (
+			"Your rental request is declined",
+			"Hello {{ booker_name }},\n\nWe are sorry: we cannot accept your rental request for these times. You are welcome to send another one.\n\n{{ business_name }}",
+		),
+		"rental_received": (
+			"Your rental request is received",
+			"Hello {{ booker_name }},\n\nWe received your rental request. The business will review it and write to you; nothing is confirmed yet.\n\n{{ business_name }}",
+		),
+		"owner_rental_new": (
+			"New rental request: {{ event_title }}",
+			"Customer: {{ booker_name }}.\nPlease decide on the request.",
+		),
 		"owner_new": (
 			"New booking: {{ event_title }}",
 			"Customer: {{ booker_name }}.\nSpecialist: {{ specialist }}.",
@@ -170,6 +182,18 @@ TEXTS = {
 			"Запись отменена: {{ event_title }}",
 			"Клиент: {{ booker_name }}.\nСпециалист: {{ specialist }}.",
 		),
+		"rental_declined": (
+			"Ваш запрос на аренду отклонён",
+			"Здравствуйте, {{ booker_name }}!\n\nК сожалению, мы не можем принять ваш запрос на аренду на эти даты. Вы можете отправить новый.\n\n{{ business_name }}",
+		),
+		"rental_received": (
+			"Ваш запрос на аренду получен",
+			"Здравствуйте, {{ booker_name }}!\n\nМы получили ваш запрос на аренду. Мы рассмотрим его и напишем вам; пока ничего не подтверждено.\n\n{{ business_name }}",
+		),
+		"owner_rental_new": (
+			"Новый запрос на аренду: {{ event_title }}",
+			"Клиент: {{ booker_name }}.\nПожалуйста, примите решение по запросу.",
+		),
 		"owner_new": (
 			"Новая запись: {{ event_title }}",
 			"Клиент: {{ booker_name }}.\nСпециалист: {{ specialist }}.",
@@ -257,6 +281,18 @@ TEXTS = {
 		"owner_cancelled": (
 			"Запис скасовано: {{ event_title }}",
 			"Клієнт: {{ booker_name }}.\nСпеціаліст: {{ specialist }}.",
+		),
+		"rental_declined": (
+			"Ваш запит на оренду відхилено",
+			"Вітаємо, {{ booker_name }}!\n\nНа жаль, ми не можемо прийняти ваш запит на оренду на ці дати. Ви можете надіслати новий.\n\n{{ business_name }}",
+		),
+		"rental_received": (
+			"Ваш запит на оренду отримано",
+			"Вітаємо, {{ booker_name }}!\n\nМи отримали ваш запит на оренду. Ми розглянемо його й напишемо вам; поки що нічого не підтверджено.\n\n{{ business_name }}",
+		),
+		"owner_rental_new": (
+			"Новий запит на оренду: {{ event_title }}",
+			"Клієнт: {{ booker_name }}.\nБудь ласка, ухваліть рішення щодо запиту.",
 		),
 		"owner_new": (
 			"Новий запис: {{ event_title }}",

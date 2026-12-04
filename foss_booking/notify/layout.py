@@ -23,15 +23,20 @@ from foss_booking.rules import KINDS
 
 BOOKING_KINDS = frozenset(KINDS) - {"export_link", "erase_link"}  # kinds that describe one booking
 POLICY_KINDS = frozenset({"confirmation", "reminder", "rescheduled", "manage_link"})
-MANAGE_KINDS = POLICY_KINDS  # the button "Manage booking", and Cancel / Reschedule when the link is live
+MANAGE_KINDS = POLICY_KINDS | {
+	"rental_received"
+}  # the button "Manage booking", and Cancel / Reschedule when the link is live
 ACCENT = {  # the colour token of the headline; every other kind is neutral (a new booking is not an error)
 	"confirmation": "success",
 	"owner_update": "success",
 	"cancelled": "danger",
 	"owner_cancelled": "danger",
 	"owner_attention": "warn",
+	"rental_declined": "danger",
 }
-STAFF_KINDS = frozenset({"owner_new", "owner_cancelled", "owner_update", "owner_attention"})
+STAFF_KINDS = frozenset(
+	{"owner_new", "owner_cancelled", "owner_update", "owner_attention", "owner_rental_new"}
+)
 DATA_KINDS = frozenset({"export_link", "erase_link"})
 _URL = re.compile(r"https?://[^\s<]+")
 WRAP = "word-break:break-word;overflow-wrap:anywhere;"  # a very long word never widens the mail
@@ -51,6 +56,11 @@ class Summary:
 	place: str = ""
 	video_link: str = ""  # an https address of the owner's video room: the only place link that is clickable
 	number: str = ""  # the booking number in its readable form (`abcd-efgh-ijkl`)
+	rental: bool = (
+		False  # a rental: the summary shows From and Until, and the mail says nothing about moving it
+	)
+	billed_hours: int = 0  # for the owner: the hours a rental is billed for
+	total_text: str = ""  # for the owner: the quote total without VAT, empty when the service has no rate
 
 
 @dataclass(frozen=True)
@@ -67,6 +77,7 @@ class MailContext:
 	summary: Summary | None = None
 	links: dict = field(default_factory=dict)
 	own_prefix: str = ""
+	desk_link: str = ""  # the Desk address of the booking, for the notice to the owner
 	cancel_cutoff_hours: int | None = None
 	reschedule_cutoff_hours: int | None = None
 
@@ -191,7 +202,11 @@ def _summary_rows(summary, kind, language):
 	fallback = summary.business_zone or "UTC"
 	start = summary.start.astimezone(UTC)
 	mine = summary.booker_zone or fallback
-	rows.append((label["when"], format_when(start, mine, fallback, language), ""))
+	rows.append(
+		(label["from" if summary.rental else "when"], format_when(start, mine, fallback, language), "")
+	)
+	if summary.rental:
+		rows.append((label["until"], format_when(summary.end.astimezone(UTC), mine, fallback, language), ""))
 	if _wall(start, mine, fallback) != _wall(start, fallback, fallback) and summary.business_zone:
 		rows.append((label["when_business"], format_when(start, fallback, fallback, language), ""))
 	if summary.duration_minutes:
@@ -199,6 +214,10 @@ def _summary_rows(summary, kind, language):
 	if summary.place:
 		link = summary.video_link if summary.video_link.startswith("https://") else ""
 		rows.append((label["place"], summary.place, link if link == summary.place else ""))
+	if summary.rental and summary.billed_hours:
+		rows.append((label["billed"], str(summary.billed_hours), ""))
+	if summary.rental and summary.total_text:
+		rows.append((label["total"], summary.total_text, ""))
 	if summary.number:
 		rows.append((label["number"], summary.number, ""))
 	return rows
@@ -210,9 +229,14 @@ def _buttons(kind, language, context):
 	buttons = []
 	if kind == "confirm_link" and _own(links.get("confirm_link"), prefix):
 		buttons.append((text["confirm"], links["confirm_link"], True))
+	elif kind == "owner_rental_new" and context.desk_link:
+		buttons.append((text["desk"], context.desk_link, True))
 	elif kind in MANAGE_KINDS and _own(links.get("manage_link"), prefix):
 		buttons.append((text["manage"], links["manage_link"], True))
+		rental = bool(context.summary and context.summary.rental)
 		for key, name in (("cancel_link", "cancel"), ("reschedule_link", "reschedule")):
+			if rental and name == "reschedule":
+				continue  # a rental is moved by the business, not through a picker of times
 			if _own(links.get(key), prefix):
 				buttons.append((text[name], links[key], False))
 	elif kind in DATA_KINDS and _own(links.get("data_link"), prefix):
@@ -259,7 +283,7 @@ def compose(kind, plain, context):
 		buttons=_buttons(kind, language, context),
 		policy=(
 			policy_line(language, context.cancel_cutoff_hours, context.reschedule_cutoff_hours)
-			if kind in POLICY_KINDS
+			if kind in POLICY_KINDS and not (context.summary and context.summary.rental)
 			else ""
 		),
 		footer=footer,

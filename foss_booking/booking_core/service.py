@@ -636,9 +636,11 @@ def cancel_booking(name, by="Staff", reason="", now=None):
 	removed. `by` is "Booker" (the cutoff applies) or "Staff"."""
 	now = logic.to_db(_aware(now))
 	told = []  # the booker had confirmed the address: he and the staff are told
+	declined = []  # the owner turned down a request that was waiting for him (a rental)
 
 	def work():
 		told.clear()
+		declined.clear()
 		with cells.unit_of_work():
 			cells.lock_bookings([name])
 			doc = _locked(name)
@@ -648,6 +650,8 @@ def cancel_booking(name, by="Staff", reason="", now=None):
 				doc.status == logic.PENDING_CONFIRMATION and doc.hold_expires_at is None
 			):
 				told.append(True)
+			if doc.status == logic.PENDING_CONFIRMATION and doc.hold_expires_at is None and by == "Staff":
+				declined.append(True)
 			cells.delete_cells([name])
 			doc.status, doc.hold_expires_at = logic.CANCELLED, None
 			doc.cancelled_by, doc.cancel_reason = by, reason or ""
@@ -658,7 +662,7 @@ def cancel_booking(name, by="Staff", reason="", now=None):
 	result = cells.retry_deadlock(work)
 	erp.drop_mirror(name)
 	if told:
-		notify.after_cancel(name)
+		notify.after_cancel(name, declined=bool(declined))
 	return result
 
 

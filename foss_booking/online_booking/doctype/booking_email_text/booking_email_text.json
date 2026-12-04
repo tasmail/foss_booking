@@ -14,7 +14,7 @@
    "fieldname": "kind",
    "fieldtype": "Select",
    "label": "Kind",
-   "options": "confirmation\nreminder\ncancelled\nrescheduled\nowner_new\nowner_cancelled\nowner_update\nconfirm_link\nmanage_link\nexport_link\nerase_link\nowner_attention",
+   "options": "confirmation\nreminder\ncancelled\nrescheduled\nowner_new\nowner_cancelled\nowner_update\nconfirm_link\nmanage_link\nexport_link\nerase_link\nowner_attention\nrental_received\nrental_declined\nowner_rental_new",
    "reqd": 1,
    "in_list_view": 1
   },

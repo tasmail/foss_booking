@@ -10,7 +10,7 @@ KNOWN = set(PLACEHOLDERS)
 def test_every_language_has_all_kinds_with_a_subject_and_a_body():
 	assert set(TEXTS) == set(LANGUAGES)
 	for language in LANGUAGES:
-		assert set(TEXTS[language]) == set(KINDS) and len(KINDS) == 12
+		assert set(TEXTS[language]) == set(KINDS) and len(KINDS) == 15
 		for subject, body in TEXTS[language].values():
 			assert subject.strip() and body.strip()
 
@@ -55,7 +55,7 @@ def test_the_languages_differ_in_their_own_script():
 
 
 def test_only_the_missing_pairs_are_returned():
-	assert len(missing_texts([])) == 36
+	assert len(missing_texts([])) == 45
 	have = [(kind, language) for language in LANGUAGES for kind in KINDS]
 	assert missing_texts(have) == []
 	rest = missing_texts([pair for pair in have if pair != ("reminder", "ru")])

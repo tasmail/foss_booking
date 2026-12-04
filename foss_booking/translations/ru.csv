@@ -713,3 +713,9 @@ The start is too far ahead to be booked.,"Начало слишком далек
 A machine is free at this time.,Какая-то машина свободна в это время.
 No machine is free at this time. Please choose another time.,Ни одна машина не свободна в это время. Выберите другое время.
 A rental service takes no more open requests than this at once; 0 means no limit. A soft cap: requests that arrive at the same moment may pass together. The limit per e-mail address is the one above.,"Услуга аренды принимает не больше стольких открытых запросов одновременно; 0 — без ограничения. Мягкое ограничение: запросы, пришедшие одновременно, могут пройти вместе. Ограничение на один адрес эл. почты — то, что выше."
+owner_rental_new,Новый запрос на аренду (владельцу)
+rental_declined,Запрос на аренду отклонён
+rental_received,Запрос на аренду получен
+Billed hours,"К оплате, часов"
+End ({0}),Конец ({0})
+"A rental is billed in whole hours, at least the minimum of the service.","Аренда оплачивается полными часами, не меньше минимума услуги."

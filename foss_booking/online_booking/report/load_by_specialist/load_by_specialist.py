@@ -50,7 +50,7 @@ def load_rows(filters, zone):
 	names = people_in_scope(filters.specialist)
 	booked = dict.fromkeys(names, 0)
 	if names:
-		rows = data.fetch(low, high, statuses=logic.BOOKED, specialist=filters.specialist)
+		rows = data.fetch(low, high, statuses=logic.BOOKED, specialist=filters.specialist, overlap=True)
 		people = data.specialists_of(rows, extra=True)
 		for r in rows:
 			minutes = logic.overlap_minutes(

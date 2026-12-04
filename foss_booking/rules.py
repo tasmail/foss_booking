@@ -72,6 +72,9 @@ KINDS = (
 	"export_link",
 	"erase_link",
 	"owner_attention",
+	"rental_received",
+	"rental_declined",
+	"owner_rental_new",
 )
 DATA_LINK_KINDS = ("export_link", "erase_link")  # their texts must hold the one-time link
 CUSTOMER_CHOOSES, ROUND_ROBIN, COLLECTIVE = "Customer chooses", "Round robin", "Collective"

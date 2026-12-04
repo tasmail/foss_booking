@@ -37,6 +37,9 @@ AUDIENCES = {
 	"export_link": (BOOKER,),  # sent by `privacy`, to the address of the request, not through `send_for`
 	"erase_link": (BOOKER,),
 	"owner_attention": (STAFF,),
+	"rental_received": (BOOKER,),
+	"rental_declined": (BOOKER,),
+	"owner_rental_new": (STAFF,),
 }
 # The ICS method of a kind; a kind that is not listed carries no calendar file.
 ICS_METHODS = {
@@ -44,6 +47,7 @@ ICS_METHODS = {
 	"rescheduled": "REQUEST",
 	"owner_new": "REQUEST",
 	"owner_update": "REQUEST",
+	"owner_rental_new": "REQUEST",
 	"cancelled": "CANCEL",
 	"owner_cancelled": "CANCEL",
 }
@@ -63,6 +67,24 @@ STAGES = {
 		"owner_attention",
 	),  # the time zone rules moved a future booking (`recheck_future_bookings`)
 }
+RENTAL_STAGES = {  # what changes for a rental (an interval, always decided by the owner)
+	"waiting": ("rental_received", "owner_rental_new"),
+	"confirmed": ("confirmation", "owner_rental_new"),
+	"declined": (
+		"rental_declined",
+		"owner_cancelled",
+	),  # the owner turned a request down (cancel of a pending one)
+}
+
+
+def stage_kinds(stage, rental=False):
+	"""The kinds queued after a stage; a rental has its own wording for the request, its decision and the notice to the
+	owner (`RENTAL_STAGES`), every other stage is the same."""
+	if rental and stage in RENTAL_STAGES:
+		return RENTAL_STAGES[stage]
+	return STAGES["cancelled" if stage == "declined" else stage]
+
+
 LINK_LABELS = {  # the cancel and reschedule lines of the ICS description, in the booker's language
 	"uk": ("Скасувати", "Перенести"),
 	"ru": ("Отменить", "Перенести"),

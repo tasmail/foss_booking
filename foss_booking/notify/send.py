@@ -183,6 +183,21 @@ def _context(doc, settings, kind, audience, language, links, names, zones, own_p
 		logic.from_db(frappe.utils.get_datetime(doc.start_utc)),
 		logic.from_db(frappe.utils.get_datetime(doc.end_utc)),
 	)
+	rental = event.booking_mode == "Rental"
+	billed, total = 0, ""
+	if rental and kind == "owner_rental_new":  # the owner sees the hours and the quote total (without VAT)
+		from foss_booking.pages.logic import money_text
+		from foss_booking.rental import pricing
+
+		billed = pricing.billable_hours(doc.duration_minutes or 1, event.rental_min_hours or 1)
+		total = (
+			money_text(
+				pricing.quote(doc.duration_minutes or 1, event.price, event.rental_min_hours or 1).net,
+				event.currency,
+			)
+			if event.price
+			else ""
+		)
 	summary = layout.Summary(
 		service=content.clean_line(_translated("Booking Event Type", doc.event_type, "title", language)),
 		specialists=tuple(content.clean_line(name) for name in names),
@@ -194,6 +209,9 @@ def _context(doc, settings, kind, audience, language, links, names, zones, own_p
 		place=content.clean_line(place, 1000),
 		video_link=content.clean_line(video, 1000),
 		number=content.display_id(doc.public_id),
+		rental=rental,
+		billed_hours=billed,
+		total_text=total,
 	)
 	return layout.MailContext(
 		language=language,
@@ -204,6 +222,9 @@ def _context(doc, settings, kind, audience, language, links, names, zones, own_p
 		summary=summary,
 		links=links,
 		own_prefix=own_prefix,
+		desk_link=f"{frappe.utils.get_url().rstrip('/')}/app/booking/{doc.name}"
+		if kind == "owner_rental_new"
+		else "",
 		cancel_cutoff_hours=event.cancel_cutoff_hours,
 		reschedule_cutoff_hours=event.reschedule_cutoff_hours,
 	)
@@ -384,14 +405,21 @@ def send_bookings_link(booking, address, booker_name, nonce, language):
 # --- after an event of a booking: never raises ---------------------------------------------------------------------
 
 
-def notify(name, stage, token=None):
+def notify(name, stage, token=None, rental=None):
 	"""Queue the mails of a stage (`content.STAGES`) of a booking, each one in its own commit. A failure is logged, sets
 	`Booking.mail_failed` and never reaches the caller: the booking is already committed. Returns how many mails
 	were queued (a mail dropped by the rate limit is not counted)."""
 	queued = 0
 	if frappe.flags.get("foss_booking_no_mail"):  # the demo data makes bookings and tells nobody
 		return 0
-	for kind in content.STAGES[stage]:
+	if rental is None:
+		rental = (
+			frappe.db.get_value(
+				"Booking Event Type", frappe.db.get_value("Booking", name, "event_type"), "booking_mode"
+			)
+			== "Rental"
+		)
+	for kind in content.stage_kinds(stage, rental):
 		try:
 			queued += len(send_for(name, kind, token))
 			frappe.db.commit()
@@ -441,8 +469,9 @@ def after_status(name, status, token=None):
 		notify(name, stage, token)
 
 
-def after_cancel(name):
-	notify(name, "cancelled")
+def after_cancel(name, declined=False):
+	"""After a cancel; `declined` is a staff cancel of a request that was not confirmed (a rental the owner turns down)."""
+	notify(name, "declined" if declined else "cancelled")
 
 
 def after_approve(name):

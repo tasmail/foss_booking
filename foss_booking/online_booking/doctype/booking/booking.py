@@ -8,6 +8,7 @@ from foss_booking.booking_core import logic
 from foss_booking.booking_core.errors import MSG_CORE_ONLY, MSG_DELETE, MSG_VIA_CORE
 from foss_booking.engine.tokens import new_public_id
 from foss_booking.notify.content import display_id
+from foss_booking.rental.pricing import billable_hours
 from foss_booking.rules import check_booking_times, parse_datetime
 from foss_booking.utils import rule_errors
 
@@ -17,6 +18,22 @@ def _when(value):
 
 
 class Booking(Document):
+	@property
+	def billed_hours(self):
+		"""The hours a rental is billed for (rounded up, at least the minimum of the service); None for anything else."""
+		if not (self.duration_minutes and self.event_type):
+			return None
+		mode, minimum = frappe.db.get_value(
+			"Booking Event Type", self.event_type, ["booking_mode", "rental_min_hours"]
+		) or (None, None)
+		if mode != "Rental":
+			return None
+		return billable_hours(self.duration_minutes, minimum or 1)
+
+	@billed_hours.setter
+	def billed_hours(self, value):
+		pass  # virtual: computed from the duration
+
 	@property
 	def booking_number(self):
 		"""The customer-facing number (`abcd-efgh-ijkl`), the readable form of `public_id`."""
