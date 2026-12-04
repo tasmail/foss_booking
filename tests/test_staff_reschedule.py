@@ -56,3 +56,11 @@ def test_the_delete_message_and_buttons_are_translated():
 		assert (
 			"Only a cancelled or completed booking can be deleted." in rows and "Reschedule booking" in rows
 		)
+
+
+def test_the_settings_buttons_show_for_a_booking_manager_or_a_system_manager():
+	js = (PACKAGE / "online_booking/doctype/booking_settings/booking_settings.js").read_text(encoding="utf-8")
+	role_check = 'frappe.user.has_role("Booking Manager") || frappe.user.has_role("System Manager")'
+	for button in ("Preview slots", "Preview e-mail", "Create demo data"):
+		before = js[: js.index(f'__("{button}")')]
+		assert before.rstrip().rsplit("if (", 1)[1].startswith(role_check), button
