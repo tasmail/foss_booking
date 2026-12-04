@@ -632,3 +632,17 @@ Only a cancelled or completed booking can be deleted.,Видалити можн�
 Reschedule booking,Перенести запис
 Switched on at the first install when ERPNext is installed; later changes are yours.,"Увімкнено під час першого встановлення, якщо встановлено ERPNext; подальші зміни ваші."
 Online booking,Запис онлайн
+The end must be after the start.,Кінець має бути після початку.
+The rental is longer than the maximum of {hours} h.,Оренда довша за максимум {hours} год.
+The rental is shorter than the minimum of {hours} h.,Оренда коротша за мінімум {hours} год.
+The start time does not exist (the clocks change then). Choose another time.,Часу початку не існує (тоді змінюють годинник). Оберіть інший час.
+The end time does not exist (the clocks change then). Choose another time.,Часу завершення не існує (тоді змінюють годинник). Оберіть інший час.
+The start time must be on a {step}-minute step.,Час початку має збігатися з кроком у {step} хв.
+The end time must be on a {step}-minute step.,Час завершення має збігатися з кроком у {step} хв.
+Enter a valid start date and time.,Введіть дійсні дату й час початку.
+Enter a valid end date and time.,Введіть дійсні дату й час завершення.
+Minimum hours and the step must be whole numbers.,Мінімум годин і крок мають бути цілими числами.
+Minimum hours must be at least 1.,Мінімум годин — щонайменше 1.
+"The step must be a multiple of {cell} minutes, up to a day.",Крок має бути кратним {cell} хв і не більшим за добу.
+Maximum hours must be a whole number up to {hours}.,Максимум годин — ціле число до {hours}.
+Maximum hours must not be below the minimum.,Максимум годин не може бути меншим за мінімум.
