@@ -11,7 +11,7 @@ For customers:
 - confirmation by e-mail link, a calendar file (.ics) with every booking mail, reminders, and cancel or reschedule by a
   link in the mail, also without JavaScript (a one-time page that lists the bookings of an address);
 - pages and e-mails in Ukrainian, Russian and English, light and dark, usable on a phone and with a keyboard;
-- an embed for another site (one script tag), the customer's right to download or delete their data.
+- an embed for another site (one script tag; with a service address it frames that service, without one the list of services), the customer's right to download or delete their data.
 
 For staff:
 - services (duration, buffers, minimum notice, price), specialists with working hours, holidays and time off,

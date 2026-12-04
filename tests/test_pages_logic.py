@@ -266,7 +266,7 @@ def test_the_whole_month_of_slots_every_half_hour_lands_on_the_right_days_across
 		("my-data/erase/" + "b-_" * 10, ("data_erase", "b-_" * 10)),
 		("Haircut", None),
 		("a//b", None),
-		("embed", None),
+		("embed", ("embed_list", None)),
 		("embed/Bad Slug", None),
 		("my-data/download/short", None),
 		("my-bookings/" + "a" * 43, ("bookings", "a" * 43)),
@@ -340,3 +340,35 @@ def test_answers_are_taken_by_their_type_and_a_select_must_name_an_option():
 		{"question": "q4", "value": "0"},
 	]
 	assert logic.answers_from_form({"q_q3": "Blue"}, questions[2:3]) == [{"question": "q3", "value": "Blue"}]
+
+
+# --- the framed list of services ---------------------------------------------------------------------------------
+
+
+def test_the_framed_list_and_the_loader_without_a_slug():
+	from strings import PACKAGE
+
+	loader = (PACKAGE / "public/js/embed.js").read_text(encoding="utf-8")
+	assert (
+		"if (slug && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug))" in loader
+	)  # an empty slug is the list, a bad one nothing
+	assert '"/embed" + (slug ? "/" + slug : "")' in loader
+	assert 'link.href = base + (slug ? "/" + slug : "")' in loader
+
+
+def test_every_link_of_the_framed_list_stays_in_the_frame():
+	from strings import PACKAGE
+
+	template = (PACKAGE / "templates/booking/list.html").read_text(encoding="utf-8")
+	assert template.count('{% if embed %} target="_self"{% endif %}') == 2
+	render = (PACKAGE / "pages/render.py").read_text(encoding="utf-8")
+	body = render[render.index("def route_list") : render.index("def _done_view")]
+	assert '"/embed" if embed else ""' in body and body.count("logic.EMBED if embed else logic.PAGE") == 2
+	assert "and not embed" in body  # the framed list is never indexed
+	assert 'if name in ("list", "embed_list")' in render
+
+
+def test_the_framed_list_has_the_embed_headers():
+	headers = logic.response_headers(logic.EMBED, nonce="n", origins=["https://shop.example"], indexable=True)
+	assert "X-Frame-Options" not in headers and "noindex" in headers["X-Robots-Tag"]
+	assert "frame-ancestors 'self' https://shop.example" in headers["Content-Security-Policy"]
