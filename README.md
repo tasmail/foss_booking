@@ -20,7 +20,9 @@ For staff:
   reschedule mail); only a cancelled or completed booking can be deleted;
 - a service can be a rental (Booking mode Rental): the customer picks a start and an end by the hour, up to 31 days;
   the unit (a Resource needs no schedule) is held for the whole span and every rental waits for the owner's approval
-  (the public rental page and the prices follow in later releases); a machine without a schedule of its own uses the one
+  (the public rental page: price per hour, start and end by date and time, a quote, a Check that works without a script, the
+  embed; the open requests per rental service are capped by a soft limit in Booking Settings; the mails and the Item
+  Price rates follow); a machine without a schedule of its own uses the one
   that applies to its product, then to its item group (ERPNext) or its parent groups, then the default for all, else it
   is available round the clock (set under "Applies to" on a working-hours schedule);
 - a double booking is closed in the database, not only in the page;

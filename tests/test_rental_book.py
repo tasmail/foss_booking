@@ -144,14 +144,6 @@ def test_a_rental_has_no_daily_limit_and_no_service_price_on_the_booking():
 	assert "_window(ctx, plan, db_start, minutes)" in body[body.index("def _write") : body.index("def book(")]
 
 
-def test_a_rental_is_not_listed_or_found_by_the_public_pages_yet():
-	body = read("pages/service.py")
-	assert '"booking_mode": ["!=", "Rental"]' in body
-	assert (
-		'event.booking_mode == "Rental"' in body[body.index("def get_event") : body.index("def specialists")]
-	)
-
-
 def test_the_reschedule_variable_no_longer_shadows_the_engine_module():
 	body = read("booking_core/service.py")
 	moved = body[body.index("def _reschedule") : body.index("def reschedule_booking")]

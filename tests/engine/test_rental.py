@@ -381,3 +381,54 @@ def test_no_message_constant_is_defined_twice():
 		if isinstance(target, ast.Name) and target.id.startswith("MSG_")
 	]
 	assert len(names) == len(set(names))
+
+
+def span(start, end, now=NOW, max_hours=None, horizon=700):
+	return rental.check_span(start, end, now, "Europe/Kyiv", max_hours, horizon)
+
+
+def test_the_cheap_span_checks_refuse_before_any_read():
+	ok = span(utc(2026, 12, 10, 9), utc(2026, 12, 11, 9))
+	assert ok is None
+	for start, end, kwargs, code in (
+		(utc(2026, 12, 10, 9), utc(2026, 12, 10, 9), {}, "ends_before"),
+		(utc(2026, 12, 10, 9), utc(2026, 12, 9, 9), {}, "ends_before"),
+		(utc(2000, 1, 1), utc(2100, 12, 31), {}, "too_long"),
+		(utc(2026, 12, 10, 9), utc(2026, 12, 10, 19), {"max_hours": 8}, "too_long"),
+		(utc(2026, 12, 10, 9), utc(2027, 1, 20, 9), {}, "too_long"),  # more than 744 h
+		(utc(2026, 11, 1), utc(2026, 11, 2), {}, "past"),
+		(utc(2030, 1, 1), utc(2030, 1, 2), {}, "too_far"),
+	):
+		with pytest.raises(RentalError) as caught:
+			span(start, end, **kwargs)
+		assert caught.value.code == code, (start, end, kwargs)
+	assert span(utc(2030, 1, 1), utc(2030, 1, 2), horizon=None) is None  # no horizon, no limit
+	assert span(utc(2026, 12, 10, 9), utc(2027, 1, 10, 9)) is None  # 31 days is the longest
+	assert span(utc(2026, 12, 1, 6), utc(2026, 12, 1, 8)) is None  # starting right now is fine
+	with pytest.raises(ValueError):
+		span(datetime(2026, 12, 10, 9), datetime(2026, 12, 11, 9))  # naive is a mistake, not a guess
+
+
+def test_the_loosest_horizon_never_refuses_what_a_unit_would_accept():
+	assert rental.loosest_horizon(100, []) == 100
+	assert rental.loosest_horizon(100, [None, 0]) == 100  # no override: the product's
+	assert rental.loosest_horizon(100, [30, 900]) == 900  # a machine with a longer horizon widens it
+	assert rental.loosest_horizon(100, [30, None]) == 100  # one machine keeps the product's
+	assert rental.loosest_horizon(None, [30]) == 30  # the only machine has its own
+	assert rental.loosest_horizon(None, [30, 0]) is None  # another machine with no limit at all
+	assert rental.loosest_horizon(0, [30, 0]) is None  # 0 is no limit, as in the engine
+	assert rental.loosest_horizon(None, []) is None
+
+
+def test_a_structural_check_keeps_only_the_end_and_the_length_for_a_staff_override():
+	far = (utc(2030, 1, 1), utc(2030, 1, 2))
+	rental.check_span(
+		*far, NOW, "Europe/Kyiv", None, 700, structural=True
+	)  # beyond the horizon: fine for staff
+	rental.check_span(
+		utc(2020, 1, 1), utc(2020, 1, 2), NOW, "Europe/Kyiv", None, 700, structural=True
+	)  # the past too
+	with pytest.raises(RentalError):
+		rental.check_span(utc(2030, 1, 2), utc(2030, 1, 1), NOW, "Europe/Kyiv", None, None, structural=True)
+	with pytest.raises(RentalError):
+		rental.check_span(utc(2000, 1, 1), utc(2100, 1, 1), NOW, "Europe/Kyiv", None, None, structural=True)

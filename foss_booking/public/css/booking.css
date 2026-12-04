@@ -371,6 +371,34 @@ textarea {
 	accent-color: var(--fb-brand);
 }
 
+.fb-rental-when {
+	margin-bottom: var(--fb-space-3);
+}
+
+.fb-rental-when .fb-when {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--fb-space-3);
+	align-items: flex-end;
+	border: 0;
+	padding: 0;
+	margin: 0 0 var(--fb-space-3);
+}
+
+.fb-rental-when .fb-when legend {
+	width: 100%;
+	padding: 0;
+	font-weight: 700;
+}
+
+.fb-rental-when .fb-field {
+	margin: 0;
+}
+
+.fb-quote {
+	margin-top: var(--fb-space-3);
+}
+
 .fb-filter {
 	display: flex;
 	flex-wrap: wrap;

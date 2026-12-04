@@ -24,19 +24,23 @@ from foss_booking.booking_core.errors import (
 	MSG_NO_SPECIALIST,
 	MSG_PHONE,
 	MSG_QUESTION_REQUIRED,
+	MSG_RENTAL_BUSY,
 	MSG_TIME,
 	BookingError,
 	SlotTaken,
 )
 from foss_booking.booking_core.loader import active_rows
+from foss_booking.engine import rental
 from foss_booking.engine.tokens import issue_token
 from foss_booking.engine.tz import UTC, load_zone
 from foss_booking.notify import content, layout, send
 from foss_booking.pages import logic
 from foss_booking.privacy import logic as privacy_logic
 from foss_booking.privacy import service as privacy
+from foss_booking.rental import pricing
 from foss_booking.rules import RuleError
 
+MSG_PICK = "Choose the start and the end: a date and a time for each."
 HONEYPOT = "company_url"
 SLOT_TTL = (
 	20  # seconds a slot answer is kept; any change of a Booking also starts a new version (`bump_slots`)
@@ -44,6 +48,7 @@ SLOT_TTL = (
 SLOT_DAYS = 400
 LIMITS = {  # kind: (requests, seconds) per client address
 	"book": (20, 3600),
+	"quote": (120, 600),
 	"slots": (300, 600),
 	"token": (60, 600),
 	"link": (5, 3600),
@@ -58,6 +63,18 @@ FIELDS = {  # the message of a refused booking -> the form field it is about
 	MSG_PHONE: "phone",
 	MSG_TIME: "start",
 	MSG_NO_SPECIALIST: "specialist",
+	rental.MSG_NO_START: "start_date",
+	rental.MSG_START_STEP: "start_date",
+	rental.MSG_BAD_START: "start_date",
+	rental.MSG_NO_END: "end_date",
+	rental.MSG_END_STEP: "end_date",
+	rental.MSG_BAD_END: "end_date",
+	rental.MSG_END_REQUIRED: "end_date",
+	rental.MSG_ENDS_BEFORE: "end_date",
+	rental.MSG_TOO_SHORT: "end_date",
+	rental.MSG_TOO_LONG: "end_date",
+	MSG_RENTAL_BUSY: "start_date",
+	MSG_PICK: "start_date",
 }
 
 
@@ -169,7 +186,25 @@ def translated(doctype, name, field, lang):
 	return send._translated(doctype, name, field, lang)
 
 
+def rental_from_text(event, lang):
+	"""`from 3 h, 450 UAH per hour` for a rental service (the price field is the hourly rate, without VAT)."""
+	hours = event.rental_min_hours or 1
+	rate = logic.money_text(event.price, event.currency)
+	if rate:
+		return _("from {0} h, {1} per hour").format(hours, rate)
+	return _("from {0} h").format(hours)
+
+
 def _service_row(event, lang):
+	if event.booking_mode == "Rental":
+		return {
+			"slug": event.name,
+			"title": translated("Booking Event Type", event.name, "title", lang),
+			"description": translated("Booking Event Type", event.name, "description", lang),
+			"duration": rental_from_text(event, lang),
+			"price": "",
+			"rental": True,
+		}
 	return {
 		"slug": event.name,
 		"title": translated("Booking Event Type", event.name, "title", lang),
@@ -179,12 +214,77 @@ def _service_row(event, lang):
 	}
 
 
+def rental_interval(event, params):
+	"""`(values, error, instants)` of the four fields of a rental form: the values to show again, a translated error
+	(empty when fine or when nothing was asked yet), and the aware UTC `(start, end)` or None. A time that does not
+	exist (the clocks change) is refused; the first pass of a repeated hour is taken."""
+	values = logic.rental_values(params)
+	if not any(values.values()):
+		return values, "", None
+	times = logic.parse_rental_times(params)
+	if not times:
+		return values, _(MSG_PICK), None
+	zone = load_zone(settings().business_time_zone)
+	try:
+		start = rental.resolve_wall(zone, times[0], False, "start")[0]
+		end = rental.resolve_wall(zone, times[1], False, "end")[0]
+		# the cheap limits first: a span of a century, the past or the far future never reach the database
+		horizon = rental.loosest_horizon(
+			event.horizon_days, [row.get("horizon_days") for row in event.specialists]
+		)  # the loosest of the product and its machines' overrides: a valid interval is never refused early
+		rental.check_span(start, end, datetime.now(UTC), zone, event.rental_max_hours, horizon)
+	except RuleError as error:
+		return values, message_of(error), None
+	return values, "", (start, end)
+
+
+def rental_quote_text(event, minutes, lang):
+	"""The words of the quote: the time, what is billed (whole hours, the minimum) and the total without VAT. The
+	hourly rate is the price field of the service; without one only the time is shown."""
+	min_hours = event.rental_min_hours or 1
+	lines = [_("Rental time: {0}").format(logic.duration_text(minutes, lang))]
+	if event.price and float(event.price) > 0:
+		quoted = pricing.quote(minutes, event.price, min_hours)
+		rate = logic.money_text(event.price, event.currency)
+		total = logic.money_text(quoted.net, event.currency)
+		if rate and total:  # a rate too odd to show gives only the time, never a half sentence
+			lines.append(_("Billed: {0} h at {1} per hour = {2}").format(quoted.billable_hours, rate, total))
+	lines.append(_("A started hour is billed as a whole hour. The minimum is {0} h.").format(min_hours))
+	return lines
+
+
+def rental_check(event, params, lang):
+	"""What the rental form shows for the interval asked: `{values, error, lines, free}`. Reads only; the same rules as
+	the booking decide, so what the visitor sees is what the booking will do."""
+	values, error, instants = rental_interval(event, params)
+	out = {"values": values, "error": error, "lines": [], "free": None}
+	if not instants:
+		return out
+	limited("quote")  # every computed quote counts: the Check without a script and a failed form too
+	try:
+		found = core.rental_quote(event.name, *instants)
+	except RuleError as err:
+		out["error"] = message_of(err)
+		return out
+	out["lines"] = rental_quote_text(event, found["minutes"], lang)
+	out["free"] = found["free"]
+	return out
+
+
+def quote(params):
+	"""The JSON of the quote endpoint: `{ok, error, lines, free}` for the interval in `params` (a rental `slug`)."""
+	lang = request_language(params.get("lang"), use_cookie=False)
+	event = get_event(params.get("slug"))
+	if event.booking_mode != "Rental":
+		raise PublicError(404, _("This page does not exist."), "not_found")
+	out = rental_check(event, params, lang)
+	return {"ok": bool(out["lines"]), "error": out["error"], "lines": out["lines"], "free": out["free"]}
+
+
 def services(lang):
 	"""The published services that have at least one active specialist, by title."""
 	rows = []
-	# a rental has no public page yet (PR 4): it is not listed and not found by its address
-	filters = {"is_published": 1, "booking_mode": ["!=", "Rental"]}
-	for name in frappe.get_all("Booking Event Type", filters=filters, pluck="name"):
+	for name in frappe.get_all("Booking Event Type", filters={"is_published": 1}, pluck="name"):
 		event = frappe.get_cached_doc("Booking Event Type", name)
 		if active_rows(event):
 			rows.append(_service_row(event, lang))
@@ -196,7 +296,7 @@ def get_event(slug):
 	if not isinstance(slug, str) or not slug or not frappe.db.exists("Booking Event Type", slug):
 		raise PublicError(404, _("This page does not exist."), "not_found")
 	event = frappe.get_cached_doc("Booking Event Type", slug)
-	if not event.is_published or event.booking_mode == "Rental" or not active_rows(event):
+	if not event.is_published or not active_rows(event):
 		raise PublicError(404, _("This page does not exist."), "not_found")
 	return event
 
@@ -450,14 +550,23 @@ def _book(form, embed):
 	}
 	asked = questions(event, lang)
 	given = logic.answers_from_form(form, [(q["name"], q["type"], q["raw_options"]) for q in asked])
+	start, end = form.get("start"), None
+	if event.booking_mode == "Rental":
+		_values, error, instants = rental_interval(event, form)
+		if not instants:
+			raise PublicError(400, error or _(MSG_PICK), "refused", {"field": "start_date"})
+		start, end = instants
+	elif form.get("end") or any(form.get(name) for name in logic.RENTAL_FIELDS):
+		raise PublicError(400, _(rental.MSG_END_FOR_APPOINTMENT), "refused")  # only a rental has an end
 	try:
 		result = core.book(
 			event.name,
-			form.get("start"),
+			start,
 			booker,
 			specialist=form.get("specialist") or None,
 			answers=given,
 			source="Embed" if embed else "Page",
+			end=end,
 		)
 	except SlotTaken as error:
 		bump_slots(event.name)
@@ -539,6 +648,14 @@ def booking_view(doc, lang, token=None):
 		),
 		"zone": zone,
 		"duration": logic.duration_text(doc.duration_minutes, lang),
+		"until": (
+			layout.format_when(
+				booking_logic.from_db(get_datetime(doc.end_utc)), zone, business or "UTC", lang
+			)
+			if event.booking_mode == "Rental"
+			else ""
+		),
+		"rental": event.booking_mode == "Rental",
 		"place": content.clean_line(doc.location_snapshot, 1000),
 		"can_cancel": can_cancel,
 		"can_move": can_move,

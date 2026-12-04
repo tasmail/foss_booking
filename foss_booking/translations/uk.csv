@@ -685,3 +685,31 @@ this product,цей товар
 {scope} {target} is listed twice.,{scope} {target} вказано двічі.
 Choose the product or the item group in every row of Applies to.,Оберіть товар або групу товарів у кожному рядку «Застосовується до».
 chosen on the person,обрано на особі
+A started hour is billed as a whole hour. The minimum is {0} h.,Розпочата година оплачується як повна. Мінімум — {0} год.
+After that the business decides on your request; nothing is confirmed before.,Після цього бізнес вирішує щодо вашого запиту; до того нічого не підтверджено.
+Billed: {0} h at {1} per hour = {2},До оплати: {0} год по {1} за годину = {2}
+Choose the start and the end: a date and a time for each.,Оберіть початок і кінець: дату й час для кожного.
+End,Кінець
+Machine,Машина
+Make another request,Надіслати ще один запит
+Nothing is confirmed yet: the business decides on every rental request.,Ще нічого не підтверджено: бізнес вирішує щодо кожного запиту на оренду.
+Open rental requests per product,Відкритих запитів на оренду на товар
+Rental time: {0},Час оренди: {0}
+Send request,Надіслати запит
+Start,Початок
+The machine is free at this time.,Машина вільна в цей час.
+The machine is not free at this time. Please choose another time.,Машина зайнята в цей час. Оберіть інший час.
+"This is a request, not a confirmed booking: the business decides on it and will write to you.","Це запит, а не підтверджений запис: бізнес вирішить і напише вам."
+This machine has too many open requests at the moment. Please try again later.,Для цієї машини зараз забагато відкритих запитів. Спробуйте пізніше.
+Times are in {0}. Choose the start and the end.,Час — за {0}. Оберіть початок і кінець.
+Until,До
+When do you need it?,Коли вона потрібна?
+"Where the machine will work, and anything we should know.","Де працюватиме машина, і все, що нам варто знати."
+from {0} h,від {0} год
+"from {0} h, {1} per hour","від {0} год, {1} за годину"
+Check availability,Перевірити наявність
+The start must be in the future.,Початок має бути в майбутньому.
+The start is too far ahead to be booked.,"Початок надто далеко вперед, щоб його можна було забронювати."
+A machine is free at this time.,Якась машина вільна в цей час.
+No machine is free at this time. Please choose another time.,Жодна машина не вільна в цей час. Оберіть інший час.
+A rental service takes no more open requests than this at once; 0 means no limit. A soft cap: requests that arrive at the same moment may pass together. The limit per e-mail address is the one above.,"Послуга оренди приймає не більше стількох відкритих запитів одночасно; 0 — без обмеження. М’яке обмеження: запити, що надходять одночасно, можуть пройти разом. Обмеження на одну адресу ел. пошти — те, що вище."

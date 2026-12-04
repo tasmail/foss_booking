@@ -29,6 +29,7 @@ NOT_NEGATIVE = (  # the rest of the counts; the ones in LIMITS have their own ce
 	"email_confirmation_hold_minutes",
 	"max_bookings_per_email_per_day",
 	"max_open_bookings_per_email",
+	"rental_open_requests_per_product",
 	"retention_months",
 	"mail_body_retention_days",
 	"max_mails_per_recipient_per_day",

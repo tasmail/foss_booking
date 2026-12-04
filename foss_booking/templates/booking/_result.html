@@ -5,9 +5,11 @@
 	{% elif result.hold %}
 	<h1>{{ _("Check your e-mail") }}</h1>
 	<p>{{ _("We sent a message to your address. Open it and confirm the booking within {0} minutes, or the time will be released.").format(result.hold_minutes) }}</p>
+	{% if result.rental %}<p class="fb-note">{{ _("After that the business decides on your request; nothing is confirmed before.") }}</p>{% endif %}
 	{% elif result.waiting %}
 	<h1>{{ _("Your request is received") }}</h1>
 	<p>{{ _("The booking is waiting for the business to approve it. You will get a message when it is decided.") }}</p>
+	{% if result.rental %}<p class="fb-note">{{ _("Nothing is confirmed yet: the business decides on every rental request.") }}</p>{% endif %}
 	{% else %}
 	<h1>{{ _("Your booking") }}</h1>
 	{% endif %}

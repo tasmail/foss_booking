@@ -22,7 +22,7 @@ from jinja2 import Environment, FileSystemLoader
 from werkzeug.wrappers import Response
 
 from foss_booking.design import tokens as design
-from foss_booking.engine.tz import UTC
+from foss_booking.engine.tz import UTC, load_zone
 from foss_booking.integration import effective_colour
 from foss_booking.notify import content, layout
 from foss_booking.pages import logic, service
@@ -65,6 +65,11 @@ def js_strings():
 		"v_slot": _("Choose a time first."),
 		"v_consent": _("Please agree to the terms to continue."),
 		"v_errors": _("Please correct the marked fields."),
+		"send_request": _("Send request"),
+		"rental_free": _("The machine is free at this time."),
+		"rental_busy": _("The machine is not free at this time. Please choose another time."),
+		"rental_free_any": _("A machine is free at this time."),
+		"rental_busy_any": _("No machine is free at this time. Please choose another time."),
 	}
 
 
@@ -251,6 +256,62 @@ def _service_context(event, lang, embed, params, values=None, error="", errors=N
 	}, path
 
 
+def _rental_context(event, lang, embed, params, values=None, error="", errors=None, result=None):
+	"""The context of a rental page: the product, the rate, the form for the interval (checked again here when it was
+	sent with `Check`), and the details form. Same shape as `_service_context`."""
+	s = service.settings()
+	query = {"lang": lang, "theme": logic.clean_theme(params.get("theme"))}
+	specialists = service.specialists(event, lang)
+	choose = event.assignment == "Customer chooses" and len(specialists) > 1
+	chosen = (
+		params.get("specialist") if params.get("specialist") in [x["slug"] for x in specialists] else None
+	)
+	if choose and not chosen:
+		chosen = specialists[0]["slug"]
+	path = f"/{service.route()}/{'embed/' if embed else ''}{event.name}"
+	check = (
+		service.rental_check(event, params, lang)
+		if not result
+		else {"values": {}, "error": "", "lines": [], "free": None}
+	)
+	desc_head, desc_rest = logic.split_text(
+		service.translated("Booking Event Type", event.name, "description", lang)
+	)
+	return {
+		"result": result,
+		"s": {
+			"slug": event.name,
+			"title": service.translated("Booking Event Type", event.name, "title", lang),
+			"description": service.translated("Booking Event Type", event.name, "description", lang),
+			"from_text": service.rental_from_text(event, lang),
+			"action": path,
+			"zone_text": layout.zone_label(load_zone(s.business_time_zone), datetime.now(UTC)),
+			"rental": {
+				**check,
+				"fields": check["values"],
+				"times": logic.time_options(event.slot_step_minutes),
+			},
+			"choose_specialist": choose,
+			"specialists": specialists,
+			"specialist": chosen or "",
+			"desc_head": desc_head,
+			"desc_rest": desc_rest,
+			"errors": errors or {},
+			"questions": service.questions(event, lang),
+			"consent": service.consent(lang),
+			"form": values or {},
+			"filter_state": {k: v for k, v in {"lang": lang, "theme": query["theme"]}.items() if v},
+			"post_state": {
+				"slug": event.name,
+				"lang": lang,
+				"ts": service.form_stamp(event.name),
+				**({"theme": query["theme"]} if query["theme"] else {}),
+			},
+		},
+		"page": {"error": error},
+	}, path
+
+
 def route_list(params, lang, embed=False):
 	"""The list of services. The framed variant (`/<route>/embed`) is never indexed, and every link inside it stays
 	in the frame: it points to `/<route>/embed/<slug>` (with the theme) and opens in the frame itself."""
@@ -280,6 +341,20 @@ def route_list(params, lang, embed=False):
 
 def _done_view(event, lang, kind, epoch, number, params):
 	"""The result page of a redirect after the form POST: the summary without a token, from the signed address."""
+	if (
+		event.booking_mode == "Rental"
+	):  # a rental shows its real interval (the address is signed, so this is safe)
+		name = frappe.db.get_value("Booking", {"public_id": number}, "name")
+		if name:
+			view = service.booking_view(frappe.get_doc("Booking", name), lang)
+			return {
+				**view,
+				"token": None,
+				"hold": kind == "hold",
+				"waiting": kind == "waiting",
+				"confirmed": kind == "ok",
+				"sent": kind == "ok",
+			}
 	s = service.settings()
 	business = s.business_time_zone
 	zone = logic.visitor_zone(params.get("tz"), business)
@@ -344,7 +419,8 @@ def route_service(slug, params, lang, embed, post):
 		checked = logic.check_done(service.secret(), params.get("done"), slug)
 		if checked:
 			result = _done_view(event, lang, *checked[:2], checked[2], params)
-	context, path = _service_context(
+	rental = event.booking_mode == "Rental"
+	context, path = (_rental_context if rental else _service_context)(
 		event,
 		lang,
 		embed,
@@ -368,7 +444,7 @@ def route_service(slug, params, lang, embed, post):
 		query={**params, "lang": lang},
 	)
 	page = Page(
-		"booking/service.html",
+		"booking/rental.html" if rental else "booking/service.html",
 		status=status,
 		kind=logic.TOKEN if result and not embed else kind,
 		indexable=index,
