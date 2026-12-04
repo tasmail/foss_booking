@@ -5,7 +5,7 @@ from frappe import _
 from frappe.model.document import Document
 
 from foss_booking.booking_core import logic
-from foss_booking.booking_core.errors import MSG_CORE_ONLY, MSG_VIA_CORE
+from foss_booking.booking_core.errors import MSG_CORE_ONLY, MSG_DELETE, MSG_VIA_CORE
 from foss_booking.engine.tokens import new_public_id
 from foss_booking.notify.content import display_id
 from foss_booking.rules import check_booking_times, parse_datetime
@@ -40,6 +40,12 @@ class Booking(Document):
 
 	def autoname(self):
 		self.name = f"BKG-{self.public_id}"
+
+	def on_trash(self):
+		"""A person deletes only a cancelled or completed booking; code that cleans up (demo data, erasure, the
+		tests) passes `ignore_permissions` and is not blocked."""
+		if not self.flags.ignore_permissions and self.status not in (logic.CANCELLED, logic.COMPLETED):
+			frappe.throw(_(MSG_DELETE))
 
 	def check_core_only(self):
 		"""Status, times, specialist, seat and participants decide the cells, so they change only through the core

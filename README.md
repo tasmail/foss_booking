@@ -16,6 +16,8 @@ For customers:
 For staff:
 - services (duration, buffers, minimum notice, price), specialists with working hours, holidays and time off,
   teams (the customer chooses, round robin, or all at once), questions per service;
+- on a Booking form a manager or the booking's own specialist can reschedule it (the customer gets the usual
+  reschedule mail); only a cancelled or completed booking can be deleted;
 - a double booking is closed in the database, not only in the page;
 - designed e-mails, a Workspace with number cards and charts (the charts use the default brand colour), script reports (bookings, load, upcoming day, lead
   time, needs attention, cancellations), print formats, a busy-time feed read from a calendar address (ICS), and the

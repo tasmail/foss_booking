@@ -77,6 +77,20 @@ def cancel(name, reason=None):
 
 
 @frappe.whitelist(methods=["POST"])
+def reschedule(name, start):
+	"""Move a booking to `start` (wall clock `YYYY-MM-DD HH:MM` in the business time zone): a manager, or a specialist
+	of that booking. The core moves it and sends the usual reschedule mail; the rules of the service apply."""
+	_own(name)
+	settings = frappe.get_cached_doc("Booking Settings")
+	with rule_errors():
+		if not settings.business_time_zone:
+			raise BookingError(MSG_NO_ZONE)
+		instant = first_instant(load_zone(settings.business_time_zone), parse_datetime(start))
+		result = service.reschedule_booking(name, instant, by="Staff")
+	return {"name": result["name"], "status": result["status"], "changed": result["changed"]}
+
+
+@frappe.whitelist(methods=["POST"])
 def mark_completed(name):
 	"""Mark a booking that has started as Completed: a manager, or a specialist of that booking."""
 	_own(name)

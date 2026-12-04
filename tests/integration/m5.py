@@ -327,3 +327,57 @@ def _same_slug(R, demo, service):
 	finally:
 		frappe.db.set_value("Booking Event Type", real, "slug", slug)
 		frappe.db.commit()
+
+
+def scenario_sr():
+	"""Staff reschedule from the Booking form and the delete rule: a booking is deleted only when it is cancelled or
+	completed (code that cleans up with `ignore_permissions` is not blocked)."""
+	from common import ZONE
+
+	from foss_booking.booking_core import actions, service
+	from foss_booking.engine.tz import load_zone
+
+	frappe.set_user("Administrator")
+	made = service.book(
+		N["single"],
+		local_slot(6, 10),
+		{"name": "ZZ Staff Move", "email": "zz-staff-move@example.com", "language": "en"},
+		specialist=N["anna"],
+	)
+	frappe.db.commit()
+	name = made["name"]
+	before = frappe.db.get_value("Booking", name, ["ics_sequence", "start_utc"], as_dict=True)
+	mails = count("Email Queue")
+	target = local_slot(6, 14).astimezone(load_zone(ZONE)).strftime("%Y-%m-%d %H:%M")
+	answer = actions.reschedule(name, target)
+	after = frappe.db.get_value("Booking", name, ["ics_sequence", "start_utc", "status"], as_dict=True)
+	R.check(
+		"sr staff reschedule moves the same booking, bumps the sequence and queues the reschedule mail",
+		answer["changed"]
+		and after.start_utc != before.start_utc
+		and after.ics_sequence == before.ics_sequence + 1
+		and after.status == "Confirmed"
+		and count("Email Queue") > mails,
+		(answer, before, after),
+	)
+	frappe.set_user("Guest")
+	try:
+		actions.reschedule(name, target)
+		denied = False
+	except frappe.PermissionError:
+		denied = True
+	frappe.set_user("Administrator")
+	R.check("sr a user without a role cannot reschedule", denied)
+	try:
+		frappe.delete_doc("Booking", name, force=True)
+		blocked = False
+	except frappe.ValidationError:
+		blocked = True
+	R.check(
+		"sr a confirmed booking cannot be deleted by a person", blocked and frappe.db.exists("Booking", name)
+	)
+	service.cancel_booking(name, by="Staff")
+	frappe.db.commit()
+	frappe.delete_doc("Booking", name, force=True, delete_permanently=True)
+	frappe.db.commit()
+	R.check("sr a cancelled booking can be deleted", not frappe.db.exists("Booking", name))
