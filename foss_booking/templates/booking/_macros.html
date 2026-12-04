@@ -25,7 +25,7 @@
 <dl class="fb-facts">
 	<div><dt>{{ _("Service") }}</dt><dd>{{ view.service }}</dd></div>
 	{% if view.specialist_names %}
-	<div><dt>{{ _("Specialists") if view.specialist_names|length > 1 else _("Specialist") }}</dt><dd>{{ view.specialist_names|join(", ") }}</dd></div>
+	<div><dt>{{ _("Machine") if view.rental else (_("Specialists") if view.specialist_names|length > 1 else _("Specialist")) }}</dt><dd>{{ view.specialist_names|join(", ") }}</dd></div>
 	{% endif %}
 	<div><dt>{{ _("From") if view.until else _("Date and time") }}</dt><dd>{{ view.when }}</dd></div>
 	{% if view.until %}<div><dt>{{ _("Until") }}</dt><dd>{{ view.until }}</dd></div>{% endif %}

@@ -201,7 +201,8 @@ def _summary_rows(summary, kind, language):
 		rows.append((label["service"], summary.service, ""))
 	names = [name for name in summary.specialists if name]
 	if names:
-		rows.append((label["specialist" if len(names) == 1 else "specialists"], ", ".join(names), ""))
+		key = "machine" if summary.rental else "specialist" if len(names) == 1 else "specialists"
+		rows.append((label[key], ", ".join(names), ""))
 	fallback = summary.business_zone or "UTC"
 	start = summary.start.astimezone(UTC)
 	mine = summary.booker_zone or fallback

@@ -1198,6 +1198,8 @@ def scenario_rm():
 			and "Until:" in customer[0]["plain"]
 			and "3 d 5 h" in customer[0]["plain"]
 			and "nothing is confirmed" in customer[0]["plain"].lower()
+			and "Machine:" in customer[0]["plain"]
+			and "Specialist" not in customer[0]["plain"]
 			and "Total" not in customer[0]["plain"]
 			and "VAT" not in customer[0]["plain"]
 			and "Reschedule" not in customer[0]["plain"],

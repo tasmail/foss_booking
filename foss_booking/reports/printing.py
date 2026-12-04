@@ -70,6 +70,7 @@ def foss_booking_slip(name):
 		)
 	return {
 		"billed_hours": billed,
+		"rental": event.booking_mode == "Rental",  # the slip calls the specialist of a rental a machine
 		"lang": lang,
 		"business": settings.business_name or "",
 		"contact": settings.contact_email or "",

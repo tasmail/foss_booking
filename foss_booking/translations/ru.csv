@@ -690,7 +690,7 @@ After that the business decides on your request; nothing is confirmed before.,П
 Billed: {0} h at {1} per hour = {2},К оплате: {0} ч по {1} в час = {2}
 Choose the start and the end: a date and a time for each.,Выберите начало и конец: дату и время для каждого.
 End,Конец
-Machine,Машина
+Machine,Техника
 Make another request,Отправить ещё один запрос
 Nothing is confirmed yet: the business decides on every rental request.,Пока ничего не подтверждено: бизнес решает по каждому запросу на аренду.
 Open rental requests per product,Открытых запросов на аренду на товар
