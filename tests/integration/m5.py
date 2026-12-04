@@ -621,24 +621,6 @@ def scenario_rc():
 			and with_end.template == rental_engine.MSG_END_FOR_APPOINTMENT,
 			(no_end, with_end),
 		)
-		from foss_booking.pages import service as public
-		from foss_booking.pages.service import PublicError
-
-		before_count = frappe.db.count("Booking")
-		try:
-			public.book(
-				{"slug": rental.name, "start": bad.isoformat(), "end": (bad + timedelta(hours=3)).isoformat()}
-			)
-			reachable = True
-		except PublicError:
-			reachable = False
-		R.check(
-			"rc a rental cannot be reached from the public form: not listed, not found, nothing booked",
-			not reachable
-			and frappe.db.count("Booking") == before_count
-			and refused(lambda: public.get_event(rental.name), PublicError) is not None
-			and rental.title not in [row["title"] for row in public.services("en")],
-		)
 		R.check(
 			"rc a start or end off the step grid, and an end before the start, are refused",
 			refused(

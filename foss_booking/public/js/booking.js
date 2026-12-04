@@ -369,7 +369,7 @@
 			button.disabled = false;
 			button.textContent = T.book || button.textContent;
 			var target = field ? form.elements[field] : null;
-			if (target && target.nodeType === 1) {
+			if (target && target.nodeType === 1 && target.type !== "hidden") {
 				mark(target, text);
 				target.focus();
 				return;
@@ -430,6 +430,88 @@
 		});
 	}
 
+	/* --- a rental: the interval fields are copied into the details form and the quote is asked for ------------------ */
+
+	function rentalForm() {
+		var root = document.querySelector("[data-fb-rental]");
+		if (!root || !window.fetch) {
+			return;
+		}
+		T.book = T.send_request || T.book;
+		var fields = root.querySelectorAll("[data-fb-rental-field]");
+		var box = root.querySelector("[data-fb-quote]");
+		var timer = null;
+
+		function copy() {
+			Array.prototype.forEach.call(fields, function (field) {
+				var target = root.querySelector('[data-fb-copy="' + field.name + '"]');
+				if (target) {
+					target.value = field.value;
+				}
+			});
+		}
+
+		function show(lines, free, error) {
+			box.textContent = "";
+			(lines || []).forEach(function (text) {
+				var line = document.createElement("p");
+				line.textContent = text;
+				box.appendChild(line);
+			});
+			var note = document.createElement("p");
+			if (error) {
+				note.className = "fb-err";
+				note.textContent = error;
+			} else if (free === true) {
+				note.className = "fb-ok";
+				note.textContent = T.rental_free || "";
+			} else if (free === false) {
+				note.className = "fb-err";
+				note.textContent = T.rental_busy || "";
+			}
+			if (note.textContent) {
+				box.appendChild(note);
+			}
+		}
+
+		function ask() {
+			copy();
+			var values = {};
+			var complete = true;
+			Array.prototype.forEach.call(fields, function (field) {
+				values[field.name] = field.value;
+				complete = complete && !!field.value;
+			});
+			if (!complete) {
+				return;
+			}
+			values.slug = root.getAttribute("data-fb-slug");
+			values.lang = root.getAttribute("data-fb-lang");
+			window
+				.fetch(api + "rental_quote?" + query(values), { credentials: "same-origin", headers: { Accept: "application/json" } })
+				.then(function (response) {
+					return response.json().then(function (data) {
+						return data.message || data;
+					});
+				})
+				.then(function (data) {
+					show(data.lines, data.free, data.ok ? "" : data.error);
+				})
+				.catch(function () {
+					show([], null, T.network);
+				});
+		}
+
+		Array.prototype.forEach.call(fields, function (field) {
+			field.addEventListener("change", function () {
+				copy();
+				window.clearTimeout(timer);
+				timer = window.setTimeout(ask, 400);
+			});
+		});
+		copy();
+	}
+
 	/* --- the height of the embed ----------------------------------------------------------------------------------- */
 
 	function reportHeight() {
@@ -465,5 +547,6 @@
 	roving();
 	detectZone();
 	bookForm();
+	rentalForm();
 	reportHeight();
 })();

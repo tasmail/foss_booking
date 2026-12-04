@@ -489,6 +489,43 @@ def group_by_day(slots, zone_name):
 	return days
 
 
+# --- a rental: the interval of the form -----------------------------------------------------------------------------
+
+RENTAL_FIELDS = ("start_date", "start_time", "end_date", "end_time")
+_TIME = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
+
+
+def parse_rental_times(params):
+	"""`(start, end)` as naive wall-clock datetimes (the business zone) from the four fields of the form, or `None`
+	for a missing or malformed part: the caller says "choose the start and the end". Nothing is guessed."""
+	found = []
+	for prefix in ("start", "end"):
+		day, clock = params.get(f"{prefix}_date"), params.get(f"{prefix}_time")
+		if not (
+			isinstance(day, str) and isinstance(clock, str) and len(day) == 10 and _TIME.fullmatch(clock)
+		):
+			return None
+		try:
+			moment = date.fromisoformat(day)
+		except ValueError:
+			return None
+		if not 2000 <= moment.year <= 2100:
+			return None
+		found.append(datetime.combine(moment, datetime.strptime(clock, "%H:%M").time()))
+	return found[0], found[1]
+
+
+def time_options(step_minutes):
+	"""The times of a day on the step grid (`HH:MM`), for the time selects: a start or an end can only be on the grid."""
+	step = max(5, int(step_minutes or 60))
+	return [f"{minute // 60:02d}:{minute % 60:02d}" for minute in range(0, 1440, step)]
+
+
+def rental_values(params):
+	"""The four fields of the form as they are to be shown again (nothing else is kept)."""
+	return {name: params.get(name) if isinstance(params.get(name), str) else "" for name in RENTAL_FIELDS}
+
+
 def duration_text(minutes, language):
 	"""`30 min`, `1 h`, `1 h 30 min` in the language."""
 	text = STRINGS.get(language) or STRINGS["en"]
@@ -500,6 +537,15 @@ def duration_text(minutes, language):
 		+ ([text["minutes"].format(n=rest)] if rest or not (hours or days) else [])
 	)
 	return " ".join(parts)
+
+
+def money_text(amount, currency):
+	"""`182 000 UAH`, `12.50 EUR`: a total with the thousands apart (a non-breaking space); empty when there is nothing
+	to pay. For the rental quote; the plain `price_text` of Release 1 is left as it was."""
+	if not amount or float(amount) <= 0:
+		return ""
+	number = f"{float(amount):,.2f}".rstrip("0").rstrip(".").replace(",", "\u00a0")
+	return f"{number} {currency or ''}".strip()
 
 
 def price_text(price, currency):

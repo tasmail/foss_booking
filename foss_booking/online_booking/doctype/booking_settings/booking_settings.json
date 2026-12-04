@@ -41,6 +41,7 @@
   "email_confirmation_hold_minutes",
   "max_bookings_per_email_per_day",
   "max_open_bookings_per_email",
+  "rental_open_requests_per_product",
   "use_guard_when_available",
   "embed_allowed_origins",
   "notifications_section",
@@ -282,6 +283,13 @@
    "fieldtype": "Int",
    "label": "Open bookings per e-mail",
    "default": "3"
+  },
+  {
+   "fieldname": "rental_open_requests_per_product",
+   "fieldtype": "Int",
+   "label": "Open rental requests per product",
+   "default": "20",
+   "description": "A rental service takes no more open requests than this at once; 0 means no limit. The limit per e-mail address is the one above."
   },
   {
    "fieldname": "use_guard_when_available",

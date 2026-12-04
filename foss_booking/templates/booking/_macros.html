@@ -27,7 +27,8 @@
 	{% if view.specialist_names %}
 	<div><dt>{{ _("Specialists") if view.specialist_names|length > 1 else _("Specialist") }}</dt><dd>{{ view.specialist_names|join(", ") }}</dd></div>
 	{% endif %}
-	<div><dt>{{ _("Date and time") }}</dt><dd>{{ view.when }}</dd></div>
+	<div><dt>{{ _("From") if view.until else _("Date and time") }}</dt><dd>{{ view.when }}</dd></div>
+	{% if view.until %}<div><dt>{{ _("Until") }}</dt><dd>{{ view.until }}</dd></div>{% endif %}
 	{% if view.when_business %}<div><dt>{{ _("Time in our time zone") }}</dt><dd>{{ view.when_business }}</dd></div>{% endif %}
 	<div><dt>{{ _("Duration") }}</dt><dd>{{ view.duration }}</dd></div>
 	{% if view.number %}<div><dt>{{ _("Booking number") }}</dt><dd class="fb-number">{{ view.number }}</dd></div>{% endif %}

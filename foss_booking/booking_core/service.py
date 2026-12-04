@@ -22,6 +22,7 @@ from foss_booking.booking_core.errors import (
 	MSG_NOT_CHANGEABLE,
 	MSG_NOT_STARTED,
 	MSG_QUESTION_REQUIRED,
+	MSG_RENTAL_BUSY,
 	MSG_TIME,
 	BookingError,
 	HoldEnded,
@@ -264,6 +265,34 @@ def _rental_minutes(ctx, start, end):
 	return interval.minutes
 
 
+def _check_product_requests(event, settings, now):
+	"""A rental service takes only so many open requests at once (not yet decided by the owner): the limit of Booking
+	Settings (default 20, 0 = none), so that a stream of requests cannot fill the queue of the owner."""
+	limit = settings.rental_open_requests_per_product
+	if not limit:
+		return
+	open_now = frappe.db.count(
+		"Booking", {"event_type": event.name, "status": ["in", list(logic.HOLDS)], "end_utc": [">", now]}
+	)
+	if open_now >= limit:
+		raise BookingError(MSG_RENTAL_BUSY)
+
+
+def rental_quote(event_type, start, end, now=None):
+	"""What a rental interval would be, for the form, without booking: `{"minutes", "free"}`. The interval is checked
+	by the same rule as `book` (a refusal is a `BookingError`); `free` says whether a unit can take it now. Reads only."""
+	now, start, end = _aware(now), _aware(start), _aware(end)
+	db_now = logic.to_db(now)
+	ctx = load_context(event_type, logic.to_db(start), logic.to_db(end), db_now)
+	if ctx.event.booking_mode != "Rental":
+		raise BookingError(MSG_END_FOR_APPOINTMENT)
+	minutes = _rental_minutes(ctx, start, end)
+	free = bool(ctx.specialists) and bool(
+		rental.free_units(ctx.rules, ctx.specialists, now, start, end, ctx.zone)
+	)
+	return {"minutes": minutes, "free": free}
+
+
 def _book_once(event_type, start, booker, specialist, answers, source, through, override, now, end=None):
 	db_now, db_start = logic.to_db(now), logic.to_db(start)
 	is_rental = frappe.db.get_value("Booking Event Type", event_type, "booking_mode") == "Rental"
@@ -278,6 +307,8 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 		if ctx.mode == logic.COLLECTIVE_MODE:
 			raise BookingError(MSG_NO_COLLECTIVE)
 		minutes = _rental_minutes(ctx, start, end)
+		if not override:
+			_check_product_requests(ctx.event, settings, db_now)
 	chosen = _chosen(ctx, specialist) if ctx.mode == "single" else None
 	if override:
 		candidates = [s.id for s in ctx.specialists]
@@ -741,5 +772,6 @@ __all__ = [
 	"get_free_slots",
 	"mark_done",
 	"participants",
+	"rental_quote",
 	"reschedule_booking",
 ]

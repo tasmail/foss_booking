@@ -2166,3 +2166,280 @@ def cleanup(since):
 	)
 	frappe.db.commit()
 	reset_counters()
+
+
+# --- pr: the public page of a rental ------------------------------------------------------------------------------------
+
+
+def scenario_pr():
+	"""A rental service has a public page: price, a no-JS Check that re-renders with the quote, a quote endpoint with its
+	own limit, a form that books through the same path with an end (only for a rental), the request wording, the open
+	requests cap, and the embed."""
+	import time as clock
+	from datetime import date
+
+	from foss_booking.booking_core import cells
+	from foss_booking.pages import logic as pages_logic
+
+	made = {"bookings": [], "events": [], "people": []}
+	crane = insert("Booking Specialist", title=f"{PREFIX} Public Crane", kind="Resource", capacity=1)
+	made["people"].append(crane.name)
+	currency = "UAH" if frappe.db.exists("Currency", "UAH") else None
+	rental = insert(
+		"Booking Event Type",
+		title=f"{PREFIX} Public Rental",
+		description="A 50 t crane with an operator.",
+		is_published=1,
+		booking_mode="Rental",
+		duration_minutes=180,
+		slot_step_minutes=60,
+		rental_min_hours=3,
+		min_notice_minutes=0,
+		horizon_days=700,
+		price=450,
+		currency=currency,
+		specialists=[{"specialist": crane.name}],
+	)
+	made["events"].append(rental.name)
+	frappe.db.commit()
+	slug = rental.name
+	day = date.today() + timedelta(days=45)
+	first = day.isoformat()
+	second = (day + timedelta(days=1)).isoformat()
+	interval = {"start_date": first, "start_time": "10:00", "end_date": second, "end_time": "12:00"}
+	unit = f" {currency}" if currency else ""
+
+	def query(**extra):
+		from urllib.parse import urlencode
+
+		return urlencode({**interval, "lang": "en", **extra})
+
+	try:
+		page = http_call("GET", f"/book/{slug}?lang=en")
+		R.check(
+			"pr the rental page: title, 'from N h' with the hourly rate, the interval form and no slot picker",
+			page.status == 200
+			and f"{PREFIX} Public Rental" in page.text
+			and f"from 3 h, 450{unit} per hour" in page.text
+			and "data-fb-rental" in page.text
+			and 'name="start_date"' in page.text
+			and 'name="start"' not in page.text
+			and "Send request" in page.text
+			and page.text.count('<option value="') >= 24,
+			page.status,
+		)
+		listing = http_call("GET", "/book?lang=en")
+		R.check(
+			"pr the list shows the rental with 'from N h'",
+			f"{PREFIX} Public Rental" in listing.text and "from 3 h" in listing.text,
+		)
+		checked = http_call("GET", f"/book/{slug}?{query()}")
+		R.check(
+			"pr the Check without a script re-renders with the quote: the time, the billed hours and total, the rule in plain words, free",
+			checked.status == 200
+			and "Rental time: 1 d 2 h" in checked.text
+			and f"Billed: 26 h at 450{unit} per hour = 11\u00a0700{unit}" in checked.text
+			and "A started hour is billed as a whole hour. The minimum is 3 h." in checked.text
+			and "The machine is free at this time." in checked.text
+			and 'name="end_time" value="12:00"' in checked.text,
+			re.findall(r"<p[^>]*>([^<]*)</p>", checked.text)[:12],
+		)
+		short = http_call("GET", f"/book/{slug}?{query(end_date=first, end_time='11:00')}")
+		R.check(
+			"pr an interval below the minimum is refused with its message",
+			"The rental is shorter than the minimum of 3 h." in short.text,
+		)
+		gap = http_call(
+			"GET",
+			f"/book/{slug}?{query(start_date='2027-03-28', start_time='03:00', end_date='2027-03-29', end_time='12:00')}",
+		)
+		R.check("pr a time in the clock-change gap is refused", "The start time does not exist" in gap.text)
+		bad = http_call("GET", f"/book/{slug}?start_date=x&start_time=99:99&end_date=&end_time=&lang=en")
+		R.check(
+			"pr malformed fields give the 'choose' message, never an error",
+			"Choose the start and the end" in bad.text and bad.status == 200,
+		)
+		quote = http_call("GET", f"/api/method/foss_booking.pages.api.rental_quote?{query(slug=slug)}")
+		data = quote.json()
+		R.check(
+			"pr the quote endpoint answers with the same lines, free, and is never stored",
+			quote.status == 200
+			and data["ok"]
+			and data["free"] is True
+			and data["lines"][0] == "Rental time: 1 d 2 h"
+			and "no-store" in quote.headers.get("cache-control", ""),
+			data,
+		)
+		reset_counters()
+		codes = {
+			http_call("GET", f"/api/method/foss_booking.pages.api.rental_quote?{query(slug=slug)}").status
+			for _n in range(125)
+		}
+		R.check(
+			"pr the quote endpoint has its own limit per address (429 after 120)",
+			429 in codes and 200 in codes,
+			codes,
+		)
+		reset_counters()
+		appointment_slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+		R.check(
+			"pr the quote of an appointment service is a 404",
+			http_call(
+				"GET", f"/api/method/foss_booking.pages.api.rental_quote?{query(slug=appointment_slug)}"
+			).status
+			== 404,
+		)
+
+		# a request through the form, the same path as Release 1
+		form_page = http_call("GET", f"/book/{slug}?{query()}")
+		form = hidden(form_page.text, 'id="fb-book"')
+		clock.sleep(3.3)
+		address = f"{PREFIX.lower()}-m4-pr1@example.com"
+		data = {
+			**form,
+			"name": f"{PREFIX} Renter",
+			"email": address,
+			"phone": "+380501112233",
+			"notes": "Site: 1 Sample St",
+			"consent": "1",
+		}
+		response = http_call("POST", f"/book/{slug}", data)
+		location = response.headers.get("location", "")
+		followed = http_call("GET", location) if response.status == 303 else response
+		frappe.db.rollback()  # a fresh snapshot: what the server committed is seen
+		row = frappe.get_all(
+			"Booking",
+			filters={"booker_email": address},
+			fields=["name", "status", "duration_minutes", "start_local", "end_utc"],
+		)
+		if row:
+			made["bookings"].append(row[0].name)
+		R.check(
+			"pr the form books a rental request: a redirect, a Pending request of 26 h with its real interval",
+			response.status == 303
+			and bool(row)
+			and row[0].status == "Pending confirmation"
+			and row[0].duration_minutes == 26 * 60,
+			(
+				response.status,
+				row,
+				location,
+				frappe.db.sql(
+					"select booker_email, event_type, status from `tabBooking` order by creation desc limit 3"
+				),
+			),
+		)
+		R.check(
+			"pr the page behind it says request received, nothing confirmed, shows from and until, and no token",
+			followed.status == 200
+			and "Check your e-mail" in followed.text
+			and "nothing is confirmed before" in followed.text
+			and "Until" in followed.text
+			and "1 d 2 h" in followed.text
+			and "/manage#" not in followed.text,
+			followed.text[:100],
+		)
+		busy = http_call("GET", f"/book/{slug}?{query()}")
+		R.check(
+			"pr the same interval is now shown as not free",
+			"The machine is not free at this time." in busy.text,
+		)
+		clock.sleep(3.3)
+		again = http_call("POST", f"/book/{slug}", {**data, "email": f"{PREFIX.lower()}-m4-pr2@example.com"})
+		R.check(
+			"pr a second request for the same interval is refused (409, the time is taken)",
+			again.status == 409,
+			again.status,
+		)
+
+		# abuse and rules on the server
+		clock.sleep(3.3)
+		trap = http_call(
+			"POST",
+			f"/book/{slug}",
+			{**data, "email": f"{PREFIX.lower()}-m4-pr3@example.com", "company_url": "http://spam"},
+		)
+		R.check("pr the honeypot refuses a rental request too", trap.status == 400)
+		missing = http_call(
+			"POST",
+			f"/book/{slug}",
+			{
+				key: value
+				for key, value in {
+					**data,
+					"email": f"{PREFIX.lower()}-m4-pr4@example.com",
+					"end_time": "",
+				}.items()
+			},
+		)
+		R.check(
+			"pr a request without a complete interval is refused",
+			missing.status == 400 and "Choose the start and the end" in missing.text,
+			missing.status,
+		)
+		appointment_form = hidden(http_call("GET", f"/book/{appointment_slug}?lang=en").text, 'id="fb-book"')
+		clock.sleep(3.3)
+		with_end = http_call(
+			"POST",
+			f"/book/{appointment_slug}",
+			{
+				**appointment_form,
+				"name": "ZZ",
+				"email": f"{PREFIX.lower()}-m4-pr5@example.com",
+				"consent": "1",
+				"start": page_time(8, 10),
+				"end": "2027-01-01T10:00:00Z",
+				**interval,
+			},
+		)
+		R.check(
+			"pr an end sent to an appointment service stays refused with its own message",
+			with_end.status == 400 and "fixed duration" in with_end.text,
+			(with_end.status, re.findall(r"<p[^>]*>([^<]*)</p>", with_end.text)[:6]),
+		)
+
+		keep_cap = frappe.db.get_single_value("Booking Settings", "rental_open_requests_per_product")
+		set_settings(rental_open_requests_per_product=1)
+		clock.sleep(3.3)
+		other = {
+			**interval,
+			"start_date": (day + timedelta(days=10)).isoformat(),
+			"end_date": (day + timedelta(days=11)).isoformat(),
+		}
+		capped = http_call(
+			"POST", f"/book/{slug}", {**data, **other, "email": f"{PREFIX.lower()}-m4-pr6@example.com"}
+		)
+		set_settings(rental_open_requests_per_product=keep_cap)
+		R.check(
+			"pr a rental service takes only so many open requests (the product cap, here 1)",
+			capped.status == 400 and "too many open requests" in capped.text,
+			capped.status,
+		)
+
+		embedded = http_call("GET", f"/book/embed/{slug}?{query()}")
+		R.check(
+			"pr the embed of a rental works: the form, the quote, the embed headers",
+			embedded.status == 200
+			and "data-fb-rental" in embedded.text
+			and "Rental time: 1 d 2 h" in embedded.text
+			and "x-frame-options" not in embedded.headers
+			and "frame-ancestors 'self'" in embedded.headers.get("content-security-policy", ""),
+			embedded.status,
+		)
+		R.check(
+			"pr the pure parser agrees on a complete interval",
+			pages_logic.parse_rental_times(interval) is not None,
+		)
+	finally:
+		frappe.db.rollback()
+		for name in made["bookings"]:
+			cells.delete_cells([name])
+			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
+		for name in made["events"]:
+			frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+		for name in made["people"]:
+			frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
+		frappe.db.sql(
+			"delete from `tabEmail Queue Recipient` where recipient like %s", f"{PREFIX.lower()}-m4-pr%"
+		)
+		frappe.db.commit()

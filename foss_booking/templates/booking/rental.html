@@ -1,0 +1,76 @@
+{% extends "booking/base.html" %}
+{% from "booking/_macros.html" import hidden, notice %}
+{% macro err(s, field) %}{% if s.errors.get(field) %}<p class="fb-err" id="fb-err-{{ field }}">{{ s.errors.get(field) }}</p>{% endif %}{% endmacro %}
+{% macro bad(s, field) %}{% if s.errors.get(field) %} aria-invalid="true" aria-describedby="fb-err-{{ field }}"{% endif %}{% endmacro %}
+{% macro when_fields(s, prefix, label) %}
+<fieldset class="fb-when">
+	<legend>{{ label }}</legend>
+	<div class="fb-field"><label for="fb-{{ prefix }}-date">{{ _("Date") }}</label><input id="fb-{{ prefix }}-date" name="{{ prefix }}_date" type="date" value="{{ s.rental.fields[prefix ~ '_date'] }}" required{{ bad(s, prefix ~ '_date') }} data-fb-rental-field>{{ err(s, prefix ~ "_date") }}</div>
+	<div class="fb-field"><label for="fb-{{ prefix }}-time">{{ _("Time") }}</label><select id="fb-{{ prefix }}-time" name="{{ prefix }}_time" required data-fb-rental-field><option value=""></option>{% for t in s.rental.times %}<option value="{{ t }}"{{ ' selected' if t == s.rental.fields[prefix ~ '_time'] }}>{{ t }}</option>{% endfor %}</select></div>
+</fieldset>
+{% endmacro %}
+{% block content %}
+{% if result %}
+	{% include "booking/_result.html" %}
+	<p><a class="fb-btn" href="{{ s.action }}?lang={{ lang }}">{{ _("Make another request") }}</a></p>
+{% else %}
+<div data-fb-flow data-fb-rental data-fb-slug="{{ s.slug }}" data-fb-lang="{{ lang }}">
+<h1>{{ s.title }}</h1>
+{% if s.desc_head %}<p class="fb-lead">{{ s.desc_head }}{% if s.desc_rest %}<details class="fb-more"><summary>{{ _("More") }}</summary>{{ s.desc_rest }}</details>{% endif %}</p>{% endif %}
+<p class="fb-meta">{{ s.from_text }}</p>
+{{ notice(page) }}
+<form class="fb-rental-when" method="get" action="{{ s.action }}" data-fb-rental-check>
+	{{ hidden(s.filter_state) }}
+	<h2>{{ _("When do you need it?") }}</h2>
+	<p class="fb-help">{{ _("Times are in {0}. Choose the start and the end.").format(s.zone_text) }}</p>
+	{{ when_fields(s, "start", _("Start")) }}
+	{{ when_fields(s, "end", _("End")) }}
+	{{ err(s, "start_date") }}{{ err(s, "end_date") }}
+	{% if s.rental.error %}<p class="fb-err" role="alert">{{ s.rental.error }}</p>{% endif %}
+	<button type="submit" class="fb-btn fb-nojs">{{ _("Check availability") }}</button>
+	<div class="fb-quote" role="status" aria-live="polite" data-fb-quote>
+		{% for line in s.rental.lines %}<p>{{ line }}</p>{% endfor %}
+		{% if s.rental.free == true %}<p class="fb-ok">{{ _("The machine is free at this time.") }}</p>{% elif s.rental.free == false %}<p class="fb-err">{{ _("The machine is not free at this time. Please choose another time.") }}</p>{% endif %}
+	</div>
+</form>
+<div data-fb-book-wrap>
+<form class="fb-form" id="fb-book" method="post" action="{{ s.action }}" data-fb-book novalidate>
+	{{ hidden(s.post_state) }}
+	<input type="hidden" name="start_date" value="{{ s.rental.fields.start_date }}" data-fb-copy="start_date">
+	<input type="hidden" name="start_time" value="{{ s.rental.fields.start_time }}" data-fb-copy="start_time">
+	<input type="hidden" name="end_date" value="{{ s.rental.fields.end_date }}" data-fb-copy="end_date">
+	<input type="hidden" name="end_time" value="{{ s.rental.fields.end_time }}" data-fb-copy="end_time">
+	<div class="fb-hp" aria-hidden="true"><label>{{ _("Leave this field empty") }}<input type="text" name="company_url" tabindex="-1" autocomplete="off"></label></div>
+	<h2>{{ _("Your details") }}</h2>
+	{% if s.choose_specialist %}
+	<div class="fb-field"><label for="fb-specialist">{{ _("Machine") }}</label><select id="fb-specialist" name="specialist">{% for item in s.specialists %}<option value="{{ item.slug }}"{{ ' selected' if item.slug == s.specialist }}>{{ item.title }}</option>{% endfor %}</select></div>
+	{% endif %}
+	<div class="fb-field"><label for="fb-name">{{ _("Name") }} <span class="fb-req">*</span></label><input id="fb-name" name="name" type="text" autocomplete="name" required maxlength="140" value="{{ s.form.name }}"{{ bad(s, "name") }}>{{ err(s, "name") }}</div>
+	<div class="fb-field"><label for="fb-email">{{ _("E-mail") }} <span class="fb-req">*</span></label><input id="fb-email" name="email" type="email" autocomplete="email" required maxlength="140" value="{{ s.form.email }}"{{ bad(s, "email") }}>{{ err(s, "email") }}</div>
+	<div class="fb-field"><label for="fb-phone">{{ _("Phone") }}</label><input id="fb-phone" name="phone" type="tel" autocomplete="tel" maxlength="20" value="{{ s.form.phone }}"{{ bad(s, "phone") }}>{{ err(s, "phone") }}</div>
+	{% for q in s.questions %}
+	{% set field = "q_" ~ q.name %}
+	<div class="fb-field">
+		<label for="fb-q-{{ loop.index }}">{{ q.label }}{% if q.required %} <span class="fb-req">*</span>{% endif %}</label>
+		{% if q.type == "Small Text" %}<textarea id="fb-q-{{ loop.index }}" name="{{ field }}" rows="3" maxlength="1000"{{ ' required' if q.required }}{{ bad(s, field) }}>{{ s.form.get(field, '') }}</textarea>
+		{% else %}<input id="fb-q-{{ loop.index }}" name="{{ field }}" type="text" maxlength="1000" value="{{ s.form.get(field, '') }}"{{ ' required' if q.required }}{{ bad(s, field) }}>
+		{% endif %}
+		{{ err(s, field) }}
+	</div>
+	{% endfor %}
+	<div class="fb-field"><label for="fb-site">{{ _("Site address") }}</label><textarea id="fb-site" name="notes" rows="2" maxlength="1000">{{ s.form.notes }}</textarea><p class="fb-help">{{ _("Where the machine will work, and anything we should know.") }}</p></div>
+	{% if s.consent.required %}
+	<div class="fb-field">
+		<label class="fb-check"><input type="checkbox" name="consent" value="1" required{{ bad(s, "consent") }}><span>{% if s.consent.text %}{{ s.consent.text }}{% else %}{{ _("I agree to the processing of my data for this booking.") }}{% endif %}
+		{% if s.consent.terms %} <a href="{{ s.consent.terms }}" target="_blank" rel="noopener noreferrer">{{ _("Terms") }}</a>{% endif %}{% if s.consent.privacy %} <a href="{{ s.consent.privacy }}" target="_blank" rel="noopener noreferrer">{{ _("Privacy policy") }}</a>{% endif %}</span></label>
+		{{ err(s, "consent") }}
+	</div>
+	{% endif %}
+	<div class="fb-alert" role="alert" aria-live="assertive" data-fb-error hidden></div>
+	<button type="submit" class="fb-btn fb-primary" data-fb-submit>{{ _("Send request") }}</button>
+	<p class="fb-note">{{ _("This is a request, not a confirmed booking: the business decides on it and will write to you.") }}</p>
+</form>
+</div>
+</div>
+{% endif %}
+{% endblock %}
