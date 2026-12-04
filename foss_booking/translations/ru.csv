@@ -685,7 +685,6 @@ this product,этот товар
 {scope} {target} is listed twice.,{scope} {target} указано дважды.
 Choose the product or the item group in every row of Applies to.,Выберите товар или группу товаров в каждой строке «Применяется к».
 chosen on the person,выбрано у человека
-A rental service takes no more open requests than this at once; 0 means no limit. The limit per e-mail address is the one above.,"Услуга аренды принимает не больше стольких открытых запросов одновременно; 0 — без ограничения. Ограничение на один адрес эл. почты — то, что выше."
 A started hour is billed as a whole hour. The minimum is {0} h.,Начатый час оплачивается как полный. Минимум — {0} ч.
 After that the business decides on your request; nothing is confirmed before.,После этого бизнес решает по вашему запросу; до этого ничего не подтверждено.
 Billed: {0} h at {1} per hour = {2},К оплате: {0} ч по {1} в час = {2}
@@ -709,3 +708,8 @@ When do you need it?,Когда она нужна?
 from {0} h,от {0} ч
 "from {0} h, {1} per hour","от {0} ч, {1} в час"
 Check availability,Проверить наличие
+The start must be in the future.,Начало должно быть в будущем.
+The start is too far ahead to be booked.,"Начало слишком далеко вперёд, чтобы его можно было забронировать."
+A machine is free at this time.,Какая-то машина свободна в это время.
+No machine is free at this time. Please choose another time.,Ни одна машина не свободна в это время. Выберите другое время.
+A rental service takes no more open requests than this at once; 0 means no limit. A soft cap: requests that arrive at the same moment may pass together. The limit per e-mail address is the one above.,"Услуга аренды принимает не больше стольких открытых запросов одновременно; 0 — без ограничения. Мягкое ограничение: запросы, пришедшие одновременно, могут пройти вместе. Ограничение на один адрес эл. почты — то, что выше."

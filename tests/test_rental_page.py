@@ -70,7 +70,11 @@ def test_a_rental_is_reachable_by_the_public_path_with_an_end_only_for_a_rental(
 def test_the_quote_endpoint_is_limited_read_only_and_for_rentals_only():
 	body = read("pages/service.py")
 	quote = body[body.index("def quote(") : body.index("def services(")]
-	assert 'limited("quote")' in quote and 'event.booking_mode != "Rental"' in quote
+	assert 'event.booking_mode != "Rental"' in quote
+	check = body[body.index("def rental_check") : body.index("def quote(")]
+	assert (
+		'limited("quote")' in check
+	)  # every computed quote counts: the endpoint, the Check page and a failed form
 	assert '"quote": (120, 600)' in body
 	api = read("pages/api.py")
 	assert 'methods=["GET"]' in api[api.index("def rental_quote") - 120 : api.index("def rental_quote")]
@@ -118,6 +122,61 @@ def test_the_script_copies_the_fields_and_asks_for_the_quote():
 
 def test_a_total_is_shown_with_its_thousands_apart_and_release_1_prices_are_untouched():
 	assert logic.money_text(182000, "UAH") == "182\u00a0000 UAH"
-	assert logic.money_text(450, "UAH") == "450 UAH" and logic.money_text(12.5, "EUR") == "12.5 EUR"
+	assert logic.money_text(450, "UAH") == "450 UAH" and logic.money_text(12.5, "EUR") == "12.50 EUR"
+	assert logic.money_text("1234.5", "UAH") == "1\u00a0234.50 UAH"
 	assert logic.money_text(0, "UAH") == "" and logic.money_text(None, "UAH") == ""
 	assert logic.price_text(1500, "UAH") == "1500 UAH"  # a service price reads as it always did
+
+
+@pytest.mark.parametrize(
+	"amount,expected",
+	[
+		(2.675, "2.68 EUR"),  # half up from the decimal text, not the binary float (which would give 2.67)
+		("2.675", "2.68 EUR"),
+		(0.004, ""),
+		(float("nan"), ""),
+		(float("inf"), ""),
+		("abc", ""),
+		(-5, ""),
+		(10**30, ""),  # more digits than money has
+	],
+)
+def test_money_is_exact_decimal_and_never_a_non_finite_number(amount, expected):
+	assert logic.money_text(amount, "EUR") == expected
+
+
+def test_the_cheap_limits_run_before_the_database_in_the_page_and_in_the_core():
+	page = read("pages/service.py")
+	interval = page[page.index("def rental_interval") : page.index("def rental_quote_text")]
+	assert interval.index("rental.check_span(") < interval.index('return values, "", (start, end)')
+	core = read("booking_core/service.py")
+	quote = core[core.index("def rental_quote") : core.index("def _book_once")]
+	assert quote.index("_check_span(event_type, start, end, now)") < quote.index("load_context(")
+	once = core[core.index("def _book_once") : core.index("def _recount_daily")]
+	assert once.index("_check_span(event_type, start, end, now)") < once.index("load_context(")
+
+
+def test_the_core_refuses_an_end_for_an_appointment_before_it_loads_anything():
+	once = read("booking_core/service.py")
+	once = once[once.index("def _book_once") : once.index("def _recount_daily")]
+	assert "if end is not None and not is_rental:\n\t\traise BookingError(MSG_END_FOR_APPOINTMENT)" in once
+	assert once.index("MSG_END_FOR_APPOINTMENT") < once.index("load_context(")
+
+
+def test_the_open_requests_cap_skips_holds_that_ran_out_and_says_it_is_soft():
+	core = read("booking_core/service.py")
+	cap = core[core.index("def _check_product_requests") : core.index("def rental_quote")]
+	assert "hold_expires_at is null or hold_expires_at >= %(now)s" in cap and "soft cap" in cap
+	meta = json.loads(read("online_booking/doctype/booking_settings/booking_settings.json"))
+	field = {f["fieldname"]: f for f in meta["fields"]}["rental_open_requests_per_product"]
+	assert "soft cap" in field["description"].lower()
+
+
+def test_the_list_rental_button_theme_machine_wording_and_the_script_guard():
+	assert "item.rental" in read("templates/booking/list.html")
+	html = read("templates/booking/rental.html")
+	assert "filter_state|urlencode" in html  # another request keeps the theme and the language
+	assert "A machine is free at this time." in html and "No machine is free at this time." in html
+	js = read("public/js/booking.js")
+	block = js[js.index("function rentalForm") : js.index("/* --- the height of the embed")]
+	assert "++latest" in block and block.count("mine === latest") == 2  # the answer and the failure

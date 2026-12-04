@@ -441,6 +441,8 @@
 		var fields = root.querySelectorAll("[data-fb-rental-field]");
 		var box = root.querySelector("[data-fb-quote]");
 		var timer = null;
+		var latest = 0;  // a slower, older answer never overwrites a newer one
+		var several = !!root.getAttribute("data-fb-choose");
 
 		function copy() {
 			Array.prototype.forEach.call(fields, function (field) {
@@ -464,10 +466,10 @@
 				note.textContent = error;
 			} else if (free === true) {
 				note.className = "fb-ok";
-				note.textContent = T.rental_free || "";
+				note.textContent = (several ? T.rental_free_any : T.rental_free) || "";
 			} else if (free === false) {
 				note.className = "fb-err";
-				note.textContent = T.rental_busy || "";
+				note.textContent = (several ? T.rental_busy_any : T.rental_busy) || "";
 			}
 			if (note.textContent) {
 				box.appendChild(note);
@@ -485,6 +487,7 @@
 			if (!complete) {
 				return;
 			}
+			var mine = ++latest;
 			values.slug = root.getAttribute("data-fb-slug");
 			values.lang = root.getAttribute("data-fb-lang");
 			window
@@ -495,10 +498,14 @@
 					});
 				})
 				.then(function (data) {
-					show(data.lines, data.free, data.ok ? "" : data.error);
+					if (mine === latest) {
+						show(data.lines, data.free, data.ok ? "" : data.error);
+					}
 				})
 				.catch(function () {
-					show([], null, T.network);
+					if (mine === latest) {
+						show([], null, T.network);
+					}
 				});
 		}
 

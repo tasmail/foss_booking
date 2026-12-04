@@ -8,7 +8,7 @@
 		<h2><a href="{{ item.href }}"{% if embed %} target="_self"{% endif %}>{{ item.title }}</a></h2>
 		{% if item.description %}<p>{{ item.description }}</p>{% endif %}
 		<p class="fb-meta">{{ item.duration }}{% if item.price %} &middot; {{ item.price }}{% endif %}</p>
-		<a class="fb-btn" href="{{ item.href }}"{% if embed %} target="_self"{% endif %}>{{ _("Choose a time") }}</a>
+		<a class="fb-btn" href="{{ item.href }}"{% if embed %} target="_self"{% endif %}>{{ _("Check availability") if item.rental else _("Choose a time") }}</a>
 	</li>
 	{% endfor %}
 </ul>

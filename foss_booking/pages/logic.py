@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import re
 from datetime import date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from urllib.parse import urlparse
 
 from foss_booking.engine.tz import UTC, first_instant, load_zone
@@ -540,11 +541,23 @@ def duration_text(minutes, language):
 
 
 def money_text(amount, currency):
-	"""`182 000 UAH`, `12.50 EUR`: a total with the thousands apart (a non-breaking space); empty when there is nothing
-	to pay. For the rental quote; the plain `price_text` of Release 1 is left as it was."""
-	if not amount or float(amount) <= 0:
+	"""`182 000 UAH`, `12.50 EUR`: a total with the thousands apart (a non-breaking space) and two decimals only when it
+	has cents, rounded half up from its decimal text (never through a float); empty when there is nothing to pay or the
+	value is not a finite number. For the rental quote; the plain `price_text` of Release 1 is left as it was."""
+	try:
+		value = Decimal(str(amount))
+	except (InvalidOperation, ValueError, TypeError):
 		return ""
-	number = f"{float(amount):,.2f}".rstrip("0").rstrip(".").replace(",", "\u00a0")
+	if not value.is_finite():
+		return ""
+	try:
+		value = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+	except InvalidOperation:  # too many digits to be money
+		return ""
+	if value <= 0:
+		return ""
+	digits = ",.0f" if value == value.to_integral_value() else ",.2f"
+	number = format(value, digits).replace(",", "\u00a0")
 	return f"{number} {currency or ''}".strip()
 
 

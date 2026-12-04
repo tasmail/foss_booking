@@ -2416,6 +2416,88 @@ def scenario_pr():
 			capped.status,
 		)
 
+		# the cheap limits come before any read, and every computed quote is counted
+		from foss_booking.booking_core import service as core_service
+		from foss_booking.booking_core.errors import BookingError
+		from foss_booking.engine.rental import MSG_END_FOR_APPOINTMENT
+
+		real_load = core_service.load_context
+
+		def forbidden(*args, **kwargs):
+			raise AssertionError("the service was loaded for a refused span")
+
+		core_service.load_context = forbidden
+		try:
+			outcomes = {}
+			for key, (begin, finish) in {
+				"century": ("2000-01-01T00:00:00Z", "2100-12-31T00:00:00Z"),
+				"past": ("2020-01-01T10:00:00Z", "2020-01-02T10:00:00Z"),
+				"far": ("2090-01-01T10:00:00Z", "2090-01-02T10:00:00Z"),
+			}.items():
+				try:
+					core_service.rental_quote(slug, begin, finish)
+					outcomes[key] = "answered"
+				except BookingError:
+					outcomes[key] = "refused"
+				except AssertionError:
+					outcomes[key] = "LOADED"
+		finally:
+			core_service.load_context = real_load
+		R.check(
+			"pr a span of a century, a past start and a start beyond the horizon are refused before the service is loaded",
+			set(outcomes.values()) == {"refused"},
+			outcomes,
+		)
+		huge = http_call(
+			"GET",
+			f"/book/{slug}?start_date=2000-01-01&start_time=10:00&end_date=2100-12-31&end_time=10:00&lang=en",
+		)
+		R.check(
+			"pr ... also on the page: the message, not an error",
+			huge.status == 200 and "longer than the maximum" in huge.text,
+		)
+		appointment_refusal = None
+		try:
+			core_service.book(N["single"], local_slot(9, 10), booker("pr-end"), end=local_slot(9, 12))
+		except BookingError as error:
+			appointment_refusal = error
+		R.check(
+			"pr the core itself refuses an end for an appointment, with its own message",
+			appointment_refusal is not None and appointment_refusal.template == MSG_END_FOR_APPOINTMENT,
+			appointment_refusal,
+		)
+		reset_counters()
+		pages_seen = {http_call("GET", f"/book/{slug}?{query()}").status for _n in range(125)}
+		R.check(
+			"pr the Check page without a script counts against the same limit as the quote endpoint (429 after 120)",
+			429 in pages_seen and 200 in pages_seen,
+			pages_seen,
+		)
+		reset_counters()
+
+		# a hold that ran out is not an open request; the cap is soft
+		if made["bookings"]:
+			frappe.db.set_value("Booking", made["bookings"][0], "hold_expires_at", "2020-01-01 00:00:00")
+			frappe.db.commit()
+			set_settings(rental_open_requests_per_product=1)
+			clock.sleep(3.3)
+			free_again = http_call(
+				"POST",
+				f"/book/{slug}",
+				{**data, **other, "email": f"{PREFIX.lower()}-m4-pr7@example.com"},
+			)
+			set_settings(rental_open_requests_per_product=keep_cap)
+			frappe.db.rollback()
+			for name in frappe.get_all(
+				"Booking", filters={"booker_email": f"{PREFIX.lower()}-m4-pr7@example.com"}, pluck="name"
+			):
+				made["bookings"].append(name)
+			R.check(
+				"pr a hold that has run out does not count toward the cap of open requests",
+				free_again.status == 303,
+				free_again.status,
+			)
+
 		embedded = http_call("GET", f"/book/embed/{slug}?{query()}")
 		R.check(
 			"pr the embed of a rental works: the form, the quote, the embed headers",

@@ -381,3 +381,29 @@ def test_no_message_constant_is_defined_twice():
 		if isinstance(target, ast.Name) and target.id.startswith("MSG_")
 	]
 	assert len(names) == len(set(names))
+
+
+def span(start, end, now=NOW, max_hours=None, horizon=700):
+	return rental.check_span(start, end, now, "Europe/Kyiv", max_hours, horizon)
+
+
+def test_the_cheap_span_checks_refuse_before_any_read():
+	ok = span(utc(2026, 12, 10, 9), utc(2026, 12, 11, 9))
+	assert ok is None
+	for start, end, kwargs, code in (
+		(utc(2026, 12, 10, 9), utc(2026, 12, 10, 9), {}, "ends_before"),
+		(utc(2026, 12, 10, 9), utc(2026, 12, 9, 9), {}, "ends_before"),
+		(utc(2000, 1, 1), utc(2100, 12, 31), {}, "too_long"),
+		(utc(2026, 12, 10, 9), utc(2026, 12, 10, 19), {"max_hours": 8}, "too_long"),
+		(utc(2026, 12, 10, 9), utc(2027, 1, 20, 9), {}, "too_long"),  # more than 744 h
+		(utc(2026, 11, 1), utc(2026, 11, 2), {}, "past"),
+		(utc(2030, 1, 1), utc(2030, 1, 2), {}, "too_far"),
+	):
+		with pytest.raises(RentalError) as caught:
+			span(start, end, **kwargs)
+		assert caught.value.code == code, (start, end, kwargs)
+	assert span(utc(2030, 1, 1), utc(2030, 1, 2), horizon=None) is None  # no horizon, no limit
+	assert span(utc(2026, 12, 10, 9), utc(2027, 1, 10, 9)) is None  # 31 days is the longest
+	assert span(utc(2026, 12, 1, 6), utc(2026, 12, 1, 8)) is None  # starting right now is fine
+	with pytest.raises(ValueError):
+		span(datetime(2026, 12, 10, 9), datetime(2026, 12, 11, 9))  # naive is a mistake, not a guess

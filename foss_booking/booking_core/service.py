@@ -265,15 +265,35 @@ def _rental_minutes(ctx, start, end):
 	return interval.minutes
 
 
+def _check_span(event_type, start, end, now):
+	"""The cheap limits of a rental interval (`rental.check_span`) BEFORE the service is loaded: a span of a century, a
+	past start or one beyond the horizon never costs a read of the bookings. A refusal is a `BookingError`."""
+	zone = frappe.get_cached_doc("Booking Settings").business_time_zone
+	if not zone:
+		return  # the loader says so
+	fields = frappe.db.get_value(
+		"Booking Event Type", event_type, ["rental_max_hours", "horizon_days"], as_dict=True
+	)
+	if not fields:
+		return
+	try:
+		rental.check_span(start, end, now, zone, fields.rental_max_hours, fields.horizon_days)
+	except rental.RentalError as error:
+		raise BookingError(error.template, **error.params) from error
+
+
 def _check_product_requests(event, settings, now):
-	"""A rental service takes only so many open requests at once (not yet decided by the owner): the limit of Booking
-	Settings (default 20, 0 = none), so that a stream of requests cannot fill the queue of the owner."""
+	"""A rental service takes only so many open requests at once (not yet decided by the owner, and a hold that has run
+	out does not count): the limit of Booking Settings (default 20, 0 = none). It is a soft cap: two requests that arrive
+	together may both pass, no lock is held."""
 	limit = settings.rental_open_requests_per_product
 	if not limit:
 		return
-	open_now = frappe.db.count(
-		"Booking", {"event_type": event.name, "status": ["in", list(logic.HOLDS)], "end_utc": [">", now]}
-	)
+	(open_now,) = frappe.db.sql(
+		"""select count(*) from `tabBooking` where event_type = %(event)s and status in %(holds)s
+		and end_utc > %(now)s and (hold_expires_at is null or hold_expires_at >= %(now)s)""",
+		{"event": event.name, "holds": logic.HOLDS, "now": now},
+	)[0]
 	if open_now >= limit:
 		raise BookingError(MSG_RENTAL_BUSY)
 
@@ -283,6 +303,7 @@ def rental_quote(event_type, start, end, now=None):
 	by the same rule as `book` (a refusal is a `BookingError`); `free` says whether a unit can take it now. Reads only."""
 	now, start, end = _aware(now), _aware(start), _aware(end)
 	db_now = logic.to_db(now)
+	_check_span(event_type, start, end, now)
 	ctx = load_context(event_type, logic.to_db(start), logic.to_db(end), db_now)
 	if ctx.event.booking_mode != "Rental":
 		raise BookingError(MSG_END_FOR_APPOINTMENT)
@@ -298,6 +319,8 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 	is_rental = frappe.db.get_value("Booking Event Type", event_type, "booking_mode") == "Rental"
 	if end is not None and not is_rental:
 		raise BookingError(MSG_END_FOR_APPOINTMENT)
+	if is_rental and end is not None:
+		_check_span(event_type, start, end, now)
 	ctx = load_context(event_type, db_start, logic.to_db(end) if is_rental and end else db_start, db_now)
 	event, settings = ctx.event, ctx.settings
 	if not ctx.specialists or not (event.is_published or override):

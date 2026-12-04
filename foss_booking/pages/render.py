@@ -68,6 +68,8 @@ def js_strings():
 		"send_request": _("Send request"),
 		"rental_free": _("The machine is free at this time."),
 		"rental_busy": _("The machine is not free at this time. Please choose another time."),
+		"rental_free_any": _("A machine is free at this time."),
+		"rental_busy_any": _("No machine is free at this time. Please choose another time."),
 	}
 
 

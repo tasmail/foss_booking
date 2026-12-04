@@ -12,9 +12,9 @@
 {% block content %}
 {% if result %}
 	{% include "booking/_result.html" %}
-	<p><a class="fb-btn" href="{{ s.action }}?lang={{ lang }}">{{ _("Make another request") }}</a></p>
+	<p><a class="fb-btn" href="{{ s.action }}?{{ s.filter_state|urlencode }}">{{ _("Make another request") }}</a></p>
 {% else %}
-<div data-fb-flow data-fb-rental data-fb-slug="{{ s.slug }}" data-fb-lang="{{ lang }}">
+<div data-fb-flow data-fb-rental data-fb-slug="{{ s.slug }}" data-fb-lang="{{ lang }}"{% if s.choose_specialist %} data-fb-choose="1"{% endif %}>
 <h1>{{ s.title }}</h1>
 {% if s.desc_head %}<p class="fb-lead">{{ s.desc_head }}{% if s.desc_rest %}<details class="fb-more"><summary>{{ _("More") }}</summary>{{ s.desc_rest }}</details>{% endif %}</p>{% endif %}
 <p class="fb-meta">{{ s.from_text }}</p>
@@ -30,7 +30,7 @@
 	<button type="submit" class="fb-btn fb-nojs">{{ _("Check availability") }}</button>
 	<div class="fb-quote" role="status" aria-live="polite" data-fb-quote>
 		{% for line in s.rental.lines %}<p>{{ line }}</p>{% endfor %}
-		{% if s.rental.free == true %}<p class="fb-ok">{{ _("The machine is free at this time.") }}</p>{% elif s.rental.free == false %}<p class="fb-err">{{ _("The machine is not free at this time. Please choose another time.") }}</p>{% endif %}
+		{% if s.rental.free == true %}<p class="fb-ok">{{ _("A machine is free at this time.") if s.choose_specialist else _("The machine is free at this time.") }}</p>{% elif s.rental.free == false %}<p class="fb-err">{{ _("No machine is free at this time. Please choose another time.") if s.choose_specialist else _("The machine is not free at this time. Please choose another time.") }}</p>{% endif %}
 	</div>
 </form>
 <div data-fb-book-wrap>

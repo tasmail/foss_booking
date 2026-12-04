@@ -203,6 +203,7 @@ def _service_row(event, lang):
 			"description": translated("Booking Event Type", event.name, "description", lang),
 			"duration": rental_from_text(event, lang),
 			"price": "",
+			"rental": True,
 		}
 	return {
 		"slug": event.name,
@@ -227,6 +228,8 @@ def rental_interval(event, params):
 	try:
 		start = rental.resolve_wall(zone, times[0], False, "start")[0]
 		end = rental.resolve_wall(zone, times[1], False, "end")[0]
+		# the cheap limits first: a span of a century, the past or the far future never reach the database
+		rental.check_span(start, end, datetime.now(UTC), zone, event.rental_max_hours, event.horizon_days)
 	except RuleError as error:
 		return values, message_of(error), None
 	return values, "", (start, end)
@@ -257,6 +260,7 @@ def rental_check(event, params, lang):
 	out = {"values": values, "error": error, "lines": [], "free": None}
 	if not instants:
 		return out
+	limited("quote")  # every computed quote counts: the Check without a script and a failed form too
 	try:
 		found = core.rental_quote(event.name, *instants)
 	except RuleError as err:
@@ -269,7 +273,6 @@ def rental_check(event, params, lang):
 
 def quote(params):
 	"""The JSON of the quote endpoint: `{ok, error, lines, free}` for the interval in `params` (a rental `slug`)."""
-	limited("quote")
 	lang = request_language(params.get("lang"), use_cookie=False)
 	event = get_event(params.get("slug"))
 	if event.booking_mode != "Rental":

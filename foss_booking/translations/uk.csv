@@ -685,7 +685,6 @@ this product,цей товар
 {scope} {target} is listed twice.,{scope} {target} вказано двічі.
 Choose the product or the item group in every row of Applies to.,Оберіть товар або групу товарів у кожному рядку «Застосовується до».
 chosen on the person,обрано на особі
-A rental service takes no more open requests than this at once; 0 means no limit. The limit per e-mail address is the one above.,"Послуга оренди приймає не більше стількох відкритих запитів одночасно; 0 — без обмеження. Обмеження на одну адресу ел. пошти — те, що вище."
 A started hour is billed as a whole hour. The minimum is {0} h.,Розпочата година оплачується як повна. Мінімум — {0} год.
 After that the business decides on your request; nothing is confirmed before.,Після цього бізнес вирішує щодо вашого запиту; до того нічого не підтверджено.
 Billed: {0} h at {1} per hour = {2},До оплати: {0} год по {1} за годину = {2}
@@ -709,3 +708,8 @@ When do you need it?,Коли вона потрібна?
 from {0} h,від {0} год
 "from {0} h, {1} per hour","від {0} год, {1} за годину"
 Check availability,Перевірити наявність
+The start must be in the future.,Початок має бути в майбутньому.
+The start is too far ahead to be booked.,"Початок надто далеко вперед, щоб його можна було забронювати."
+A machine is free at this time.,Якась машина вільна в цей час.
+No machine is free at this time. Please choose another time.,Жодна машина не вільна в цей час. Оберіть інший час.
+A rental service takes no more open requests than this at once; 0 means no limit. A soft cap: requests that arrive at the same moment may pass together. The limit per e-mail address is the one above.,"Послуга оренди приймає не більше стількох відкритих запитів одночасно; 0 — без обмеження. М’яке обмеження: запити, що надходять одночасно, можуть пройти разом. Обмеження на одну адресу ел. пошти — те, що вище."
