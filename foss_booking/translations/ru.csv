@@ -630,3 +630,5 @@ The confirmation was not understood.,Подтверждение не распо�
 The number the customer sees on the booking page and in the mails.,"Номер, который клиент видит на странице записи и в письмах."
 Only a cancelled or completed booking can be deleted.,Удалить можно только отменённую или выполненную запись.
 Reschedule booking,Перенести запись
+Switched on at the first install when ERPNext is installed; later changes are yours.,"Включено при первой установке, если установлен ERPNext; дальнейшие изменения ваши."
+Online booking,Онлайн-запись

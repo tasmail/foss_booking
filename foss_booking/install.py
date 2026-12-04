@@ -8,6 +8,10 @@ LANGUAGES = ("uk", "ru", "en")
 OFFSETS = (1440, 120)
 
 
+def erpnext_installed():
+	return "erpnext" in frappe.get_installed_apps()
+
+
 def ensure_roles():
 	"""The two roles of the app, made once; safe to run again (also after every migrate)."""
 	for name in ROLES:
@@ -29,7 +33,7 @@ def ensure_email_texts():
 
 def ensure_settings():
 	"""First-install values of Booking Settings: the three languages, the default language (uk on a Ukrainian site,
-	else en), the business zone of the System Settings and the reminders 24 h and 2 h before. `enabled` stays off."""
+	else en), the business zone of the System Settings, the reminders 24 h and 2 h before and (with ERPNext) a Lead for a new booker. `enabled` stays off."""
 	settings = frappe.get_doc("Booking Settings")
 	if not settings.languages_offered:
 		for language in LANGUAGES:
@@ -38,6 +42,8 @@ def ensure_settings():
 		settings.default_language = "uk" if (frappe.local.lang or "en").startswith("uk") else "en"
 	if not settings.business_time_zone:
 		settings.business_time_zone = frappe.db.get_single_value("System Settings", "time_zone") or None
+	if erpnext_installed():  # first install only: a Lead for a new booker is the useful default with ERPNext
+		settings.create_lead = 1
 	if not settings.reminder_offsets:
 		for minutes in OFFSETS:
 			settings.append("reminder_offsets", {"minutes_before": minutes})

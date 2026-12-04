@@ -83,3 +83,10 @@ the result (checks passed and failed). Run it on a dev bench as above, or start 
 `.github/workflows/integration.yml`) on that head; it is not a required check. A new commit makes the earlier result stale.
 
 The booking core's lock order is written in the docstring of `booking_core/cells.py`; a change that takes a lock must keep it.
+
+## Website Kit integration (hooks, no import)
+
+- `foss_booking/integration.py`. The hook `website_kit_partners` (declared in our `hooks.py`) lets `website_kit` ask for the "Online booking" menu entry (`{label, path, indexable, embed}`, None while public booking is off; the path always follows `public_route`). The hook `foss_booking_brand_colour` (declared by the kit, read with `frappe.get_hooks` inside try/except) gives a default brand colour.
+- `effective_colour(settings.brand_colour)` is used at every place that hands the colour to `design.apply_brand` (pages, mails, the mail preview, print formats): explicit colour > kit colour > the app default. Nothing is stored, so a kit preset change is followed. `demo.py` sets its own colour and does not use it. A new call site must use it too.
+- `Booking Settings.on_update` clears the website cache when `enabled`, `public_route` or `allow_indexing` changes (the kit menu is cached inside pages). Edits through `bench`, SQL or `db_set` do not run it: clear the website cache by hand after them.
+- `create_lead` is switched on at the first install when ERPNext is present (`install.ensure_settings`); existing sites are not migrated.

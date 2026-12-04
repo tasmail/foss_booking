@@ -34,6 +34,8 @@ makes a small sample business (it sends no mail); "Remove demo data" deletes it 
 booking uses a demo service or specialist. On a live site the demo overwrites the public settings (business name, brand
 colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until removed.
 
+With Website Kit installed the booking pages appear in the site menu as "Online booking" (while public booking is on), and an empty brand colour follows the colour of the kit theme; an explicit colour in Booking Settings always wins. Neither app needs the other. With ERPNext installed, "Create a Lead for a confirmed booker" is on by default on a new install (not changed on existing sites). A confirmed booker is linked to an existing Customer through a Contact with the same e-mail address; a Customer that only has the e-mail on the Customer record itself is not matched and gets a Lead (when switched on).
+
 The code is written from scratch for this app; no code of another scheduler or of Webshop is copied.
 User documentation is published with the release (the address is set where the app is listed).
 
