@@ -133,7 +133,8 @@ def test_the_booking_core_marks_a_staff_cancel_of_a_waiting_request_as_declined(
 	core = read("booking_core/service.py")
 	cancel = core[core.index("def cancel_booking") : core.index("def mark_done")]
 	assert (
-		'doc.status == logic.PENDING_CONFIRMATION and doc.hold_expires_at is None and by == "Staff"' in cancel
+		"waiting = logic.awaits_owner(doc.status, doc.hold_expires_at, doc.owner_pending_since)" in cancel
+		and 'if waiting and by == "Staff":' in cancel
 	)
 	assert "notify.after_cancel(name, declined=bool(declined))" in cancel
 	send = read("notify/send.py")

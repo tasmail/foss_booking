@@ -613,8 +613,8 @@ def booking_view(doc, lang, token=None):
 	now = _now_db()
 	status = doc.status
 	pending = status == booking_logic.PENDING_CONFIRMATION
-	waiting = pending and doc.hold_expires_at is None
-	hold = pending and doc.hold_expires_at is not None
+	waiting = booking_logic.awaits_owner(status, doc.hold_expires_at, doc.owner_pending_since)
+	hold = pending and not waiting
 	closed_for_changes = booking_logic.too_late_to_change
 	can_cancel = status in (*REQUESTABLE, booking_logic.NEEDS_ATTENTION) and not (
 		status == booking_logic.CONFIRMED

@@ -37,6 +37,9 @@ For staff:
   submitted but has not invoiced is therefore erased through this anonymising branch even under the keep-paid policy.
   Only the booking that makes the Customer is flagged: a later booking of the same booker reuses the Customer and
   does not delete it;
+  a rental request waits for the owner at most `Hours to decide on a rental request` (48 by default, 0 = no deadline)
+  from the e-mail confirmation: the machine is then released, the customer is told the request expired and approving
+  it is refused; other services that need approval have no deadline;
 - a double booking is closed in the database, not only in the page;
 - designed e-mails, a Workspace with number cards and charts (the charts use the default brand colour), script reports (bookings, load, upcoming day, lead
   time, needs attention, cancellations), print formats, a busy-time feed read from a calendar address (ICS), and the

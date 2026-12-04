@@ -19,12 +19,19 @@ def expire_holds(now=None):
 	if not frappe.db.get_single_value("Booking Settings", "enabled"):
 		return 0
 	now = logic.to_db(now or datetime.now(UTC))
-	names = frappe.db.sql_list(
-		"""select name from `tabBooking` where status in %(holds)s and hold_expires_at < %(now)s
-		order by hold_expires_at limit %(limit)s""",
-		{"holds": logic.HOLDS, "now": now, "limit": BATCH},
+	rows = frappe.db.sql(
+		"""(select name, 0 from `tabBooking` where status in %(holds)s and hold_expires_at < %(now)s
+		order by hold_expires_at limit %(limit)s)
+		union all
+		(select name, 1 from `tabBooking` where status = %(expired)s and owner_pending_since is not null
+		limit %(limit)s)""",  # ONE statement: the holds that are over, and the expired requests nobody was told about
+		{"holds": logic.HOLDS, "expired": logic.EXPIRED, "now": now, "limit": BATCH},
 	)
+	names = [name for name, told in rows if not told]
+	untold = [name for name, told in rows if told]  # another booking's step A expired them first
 	if not names:
+		_announce(untold)
+		_requeue_if_full(untold)
 		return 0
 
 	def work():
@@ -32,6 +39,19 @@ def expire_holds(now=None):
 			return cells.expire_locked(cells.lock_bookings(names), now)
 
 	expired = cells.retry_deadlock(work)
+	_announce(
+		untold
+		+ frappe.db.sql_list(
+			"select name from `tabBooking` where name in %(names)s and owner_pending_since is not null",
+			{"names": tuple(expired or [""])},
+		)
+	)
+	_requeue_if_full(names)
+	return len(expired)
+
+
+def _requeue_if_full(names):
+	"""A full batch queues the next run (more may be waiting)."""
 	if len(names) == BATCH:
 		frappe.enqueue(
 			"foss_booking.booking_core.jobs.expire_holds",
@@ -39,4 +59,29 @@ def expire_holds(now=None):
 			job_id="foss_booking_expire_holds",
 			deduplicate=True,
 		)
-	return len(expired)
+
+
+def _announce(names):
+	"""Tell the booker of each rental request that expired while it waited for the owner, ONCE: the marker
+	(`owner_pending_since`, still set on an Expired booking) is claimed first with one UPDATE, and only the run whose
+	UPDATE changed the row sends the mail; two overlapping runs cannot both send. When queueing the mail raises, the
+	marker is put back so the next run tries again."""
+	from foss_booking.notify import send
+
+	for name in names:
+		since = frappe.db.get_value("Booking", name, "owner_pending_since")
+		frappe.db.sql(
+			"update `tabBooking` set owner_pending_since = null where name = %s and owner_pending_since is not null",
+			(name,),
+		)
+		claimed = frappe.db.sql("select row_count()")[0][0]
+		frappe.db.commit()
+		if not claimed:
+			continue
+		try:
+			send.after_expired(name)
+		except Exception:  # noqa: BLE001 - put the marker back so that the next run retries
+			frappe.db.rollback()
+			frappe.db.set_value("Booking", name, "owner_pending_since", since, update_modified=False)
+			frappe.db.commit()
+			frappe.log_error(title="Booking: expiry mail failed", message=frappe.get_traceback())

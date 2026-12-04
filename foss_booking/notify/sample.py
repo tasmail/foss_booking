@@ -56,7 +56,7 @@ def sample_mail(
 		links["confirm_link"],
 		links["data_link"],
 	)
-	rental = rental or kind in ("rental_received", "rental_declined", "owner_rental_new")
+	rental = rental or kind in ("rental_received", "rental_declined", "owner_rental_new", "rental_expired")
 	minutes = (3 * 24 + 5) * 60 if rental else 30  # a rental sample: three days and five hours
 	summary = layout.Summary(
 		service=service,
@@ -71,6 +71,7 @@ def sample_mail(
 		rental=rental,
 		billed_hours=minutes // 60 if kind == "owner_rental_new" else 0,
 		total_text="539\u00a0000 UAH" if kind == "owner_rental_new" else "",
+		decide_by=start - timedelta(hours=12) if kind == "owner_rental_new" else None,
 	)
 	context = layout.MailContext(
 		language=language,

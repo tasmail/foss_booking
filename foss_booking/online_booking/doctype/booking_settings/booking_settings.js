@@ -84,6 +84,7 @@ const MAIL_KINDS = [
 	"rental_received",
 	"rental_declined",
 	"owner_rental_new",
+	"rental_expired",
 ];
 
 // Shows the designed mail of a sample booking in a sandboxed frame (no script runs in it). The form values that are

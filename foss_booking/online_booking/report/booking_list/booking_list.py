@@ -6,7 +6,10 @@ from frappe import _
 
 from foss_booking.reports import data, logic
 
-EXTRA = "b.booker_name, b.booker_email, b.booker_phone, b.duration_minutes, b.created_utc"
+EXTRA = (
+	"b.booker_name, b.booker_email, b.booker_phone, b.duration_minutes, b.created_utc, "
+	"b.hold_expires_at, b.owner_pending_since"
+)
 
 
 def columns(zone):
@@ -30,6 +33,12 @@ def columns(zone):
 		{"label": _("Customer e-mail"), "fieldname": "email", "fieldtype": "Data", "width": 270},
 		{"label": _("Customer phone"), "fieldname": "phone", "fieldtype": "Data", "width": 170},
 		{"label": _("Status"), "fieldname": "status", "fieldtype": "Data", "width": 130},
+		{
+			"label": _("Decide by ({0})").format(data.zone_text(zone)),
+			"fieldname": "decide_by",
+			"fieldtype": "Data",
+			"width": 170,
+		},
 		{"label": _("Source"), "fieldname": "source", "fieldtype": "Data", "width": 80},
 		{"label": _("Duration (min)"), "fieldname": "duration", "fieldtype": "Int", "width": 120},
 		{
@@ -69,6 +78,10 @@ def execute(filters=None):
 			"email": logic.csv_safe(r.booker_email),
 			"phone": logic.csv_safe(r.booker_phone),
 			"status": _(r.status),
+			# a rental request that waits for the owner: the moment it expires
+			"decide_by": data.local_text(r.hold_expires_at, zone)
+			if r.owner_pending_since and r.status == "Pending confirmation"
+			else "",
 			"source": _(r.source) if r.source else "",
 			"duration": r.duration_minutes,
 			"created": data.local_text(r.created_utc, zone),

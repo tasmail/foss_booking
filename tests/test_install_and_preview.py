@@ -42,7 +42,7 @@ def test_first_install_fills_the_defaults_and_keeps_the_site_closed(frappe):
 	assert [row.language for row in doc.languages_offered] == ["uk", "ru", "en"]
 	assert [row.minutes_before for row in doc.reminder_offsets] == [1440, 120]
 	assert doc.default_language == "uk" and doc.business_time_zone == "Europe/Kyiv" and not doc.enabled
-	assert len(doc.email_texts) == 45 and frappe.saved
+	assert len(doc.email_texts) == 48 and frappe.saved
 	assert [row["role_name"] for row in frappe.inserted] == ["Booking Manager", "Booking Specialist"]
 
 
@@ -68,21 +68,21 @@ def test_the_installer_never_overwrites_what_the_owner_set(frappe):
 	assert [row.language for row in doc.languages_offered] == ["uk"]
 	assert [row.minutes_before for row in doc.reminder_offsets] == [60]
 	assert doc.default_language == "ru" and doc.business_time_zone == "Asia/Tokyo"
-	assert owner_texts[0].subject == "Mine" and len(doc.email_texts) == 45
+	assert owner_texts[0].subject == "Mine" and len(doc.email_texts) == 48
 
 
 def test_migrate_adds_only_the_missing_texts_and_is_idempotent(frappe):
 	doc = settings_doc(frappe)
 	install.after_migrate()
-	assert len(doc.email_texts) == 45 and len(frappe.saved) == 1
+	assert len(doc.email_texts) == 48 and len(frappe.saved) == 1
 	doc.email_texts[0].subject = "Edited"
 	install.after_migrate()
 	install.after_migrate()
-	assert len(doc.email_texts) == 45 and len(frappe.saved) == 1 and doc.email_texts[0].subject == "Edited"
+	assert len(doc.email_texts) == 48 and len(frappe.saved) == 1 and doc.email_texts[0].subject == "Edited"
 	first = doc.email_texts[1]
 	doc.email_texts.remove(first)
 	install.after_migrate()
-	assert len(doc.email_texts) == 45 and len(frappe.saved) == 2
+	assert len(doc.email_texts) == 48 and len(frappe.saved) == 2
 	assert (
 		doc.email_texts[-1].subject == TEXTS[first.language][first.kind][0]
 		and doc.email_texts[0].subject == "Edited"

@@ -13,6 +13,7 @@ Acme Studio
 Місце проведення: Main street 1
 До оплати, год: 77
 Сума (без ПДВ): 539 000 UAH
+Рішення до: пʼятниця, 26 лютого 2027, 22:00 (Kyiv, UTC+2)
 Номер запису: x7k2-m9qa-4wzd
 
 Відкрити в системі: https://example.com/app/booking/SAMPLE

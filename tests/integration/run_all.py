@@ -2580,6 +2580,7 @@ SCENARIOS = {
 	"rp": m5.scenario_rp,
 	"ro": m5.scenario_ro,
 	"re": m5.scenario_re,
+	"rd": m5.scenario_rd,
 }
 
 

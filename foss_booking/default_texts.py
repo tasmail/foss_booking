@@ -81,6 +81,10 @@ TEXTS = {
 			"Booking cancelled: {{ event_title }}",
 			"Customer: {{ booker_name }}.\nSpecialist: {{ specialist }}.",
 		),
+		"rental_expired": (
+			"Your rental request has expired",
+			"Hello {{ booker_name }},\n\nThe business did not answer your rental request in time, so it is released and nothing is booked. You are welcome to send a new request.\n\n{{ business_name }}",
+		),
 		"rental_declined": (
 			"Your rental request is declined",
 			"Hello {{ booker_name }},\n\nWe are sorry: we cannot accept your rental request for these times. You are welcome to send another one.\n\n{{ business_name }}",
@@ -182,6 +186,10 @@ TEXTS = {
 			"Запись отменена: {{ event_title }}",
 			"Клиент: {{ booker_name }}.\nСпециалист: {{ specialist }}.",
 		),
+		"rental_expired": (
+			"Срок рассмотрения вашего запроса на аренду истёк",
+			"Здравствуйте, {{ booker_name }}!\n\nМы не успели ответить на ваш запрос на аренду, поэтому он снят и ничего не забронировано. Вы можете отправить новый запрос.\n\n{{ business_name }}",
+		),
 		"rental_declined": (
 			"Ваш запрос на аренду отклонён",
 			"Здравствуйте, {{ booker_name }}!\n\nК сожалению, мы не можем принять ваш запрос на аренду на эти даты. Вы можете отправить новый.\n\n{{ business_name }}",
@@ -281,6 +289,10 @@ TEXTS = {
 		"owner_cancelled": (
 			"Запис скасовано: {{ event_title }}",
 			"Клієнт: {{ booker_name }}.\nСпеціаліст: {{ specialist }}.",
+		),
+		"rental_expired": (
+			"Термін розгляду вашого запиту на оренду минув",
+			"Вітаємо, {{ booker_name }}!\n\nМи не встигли відповісти на ваш запит на оренду, тому його знято і нічого не заброньовано. Ви можете надіслати новий запит.\n\n{{ business_name }}",
 		),
 		"rental_declined": (
 			"Ваш запит на оренду відхилено",

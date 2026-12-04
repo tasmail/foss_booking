@@ -119,6 +119,29 @@ def initial_state(through, confirm_by_email, approval, now, hold_minutes):
 	return (PENDING_CONFIRMATION, None) if approval else (CONFIRMED, None)
 
 
+def owner_deadline(now, hours):
+	"""The moment a rental request that waits for the owner expires: `now + hours` (a length of time, so a clock change
+	does not matter), or None when `hours` is 0 or less (no deadline)."""
+	return now + timedelta(hours=hours) if hours and hours > 0 else None
+
+
+def owner_state(state, is_rental, now, hours):
+	"""`(state, owner_pending_since)` of a new booking: a rental that waits for the owner at once (no e-mail step) gets
+	its decision deadline as the hold, with the marker; every other state stays as it is, with no marker."""
+	if is_rental and state == (PENDING_CONFIRMATION, None):
+		deadline = owner_deadline(now, hours)
+		if deadline:
+			return (PENDING_CONFIRMATION, deadline), now
+	return state, None
+
+
+def awaits_owner(status, hold_expires_at, owner_pending_since):
+	"""Whether a booking waits for the owner's decision: Pending confirmation with no expiry (no deadline, or a booking
+	that needs no e-mail step), or with the e-mail confirmed (`owner_pending_since`) and a deadline. A hold without the
+	marker is a booking that still waits for the booker's e-mail."""
+	return status == PENDING_CONFIRMATION and (hold_expires_at is None or owner_pending_since is not None)
+
+
 # --- cells -------------------------------------------------------------------------------------------------------
 
 
@@ -382,6 +405,7 @@ def booking_values(
 	currency=None,
 	consent_at=None,
 	rental=None,
+	owner_pending_since=None,
 ):
 	"""The field values of a new `Booking` (naive UTC datetimes in `start`, `end`, `blocked`). Only the HASH of the
 	token is stored: the token itself is never part of the values. `participants` are `(specialist, seat)`, the first
@@ -393,6 +417,7 @@ def booking_values(
 		"public_id": public_id,
 		"status": state[0],
 		"hold_expires_at": state[1],
+		"owner_pending_since": owner_pending_since,
 		"token_hash": token_hash,
 		"event_type": event["name"],
 		"specialist": main,
@@ -446,6 +471,7 @@ __all__ = [
 	"TRANSITIONS",
 	"CellCapError",
 	"attempt_plans",
+	"awaits_owner",
 	"blocked_range",
 	"booking_values",
 	"can_transition",
@@ -467,6 +493,8 @@ __all__ = [
 	"local_day_range",
 	"local_intent",
 	"normalise_email",
+	"owner_deadline",
+	"owner_state",
 	"parse_instant",
 	"protected_changes",
 	"rank_candidates",

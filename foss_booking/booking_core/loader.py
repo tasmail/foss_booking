@@ -37,6 +37,9 @@ class Context:
 	people: dict  # specialist name -> Booking Specialist doc
 	zones: dict  # specialist name -> the IANA zone of its schedule
 	override: dict = field(default_factory=dict)  # specialist name -> the row of the service's table
+	owner_pending_since: object = (
+		None  # a rental request with a decision deadline from the start (no e-mail step)
+	)
 
 	def buffers(self, name):
 		"""`(buffer_before, buffer_after)` that apply to a specialist for this service."""

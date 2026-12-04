@@ -42,6 +42,7 @@
   "max_bookings_per_email_per_day",
   "max_open_bookings_per_email",
   "rental_open_requests_per_product",
+  "owner_decision_hours",
   "use_guard_when_available",
   "embed_allowed_origins",
   "notifications_section",
@@ -292,6 +293,13 @@
    "label": "Open rental requests per product",
    "default": "20",
    "description": "A rental service takes no more open requests than this at once; 0 means no limit. A soft cap: requests that arrive at the same moment may pass together. The limit per e-mail address is the one above."
+  },
+  {
+   "fieldname": "owner_decision_hours",
+   "fieldtype": "Int",
+   "label": "Hours to decide on a rental request",
+   "default": "48",
+   "description": "A rental request that waits for you is released after this many hours from the moment the customer confirmed the e-mail (or made the request, when no e-mail step is used): the time is free again and the customer is told the request expired. 0 means no deadline. It applies to rentals only; other services that need your approval wait without a deadline. Approving after the deadline is refused."
   },
   {
    "fieldname": "use_guard_when_available",

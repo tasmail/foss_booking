@@ -61,6 +61,9 @@ class Summary:
 	)
 	billed_hours: int = 0  # for the owner: the hours a rental is billed for
 	total_text: str = ""  # for the owner: the quote total without VAT, empty when the service has no rate
+	decide_by: datetime | None = (
+		None  # for the owner: when a rental request expires (aware), None = no deadline
+	)
 
 
 @dataclass(frozen=True)
@@ -218,6 +221,14 @@ def _summary_rows(summary, kind, language):
 		rows.append((label["billed"], str(summary.billed_hours), ""))
 	if summary.rental and summary.total_text:
 		rows.append((label["total"], summary.total_text, ""))
+	if summary.rental and summary.decide_by:
+		rows.append(
+			(
+				label["decide_by"],
+				format_when(summary.decide_by.astimezone(UTC), fallback, fallback, language),
+				"",
+			)
+		)
 	if summary.number:
 		rows.append((label["number"], summary.number, ""))
 	return rows

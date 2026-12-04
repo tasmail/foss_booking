@@ -29,6 +29,7 @@ LIMITS = {  # rule fields of services and settings -> the largest value
 	"daily_limit": 1000,
 	"cancel_cutoff_hours": 8760,
 	"reschedule_cutoff_hours": 8760,
+	"owner_decision_hours": 8760,
 }
 FIRST_YEAR, LAST_YEAR = 2000, 2100
 TIMED_STATUSES = ("Confirmed", "Completed", "No-show")
@@ -75,6 +76,7 @@ KINDS = (
 	"rental_received",
 	"rental_declined",
 	"owner_rental_new",
+	"rental_expired",
 )
 DATA_LINK_KINDS = ("export_link", "erase_link")  # their texts must hold the one-time link
 CUSTOMER_CHOOSES, ROUND_ROBIN, COLLECTIVE = "Customer chooses", "Round robin", "Collective"
