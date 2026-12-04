@@ -71,6 +71,7 @@ def ensure_cell_constraint():
 
 
 REMINDER_UNIQUE = "unique_booking_reminder"
+SCOPE_UNIQUE = "unique_schedule_scope"  # one product or item group belongs to one schedule
 
 
 def ensure_schema():
@@ -85,6 +86,7 @@ def ensure_schema():
 	frappe.db.add_index("Booking", ["event_type", "start_utc"])
 	frappe.db.add_index("Booking Specialist Row", ["specialist", "parent"])
 	frappe.db.add_index("Booking Busy Interval", ["connection", "start_utc"])
+	frappe.db.add_unique("Booking Schedule Scope", ["scope_type", "target"], constraint_name=SCOPE_UNIQUE)
 	frappe.db.add_unique(
 		"Booking Reminder Log", ["booking", "offset_minutes", "start_utc"], constraint_name=REMINDER_UNIQUE
 	)

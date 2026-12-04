@@ -660,3 +660,27 @@ Minimum hours,Минимум часов
 Maximum hours,Максимум часов
 "A shorter rental is refused; a rental is billed in whole hours, partial hours round up.","Более короткая аренда отклоняется; аренда оплачивается полными часами, неполный час округляется вверх."
 "Empty or 0 means the longest possible rental, 744 hours (31 days).",Пусто или 0 означает самую долгую аренду: 744 часа (31 сутки).
+"A product beats its item group, the nearest parent group beats a farther one; a schedule chosen on the machine always wins.","Товар важнее своей группы, ближайшая родительская группа важнее дальней; расписание, выбранное на машине, всегда главнее."
+Applies to,Применяется к
+Booking Schedule Scope,Область применения расписания
+Default for all products,По умолчанию для всех товаров
+"For a machine without its own schedule: the products and item groups that use these hours, or all of them.","Для машины без своего расписания: товары и группы товаров, которые используют эти часы, или все."
+Item Group,Группа товаров
+Item group,Группа товаров
+Item group type,Тип группы товаров
+Item groups need ERPNext.,Группы товаров требуют ERPNext.
+Only one schedule can be the default for all products; {other} is.,Только одно расписание может быть основным для всех товаров; это {other}.
+Product,Товар
+Target,Цель
+Used by a rental machine that has no schedule of its own and no product or group match. Only one schedule can be the default.,"Используется машиной аренды без своего расписания, если нет совпадения по товару или группе. Основным может быть только одно расписание."
+Working hours for rental,Рабочие часы для аренды
+Working hours in effect,Действующие рабочие часы
+around the clock,круглосуточно
+chosen on the machine,выбрано на машине
+default for all products,основное для всех товаров
+item group {0},группа товаров {0}
+no schedule,нет расписания
+this product,этот товар
+{scope} {target} already applies to the schedule {other}.,{scope} {target} уже входит в расписание {other}.
+{scope} {target} is listed twice.,{scope} {target} указано дважды.
+Choose the product or the item group in every row of Applies to.,Выберите товар или группу товаров в каждой строке «Применяется к».

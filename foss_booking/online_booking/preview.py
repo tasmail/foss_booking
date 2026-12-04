@@ -24,6 +24,7 @@ from foss_booking.rules import (
 	check_zone,
 	parse_date,
 )
+from foss_booking.schedule.lookup import schedule_name
 from foss_booking.utils import rule_errors
 
 ACTIVE = ("Pending confirmation", "Pending payment", "Confirmed")
@@ -78,11 +79,13 @@ def _bookings(names, low, high, now, exclude=None):
 	return result
 
 
-def person_schedule(person, business_zone):
-	"""The schedule of a specialist as a document; a Resource with none is available round the clock (every weekday
-	00:00 to midnight in the business zone), a Person without one has none (`None`)."""
-	if person.schedule:
-		return frappe.get_doc("Booking Availability Schedule", person.schedule)
+def person_schedule(person, business_zone, resolved=None):
+	"""The schedule of a specialist as a document: its own, else the one `resolved` for a rental (see
+	`schedule/lookup.py`); a Resource with none is available round the clock (every weekday 00:00 to midnight in the
+	business zone), a Person without one has none (`None`)."""
+	name = person.schedule or resolved
+	if name:
+		return frappe.get_doc("Booking Availability Schedule", name)
 	if person.kind != "Resource":
 		return None
 	return types.SimpleNamespace(
@@ -169,7 +172,7 @@ def preview_slots(event_type, date, specialist=None, visitor_zone=None):
 	members = []
 	for row in rows:
 		person = frappe.get_doc("Booking Specialist", row.specialist)
-		schedule = person_schedule(person, settings.business_time_zone)
+		schedule = person_schedule(person, settings.business_time_zone, schedule_name(person, event))
 		members.append(_member(row, person, schedule, booked[person.name], _busy(person, low, high)))
 	slots = preview(
 		{

@@ -11,7 +11,10 @@
   "overrides_section",
   "overrides",
   "closed_section",
-  "closed_days"
+  "closed_days",
+  "scope_section",
+  "applies_to",
+  "default_for_all"
  ],
  "fields": [
   {
@@ -63,10 +66,33 @@
    "fieldtype": "Table",
    "label": "Closed days",
    "options": "Booking Closed Day"
+  },
+  {
+   "fieldname": "scope_section",
+   "fieldtype": "Section Break",
+   "label": "Working hours for rental",
+   "permlevel": 1,
+   "description": "For a machine without its own schedule: the products and item groups that use these hours, or all of them."
+  },
+  {
+   "fieldname": "applies_to",
+   "fieldtype": "Table",
+   "label": "Applies to",
+   "options": "Booking Schedule Scope",
+   "permlevel": 1,
+   "description": "A product beats its item group, the nearest parent group beats a farther one; a schedule chosen on the machine always wins."
+  },
+  {
+   "fieldname": "default_for_all",
+   "fieldtype": "Check",
+   "label": "Default for all products",
+   "default": "0",
+   "permlevel": 1,
+   "description": "Used by a rental machine that has no schedule of its own and no product or group match. Only one schedule can be the default."
   }
  ],
  "links": [],
- "modified": "2026-12-03 00:00:00.000000",
+ "modified": "2026-12-04 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Booking Availability Schedule",
@@ -98,6 +124,18 @@
   },
   {
    "role": "Booking Specialist",
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "Booking Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 1,
    "read": 1,
    "write": 1
   }
