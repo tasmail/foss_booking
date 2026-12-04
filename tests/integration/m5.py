@@ -1579,3 +1579,251 @@ def scenario_rp():
 			contact_email=keep_mail or "", default_language=keep_language, rental_price_list=keep or ""
 		)
 		_purge_mail_of("zz-rate-renter@example.com")
+
+
+def scenario_ro():
+	"""The draft Sales Order of an approved rental: Customer from the Lead, an existing Contact linked, once, with the
+	stored rate; a failure does not block the approval and the next approval retries."""
+	from datetime import timedelta
+
+	from common import insert, local_slot, read_mails, set_settings
+
+	from foss_booking.booking_core import cells, order, service
+	from foss_booking.booking_core.errors import BookingError
+
+	if "erpnext" not in frappe.get_installed_apps():
+		return
+	frappe.set_user("Administrator")
+	made = {"bookings": [], "events": [], "people": [], "items": [], "customers": [], "orders": []}
+	keep = frappe.db.get_single_value("Booking Settings", "rental_price_list")
+	keep_lead = frappe.db.get_single_value("Booking Settings", "create_lead")
+	keep_mail = frappe.db.get_single_value("Booking Settings", "contact_email")
+	set_settings(contact_email="zz-owner@example.com", rental_price_list="Test USD List", create_lead=1)
+	frappe.get_doc(
+		{
+			"doctype": "Item",
+			"item_code": "ZZ-ORD-ITEM",
+			"item_name": "ZZ Order Item",
+			"item_group": "All Item Groups",
+			"stock_uom": "Hour",
+			"is_stock_item": 0,
+		}
+	).insert(ignore_permissions=True)
+	made["items"].append("ZZ-ORD-ITEM")
+	price = insert(
+		"Item Price", item_code="ZZ-ORD-ITEM", price_list="Test USD List", price_list_rate=50, currency="USD"
+	)
+	crane = insert("Booking Specialist", title="ZZ Order Crane", kind="Resource", capacity=1)
+	made["people"].append(crane.name)
+	event = insert(
+		"Booking Event Type",
+		title="ZZ Order Rental",
+		is_published=1,
+		booking_mode="Rental",
+		duration_minutes=60,
+		slot_step_minutes=30,
+		rental_min_hours=1,
+		min_notice_minutes=0,
+		horizon_days=700,
+		price=1,
+		currency="USD",
+		item_doctype="Item",
+		item="ZZ-ORD-ITEM",
+		specialists=[{"specialist": crane.name}],
+	)
+	made["events"].append(event.name)
+	frappe.db.commit()
+	addresses = ["zz-order-a@example.com", "zz-order-b@example.com", "zz-order-c@example.com"]
+
+	def request(address, week, name="ZZ Order Renter"):
+		start = local_slot(week, 9)
+		got = service.book(
+			event.name,
+			start,
+			{"name": name, "email": address, "language": "en"},
+			end=start + timedelta(hours=2, minutes=30),
+		)
+		made["bookings"].append(got["name"])
+		frappe.db.commit()
+		return got["name"], start
+
+	def booking(name):
+		return frappe.get_doc("Booking", name)
+
+	def note_customer(name):
+		customer = booking(name).customer
+		if customer and customer not in made["customers"]:
+			made["customers"].append(customer)
+
+	try:
+		# a booker with a Lead: the Customer comes from the Lead
+		lead = insert("Lead", first_name="ZZ Order Lead", email_id=addresses[0])
+		frappe.db.commit()
+		a, start = request(addresses[0], 54)
+		service.approve_booking(a)
+		frappe.db.commit()
+		doc = booking(a)
+		note_customer(a)
+		so = frappe.get_doc("Sales Order", doc.sales_order) if doc.sales_order else None
+		line = so.items[0] if so else None
+		R.check(
+			"ro approving a rental makes ONE draft Sales Order: the Item, the billable hours, UOM Hour, the stored rate",
+			so
+			and so.docstatus == 0
+			and (line.item_code, line.qty, line.uom, line.rate) == ("ZZ-ORD-ITEM", 3, "Hour", 50)
+			and so.delivery_date
+			== start.astimezone(
+				__import__("zoneinfo").ZoneInfo(
+					frappe.db.get_single_value("Booking Settings", "business_time_zone")
+				)
+			).date()
+			and "Rental from" in (line.description or "")
+			and so.currency == "USD",
+			so and (so.docstatus, line.qty, line.uom, line.rate, so.delivery_date, line.description),
+		)
+		made["orders"].append(doc.sales_order)
+		customer = frappe.get_doc("Customer", doc.customer) if doc.customer else None
+		R.check(
+			"ro the Customer came from the Lead of the booker (the CRM link stays)",
+			customer and customer.lead_name == lead.name and so.customer == customer.name,
+			customer and customer.lead_name,
+		)
+		frappe.db.set_value("Item Price", price.name, "price_list_rate", 99)
+		frappe.db.commit()
+		try:
+			service.approve_booking(a)
+			again = "accepted"
+		except BookingError:
+			again = "refused"
+		R.check(
+			"ro approving again makes no second order and the order keeps the stored rate",
+			again == "refused"
+			and order.create(a) is None  # the guard itself: a second call makes nothing
+			and booking(a).sales_order == so.name
+			and frappe.db.get_value("Sales Order Item", {"parent": so.name}, "rate") == 50
+			and frappe.db.count("Sales Order", {"customer": customer.name}) == 1,
+			again,
+		)
+
+		# an existing Contact (no Lead, no Customer): it is linked to the new Customer, not copied
+		set_settings(create_lead=0)
+		contact = insert(
+			"Contact",
+			first_name="ZZ Order Contact",
+			email_ids=[{"email_id": addresses[1], "is_primary": 1}],
+		)
+		frappe.db.commit()
+		b, _ = request(addresses[1], 55, "ZZ Order Contact")
+		frappe.db.set_value(
+			"Item Price", price.name, "price_list_rate", 120
+		)  # after the request, before the approval
+		frappe.db.commit()
+		service.approve_booking(b)
+		frappe.db.commit()
+		note_customer(b)
+		docb = booking(b)
+		made["orders"].append(docb.sales_order)
+		linked = frappe.db.exists(
+			"Dynamic Link",
+			{
+				"parent": contact.name,
+				"link_doctype": "Customer",
+				"link_name": docb.customer,
+			},
+		)
+		R.check(
+			"ro an existing Contact is linked to the new Customer, no second Contact is made",
+			bool(docb.sales_order)
+			and docb.rate_snapshot == 99
+			and frappe.db.get_value("Sales Order Item", {"parent": docb.sales_order}, "rate") == 99
+			and bool(linked)
+			and frappe.db.count("Contact Email", {"email_id": addresses[1]}) == 1,
+			(
+				docb.customer,
+				docb.sales_order,
+				linked,
+				frappe.get_all(
+					"Dynamic Link",
+					filters={"link_doctype": "Customer", "link_name": docb.customer},
+					fields=["parent", "parenttype"],
+				),
+				frappe.get_all("Contact Email", filters={"email_id": addresses[1]}, pluck="parent"),
+			),
+		)
+
+		# a Customer with the booker's name that is somebody else: the new one gets its own name
+		frappe.get_doc(
+			{
+				"doctype": "Customer",
+				"customer_name": "ZZ Order Twin",
+				"customer_type": "Individual",
+				"customer_group": order._leaf_group("All Customer Groups"),
+				"territory": "All Territories",
+			}
+		).insert(ignore_permissions=True)
+		made["customers"].append("ZZ Order Twin")
+		frappe.db.commit()
+		c, _ = request(addresses[2], 56, "ZZ Order Twin")
+		mails_before = len([m for m in read_mails(c) if addresses[2] in m["to"]])
+		real = order._line
+
+		def boom(*args, **kwargs):
+			raise RuntimeError("ZZ order line failed")
+
+		order._line = boom
+		try:
+			service.approve_booking(c)
+		finally:
+			order._line = real
+		frappe.db.commit()
+		doc_c = booking(c)
+		note_customer(c)
+		mails_after = len([m for m in read_mails(c) if addresses[2] in m["to"]])
+		R.check(
+			"ro an order that fails does not block the approval: Confirmed, the mail sent, the flag raised, no order",
+			doc_c.status == "Confirmed"
+			and doc_c.erp_link_failed == 1
+			and not doc_c.sales_order
+			and mails_after == mails_before + 1,
+			(doc_c.status, doc_c.erp_link_failed, doc_c.sales_order, mails_before, mails_after),
+		)
+		service.approve_booking(c)  # again: the order is retried, no second mail
+		frappe.db.commit()
+		doc_c = booking(c)
+		made["orders"].append(doc_c.sales_order)
+		R.check(
+			"ro approving again after the failure retries the order, once, with no second mail; the name is its own",
+			bool(doc_c.sales_order)
+			and doc_c.erp_link_failed == 0
+			and doc_c.customer != "ZZ Order Twin"
+			and frappe.db.exists(
+				"Dynamic Link",
+				{"parenttype": "Contact", "link_doctype": "Customer", "link_name": doc_c.customer},
+			)  # no Contact of the address: the new Customer got its own
+			and len([m for m in read_mails(c) if addresses[2] in m["to"]]) == mails_after,
+			(doc_c.sales_order, doc_c.erp_link_failed, doc_c.customer),
+		)
+	finally:
+		frappe.db.rollback()
+		for name in made["bookings"]:
+			frappe.db.set_value("Booking", name, "sales_order", None)
+		for name in [o for o in made["orders"] if o]:
+			frappe.delete_doc("Sales Order", name, force=True, ignore_permissions=True)
+		for name in made["bookings"]:
+			cells.delete_cells([name])
+			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
+		for name in made["customers"]:
+			frappe.delete_doc("Customer", name, force=True, ignore_permissions=True)
+		for name in made["events"]:
+			frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+		for name in made["people"]:
+			frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
+		for code in made["items"]:
+			for row in frappe.get_all("Item Price", filters={"item_code": code}, pluck="name"):
+				frappe.delete_doc("Item Price", row, force=True, ignore_permissions=True)
+			frappe.delete_doc("Item", code, force=True, ignore_permissions=True)
+		for name in frappe.get_all("Contact", filters={"first_name": ["like", "ZZ Order%"]}, pluck="name"):
+			frappe.delete_doc("Contact", name, force=True, ignore_permissions=True, delete_permanently=True)
+		for address in addresses:
+			_purge_mail_of(address)
+		set_settings(contact_email=keep_mail or "", rental_price_list=keep or "", create_lead=keep_lead or 0)
