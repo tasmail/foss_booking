@@ -14,12 +14,13 @@ For customers:
 - an embed for another site (one script tag), the customer's right to download or delete their data.
 
 For staff:
-- services (duration, buffers, minimum notice, price as text), specialists with working hours, holidays and time off,
+- services (duration, buffers, minimum notice, price), specialists with working hours, holidays and time off,
   teams (the customer chooses, round robin, or all at once), questions per service;
 - a double booking is closed in the database, not only in the page;
-- designed e-mails, a Workspace with number cards and charts, script reports (bookings, load, upcoming day, lead
+- designed e-mails, a Workspace with number cards and charts (the charts use the default brand colour), script reports (bookings, load, upcoming day, lead
   time, needs attention, cancellations), print formats, a busy-time feed read from a calendar address (ICS), and the
-  usual Frappe REST API and webhooks on the `Booking` DocType.
+  usual Frappe REST API, and a webhook payload helper (a fixed set of fields; Frappe's own Webhook DocType can be
+  pointed at it).
 
 ## Requirements
 
@@ -27,7 +28,9 @@ Frappe v15. ERPNext is optional (a lead, a customer link and a calendar entry ar
 app is needed. Install it from the Apps tab of your site (or `bench get-app` and `bench install-app` on your own
 bench), then open Booking Settings, choose the business time zone and switch Public booking on. Nothing is public
 while that switch is off. "Create demo data" in Booking Settings (a button for a System Manager or a Booking Manager)
-makes a small sample business; "Remove demo data" deletes it again.
+makes a small sample business (it sends no mail); "Remove demo data" deletes it again, and refuses while a real
+booking uses a demo service or specialist. On a live site the demo overwrites the public settings (business name, brand
+colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until removed.
 
 The code is written from scratch for this app; no code of another scheduler or of Webshop is copied.
 User documentation is published with the release (the address is set where the app is listed).
@@ -47,8 +50,8 @@ pytest --cov
 ```
 
 Integration tests need a bench with the app installed on a throw-away site (never a site with real data). Copy the
-app to `apps/foss_booking`, `pip install -e apps/foss_booking --no-deps`, add it to `sites/apps.txt`, then ALWAYS clear
-the cache before the install (with a warm module cache `install-app` syncs no DocTypes):
+app to `apps/foss_booking`, `pip install -e apps/foss_booking --no-deps`, add the line `foss_booking` to `sites/apps.txt`, then
+ALWAYS clear the cache before the install (with a warm module cache `install-app` syncs no DocTypes):
 
 ```
 bench --site <site> clear-cache

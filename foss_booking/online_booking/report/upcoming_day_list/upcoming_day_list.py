@@ -11,13 +11,13 @@ STATUSES = logic.BOOKED
 def columns():
 	return [
 		{"label": _("Time"), "fieldname": "time", "fieldtype": "Data", "width": 110},
-		{"label": _("Service"), "fieldname": "service", "fieldtype": "Data", "width": 170},
-		{"label": _("Booker"), "fieldname": "booker", "fieldtype": "Data", "width": 170},
-		{"label": _("Customer phone"), "fieldname": "phone", "fieldtype": "Data", "width": 130},
-		{"label": _("Place"), "fieldname": "place", "fieldtype": "Data", "width": 170},
-		{"label": _("Specialist"), "fieldname": "specialists", "fieldtype": "Data", "width": 150},
+		{"label": _("Service"), "fieldname": "service", "fieldtype": "Data", "width": 150},
+		{"label": _("Booker"), "fieldname": "booker", "fieldtype": "Data", "width": 160},
+		{"label": _("Customer phone"), "fieldname": "phone", "fieldtype": "Data", "width": 170},
+		{"label": _("Place"), "fieldname": "place", "fieldtype": "Data", "width": 150},
+		{"label": _("Specialist"), "fieldname": "specialists", "fieldtype": "Data", "width": 200},
 		{"label": _("Status"), "fieldname": "status", "fieldtype": "Data", "width": 110},
-		{"label": _("Booking"), "fieldname": "name", "fieldtype": "Link", "options": "Booking", "width": 150},
+		{"label": _("Booking"), "fieldname": "name", "fieldtype": "Link", "options": "Booking", "width": 170},
 	]
 
 
@@ -55,5 +55,5 @@ def execute(filters=None):
 		}
 		for r in rows
 	]
-	message = f"{day.isoformat()} - {data.zone_note(zone)}"
+	message = f"{frappe.utils.formatdate(day)} - {data.zone_note(zone)}"  # the date in the user format
 	return columns(), result, message

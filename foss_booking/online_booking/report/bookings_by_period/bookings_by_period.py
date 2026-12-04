@@ -7,11 +7,11 @@ from frappe import _
 from foss_booking.reports import data, logic
 
 STATUS_COLUMNS = (
-	("Confirmed", 100),
-	("Needs attention", 110),
-	("Completed", 100),
-	("No-show", 90),
-	("Cancelled", 100),
+	("Confirmed", 110),
+	("Needs attention", 140),
+	("Completed", 110),
+	("No-show", 100),
+	("Cancelled", 110),
 )
 
 

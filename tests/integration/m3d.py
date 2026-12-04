@@ -1000,7 +1000,7 @@ def scenario_zw():
 			mine["labels"],
 		)
 		# the cards and charts are standard records with permissions
-		for name in ("Bookings Today", "Upcoming 7 Days", "Needs Attention Count", "No-show Rate 30 Days"):
+		for name in ("Bookings Today", "Upcoming 7 Days", "Needs Attention", "No-show Rate 30 Days"):
 			doc = frappe.get_doc("Number Card", name)
 			with as_user(anna_user):
 				allowed = doc.has_permission("read")

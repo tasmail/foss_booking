@@ -159,7 +159,7 @@ Law requires keeping the financial fields,Закон вимагає зберіг
 Lead,Лід
 Lead created by the app,Лід створено застосунком
 Links,Зв'язки
-Location,Місце
+Location,Місце проведення
 Mailed,Листа надіслано
 Microsoft,Microsoft
 Minimum notice (minutes),Мінімальне попередження (хвилин)
@@ -232,7 +232,7 @@ Saturday,Субота
 Schedule,Розклад
 Schedule time zone,Часовий пояс розкладу
 Scopes granted,Надані дозволи
-Seat,Місце
+Seat,Номер місця
 Seats per slot,Місць на слот
 Select,Вибір
 Sent at,Надіслано
@@ -434,9 +434,7 @@ The text of {kind} must contain the placeholder {placeholder}.,Текст «{kin
 31 days or more,31 день і більше
 8 to 31 days,Від 8 до 31 дня
 A public image: it is shown in the header of every e-mail.,Публічне зображення: воно показується в шапці кожного листа.
-Available (minutes),Доступно (хвилин)
 Average (days),Середнє (днів)
-Booked (minutes),Заброньовано (хвилин)
 Booking Confirmation Slip,Підтвердження запису (талон)
 Booking Day List,Перелік записів дня
 Booking Lead Time,Завчасність запису
@@ -620,5 +618,13 @@ This site already has bookings. Create the demo data anyway? The real bookings s
 Only a System Manager or a Booking Manager can do this.,Це може робити лише Системний менеджер або Менеджер запису.
 Bookings Today,Записи сьогодні
 Upcoming 7 Days,Найближчі 7 днів
-Needs Attention Count,Потребують уваги
 No-show Rate 30 Days,Частка неявок за 30 днів
+Available (min),Доступно (хв)
+Booked (min),Зайнято (хв)
+Free (min),Вільно (хв)
+Duration (min),Тривалість (хв)
+"A service, a specialist or a schedule named {name} already exists. The demo data was not created.","Послуга, спеціаліст або розклад з назвою {name} уже існує. Демо-дані не створено."
+Real bookings use the demo services or specialists. The demo data was not removed.,Справжні записи використовують демо-послуги або спеціалістів. Демо-дані не видалено.
+The confirmation was not understood.,Підтвердження не розпізнано.
+"This site already has real bookings. Creating the demo data on a live site overwrites the public settings (business name, brand colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until you remove it. The real bookings stay as they are. Create it anyway?","На цьому сайті вже є справжні записи. Створення демо-даних на робочому сайті перезаписує публічні налаштування (назву бізнесу, колір бренду, текст згоди, підвал, контактну пошту, мову за замовчуванням) і публікує три послуги, доступні для запису, доки ви їх не видалите. Справжні записи не змінюються. Усе одно створити?"
+The number the customer sees on the booking page and in the mails.,"Номер, який клієнт бачить на сторінці запису та в листах."

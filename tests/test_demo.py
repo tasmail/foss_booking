@@ -20,37 +20,80 @@ def minutes(clock):
 	return int(hours) * 60 + int(rest)
 
 
-def test_the_plan_is_the_same_for_the_same_week_and_moves_with_the_week():
-	assert plan() == plan() == plan(today=TODAY - timedelta(days=4))  # Monday to Sunday of one week
-	later = plan(today=TODAY + timedelta(days=7))
-	assert later["bookings"][0]["start"] == plan()["bookings"][0]["start"] + timedelta(days=7)
+def test_the_plan_is_the_same_for_the_same_day_and_moves_with_the_week():
+	assert plan() == plan()
+	monday = demo.week_start(TODAY)
+	earlier = [r for r in plan()["bookings"] if r["start"].date() < monday]
+	later_plan = plan(today=TODAY + timedelta(days=7))["bookings"]
+	later = [r for r in later_plan if r["start"].date() < monday + timedelta(days=7)]
+	assert later[0]["start"] == earlier[0]["start"] + timedelta(days=7)
 
 
-def test_there_are_twenty_to_thirty_bookings_around_today_with_every_outcome():
+def test_there_are_many_bookings_around_today_with_every_outcome_and_this_week_is_not_empty():
 	rows = plan()["bookings"]
-	assert 20 <= len(rows) <= 30
+	assert 100 <= len(rows) <= 320
 	assert {r["outcome"] for r in rows} == {"done", "cancelled", "noshow", "ok", "attention"}
 	monday = demo.week_start(TODAY)
 	for row in rows:
-		past = row["outcome"] in ("done", "noshow") or (
-			row["outcome"] == "cancelled" and row["start"].date() < monday
-		)
-		assert (row["start"].date() < monday) == past, row
-		assert -30 <= (row["start"].date() - TODAY).days <= 31
+		day = row["start"].date()
+		if day < monday:
+			assert row["outcome"] in ("done", "cancelled", "noshow"), row
+		elif day >= monday + timedelta(days=7):
+			assert row["outcome"] in ("ok", "cancelled", "attention"), row
+		else:
+			assert row["outcome"] in ("ok", "done", "cancelled", "noshow"), row
+		assert -30 <= (day - TODAY).days <= 31
+	assert sum(r["outcome"] == "attention" for r in rows) == 1
 	assert (
-		sum(r["outcome"] == "noshow" for r in rows) == 1
-		and sum(r["outcome"] == "attention" for r in rows) == 1
+		sum(r["outcome"] == "noshow" for r in rows) >= 1
+		and sum(r["outcome"] == "cancelled" for r in rows) >= 2
 	)
-	assert sum(r["outcome"] == "cancelled" for r in rows) >= 2
+	assert any(
+		r["start"].date() == TODAY and r["outcome"] == "ok" for r in rows
+	)  # a booking today, still to come
+	assert sum(monday <= r["start"].date() < monday + timedelta(days=7) for r in rows) >= 3
 
 
-def test_bookers_are_realistic_and_use_example_com():
+def test_a_weekend_puts_this_weeks_afternoon_on_the_last_working_day():
+	saturday = date(2026, 12, 5)
+	monday = demo.week_start(saturday)
+	rows = [
+		r
+		for r in plan(today=saturday)["bookings"]
+		if monday <= r["start"].date() < monday + timedelta(days=7)
+	]
+	assert rows and all(r["start"].weekday() < 5 for r in rows)
+	assert any(r["start"].weekday() == 4 and r["outcome"] == "done" for r in rows)
+
+
+def test_bookers_are_realistic_repeat_customers_use_example_com_and_keep_their_phone():
 	rows = plan()["bookings"]
-	assert len({r["email"] for r in rows}) == len(rows)
+	people = {}
 	for row in rows:
 		assert row["email"].endswith("@example.com") and " " not in row["email"]
 		assert len(row["booker"].split()) == 2 and row["booker"].replace(" ", "").isalpha()
-	assert "Iryna Melnyk" in {r["booker"] for r in rows}
+		assert people.setdefault(row["email"], (row["booker"], row["phone"])) == (row["booker"], row["phone"])
+	assert len(people) >= 25 and "Iryna Melnyk" in {r["booker"] for r in rows}
+
+
+def test_the_load_of_the_specialists_in_the_default_period_is_between_a_quarter_and_two_thirds():
+	"""The report "Load by Specialist" opens on the last 14 days (today included); it must not look empty or full."""
+	data = plan()
+	low, high = TODAY - timedelta(days=13), TODAY
+	days = {p["slug"]: data["schedules"][p["schedule"]]["days"] for p in data["specialists"]}
+	booked = {slug: 0 for slug in days}
+	for row in data["bookings"]:
+		if low <= row["start"].date() <= high and row["outcome"] in ("done", "noshow", "ok", "attention"):
+			length, _step, _after, _price, _mode, team = demo.SERVICES[row["service"]]
+			for slug in team if row["specialist"] is None else (row["specialist"],):
+				booked[slug] += length
+	for slug, minutes_booked in booked.items():
+		available = sum(
+			minutes(days[slug][weekday][1]) - minutes(days[slug][weekday][0])
+			for weekday in ((low + timedelta(days=n)).weekday() for n in range(14))
+			if weekday in days[slug]
+		)
+		assert 0.25 <= minutes_booked / available <= 0.66, (slug, minutes_booked, available)
 
 
 def test_nobody_is_booked_twice_at_once_or_outside_the_working_hours_or_on_a_day_off():
@@ -166,4 +209,22 @@ def test_every_booker_has_a_phone_number_the_booking_form_accepts():
 
 	for row in plan()["bookings"]:
 		assert re.fullmatch(r"[0-9 +_,.*#()-]{1,20}", row["phone"]), row["phone"]
-	assert len({r["phone"] for r in plan()["bookings"]}) == len(plan()["bookings"])
+
+
+def test_every_deletion_of_the_demo_is_permanent_and_by_registry_or_marker():
+	"""No `Deleted Document` copy of a demo record stays behind: every `frappe.delete_doc` of the module says so."""
+	import ast
+	from pathlib import Path
+
+	tree = ast.parse(Path(demo.__file__).read_text(encoding="utf-8"))
+	calls = [
+		node
+		for node in ast.walk(tree)
+		if isinstance(node, ast.Call)
+		and isinstance(node.func, ast.Attribute)
+		and node.func.attr == "delete_doc"
+	]
+	assert len(calls) >= 2
+	for call in calls:
+		keywords = {k.arg: getattr(k.value, "value", None) for k in call.keywords}
+		assert keywords.get("delete_permanently") is True, ast.dump(call)[:80]

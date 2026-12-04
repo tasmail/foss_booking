@@ -7,6 +7,7 @@ from frappe.model.document import Document
 from foss_booking.booking_core import logic
 from foss_booking.booking_core.errors import MSG_CORE_ONLY, MSG_VIA_CORE
 from foss_booking.engine.tokens import new_public_id
+from foss_booking.notify.content import display_id
 from foss_booking.rules import check_booking_times, parse_datetime
 from foss_booking.utils import rule_errors
 
@@ -16,6 +17,15 @@ def _when(value):
 
 
 class Booking(Document):
+	@property
+	def booking_number(self):
+		"""The customer-facing number (`abcd-efgh-ijkl`), the readable form of `public_id`."""
+		return display_id(self.public_id)
+
+	@booking_number.setter
+	def booking_number(self, value):
+		pass  # virtual: computed from `public_id`
+
 	def before_naming(self):
 		if not self.public_id:
 			self.public_id = new_public_id()

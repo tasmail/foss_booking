@@ -5,6 +5,7 @@
  "engine": "InnoDB",
  "field_order": [
   "identity_section",
+  "booking_number",
   "public_id",
   "status",
   "hold_expires_at",
@@ -78,12 +79,20 @@
    "label": "Identity"
   },
   {
+   "fieldname": "booking_number",
+   "fieldtype": "Data",
+   "label": "Booking number",
+   "is_virtual": 1,
+   "read_only": 1,
+   "description": "The number the customer sees on the booking page and in the mails."
+  },
+  {
    "fieldname": "public_id",
    "fieldtype": "Data",
    "label": "Public id",
    "read_only": 1,
    "unique": 1,
-   "in_list_view": 1,
+   "hidden": 1,
    "permlevel": 1
   },
   {

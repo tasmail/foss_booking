@@ -121,7 +121,9 @@ function preview_email(frm) {
 
 function create_demo(force) {
 	const ask = force
-		? __("This site already has bookings. Create the demo data anyway? The real bookings stay as they are.")
+		? __(
+				"This site already has real bookings. Creating the demo data on a live site overwrites the public settings (business name, brand colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until you remove it. The real bookings stay as they are. Create it anyway?"
+		  )
 		: __("Create a small demo business with services, specialists and sample bookings? It sends no mail.");
 	frappe.confirm(ask, () => {
 		frappe.call({
@@ -130,8 +132,10 @@ function create_demo(force) {
 			freeze: true,
 			callback: (response) => {
 				const result = response.message || {};
-				if (result.status === "refused") {
+				if (result.status === "refused" && result.reason === "bookings") {
 					create_demo(true);
+				} else if (result.status === "refused") {
+					frappe.msgprint(result.message);
 				} else if (result.status === "exists") {
 					frappe.msgprint(__("The demo data already exists."));
 				} else {
@@ -149,7 +153,14 @@ function remove_demo() {
 			frappe.call({
 				method: "foss_booking.demo.remove_demo_data",
 				freeze: true,
-				callback: () => frappe.show_alert({ message: __("Demo data removed."), indicator: "green" }),
+				callback: (response) => {
+					const result = response.message || {};
+					if (result.status === "refused") {
+						frappe.msgprint(result.message);
+					} else {
+						frappe.show_alert({ message: __("Demo data removed."), indicator: "green" });
+					}
+				},
 			});
 		}
 	);
