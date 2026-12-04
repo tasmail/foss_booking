@@ -2177,13 +2177,20 @@ def scenario_rd():
 	made = {"bookings": [], "events": [], "people": [], "items": []}
 	keep = {
 		f: frappe.db.get_single_value("Booking Settings", f)
-		for f in ("rental_price_list", "confirm_by_email", "owner_decision_hours", "contact_email")
+		for f in (
+			"rental_price_list",
+			"confirm_by_email",
+			"owner_decision_hours",
+			"contact_email",
+			"default_language",
+		)
 	}
 	set_settings(
 		rental_price_list="Test USD List",
 		confirm_by_email=1,
 		owner_decision_hours=48,
 		contact_email="zz-owner@example.com",
+		default_language="en",
 	)
 	frappe.get_doc(
 		{
@@ -2353,6 +2360,60 @@ def scenario_rd():
 		R.check(
 			"rd ... and the job still tells its customer, once",
 			len(told) == 1 and not row(e).owner_pending_since,
+		)
+
+		# no e-mail step (confirm_by_email 0): the request waits for the owner at once, under the deadline, and the
+		# customer and the owner are told (no confirm-link mail)
+		set_settings(confirm_by_email=0)
+		address_f = "zz-deadline-f@example.com"
+		addresses.append(address_f)
+		f = request(address_f, 84)
+		set_settings(confirm_by_email=1)
+		fmails = read_mails(f)
+		to_customer = [m["subject"] for m in fmails if address_f in m["to"]]
+		to_owner = [m for m in fmails if "zz-owner@example.com" in m["to"]]
+		R.check(
+			"rd with no e-mail step the customer gets 'request received', the owner 'new rental request' with Decide by, and nobody a confirm link",
+			row(f).owner_pending_since
+			and row(f).hold_expires_at
+			and len(to_customer) == 1
+			and "received" in to_customer[0].lower()
+			and len(to_owner) == 1
+			and "New rental request" in to_owner[0]["subject"]
+			and "Decide by" in to_owner[0]["plain"],
+			(to_customer, [m["subject"] for m in to_owner], row(f)),
+		)
+
+		# the announcement is claimed once, also by two overlapping runs, and retried when queueing fails
+		from foss_booking.notify import send
+
+		g = request("zz-deadline-g@example.com", 86)
+		addresses.append("zz-deadline-g@example.com")
+		service.activate_booking(g)
+		cells.delete_cells([g])
+		frappe.db.set_value("Booking", g, {"status": "Expired", "hold_expires_at": None})
+		frappe.db.commit()
+		real = send.after_expired
+
+		def broken(name):
+			raise RuntimeError("queue down")
+
+		send.after_expired = broken
+		try:
+			jobs._announce([g])
+		finally:
+			send.after_expired = real
+		kept = row(g).owner_pending_since
+		jobs._announce([g, g])  # two overlapping runs
+		sent = [
+			m
+			for m in read_mails(g)
+			if "zz-deadline-g@example.com" in m["to"] and "expired" in m["subject"].lower()
+		]
+		R.check(
+			"rd the expiry mail is claimed first: a failed queueing puts the marker back, two runs send it once",
+			bool(kept) and len(sent) == 1 and not row(g).owner_pending_since,
+			(kept, len(sent), row(g)),
 		)
 
 		# owner_decision_hours = 0 keeps the old behaviour: no deadline, no marker

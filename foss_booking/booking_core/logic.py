@@ -125,6 +125,16 @@ def owner_deadline(now, hours):
 	return now + timedelta(hours=hours) if hours and hours > 0 else None
 
 
+def owner_state(state, is_rental, now, hours):
+	"""`(state, owner_pending_since)` of a new booking: a rental that waits for the owner at once (no e-mail step) gets
+	its decision deadline as the hold, with the marker; every other state stays as it is, with no marker."""
+	if is_rental and state == (PENDING_CONFIRMATION, None):
+		deadline = owner_deadline(now, hours)
+		if deadline:
+			return (PENDING_CONFIRMATION, deadline), now
+	return state, None
+
+
 def awaits_owner(status, hold_expires_at, owner_pending_since):
 	"""Whether a booking waits for the owner's decision: Pending confirmation with no expiry (no deadline, or a booking
 	that needs no e-mail step), or with the e-mail confirmed (`owner_pending_since`) and a deadline. A hold without the
@@ -484,6 +494,7 @@ __all__ = [
 	"local_intent",
 	"normalise_email",
 	"owner_deadline",
+	"owner_state",
 	"parse_instant",
 	"protected_changes",
 	"rank_candidates",

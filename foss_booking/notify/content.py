@@ -79,6 +79,14 @@ RENTAL_STAGES = {  # what changes for a rental (an interval, always decided by t
 }
 
 
+def book_stage(status, hold_expires_at, owner_pending_since):
+	"""The stage after `book`: Confirmed at once; a booking that waits for the owner (no hold, or a deadline with the
+	e-mail marker) is `waiting`; a hold without the marker waits for the booker's e-mail (`hold`)."""
+	if status == "Confirmed":
+		return "confirmed"
+	return "hold" if hold_expires_at and not owner_pending_since else "waiting"
+
+
 def stage_kinds(stage, rental=False):
 	"""The kinds queued after a stage; a rental has its own wording for the request, its decision and the notice to the
 	owner (`RENTAL_STAGES`), every other stage is the same."""
@@ -345,7 +353,10 @@ def booker_may_receive(kind, status, hold_expires_at, owner_pending=False):
 	rental request that expired while it waited for the owner (`owner_pending`) is told so; a request that waits for the
 	owner under a deadline (`owner_pending`) is confirmed. A reminder goes only to a Confirmed booking."""
 	if status == "Expired":
-		return kind == "rental_expired" if owner_pending else kind == "confirm_link"
+		return kind in (
+			"confirm_link",
+			"rental_expired",
+		)  # the latter only when the job asks: a request that waited
 	if status == "Pending confirmation" and hold_expires_at is not None and not owner_pending:
 		return kind == "confirm_link"
 	return kind != "reminder" or status == "Confirmed"

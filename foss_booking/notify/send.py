@@ -459,10 +459,8 @@ def _failed(name, kind):
 def after_book(result):
 	"""After `book`: the confirm link of an unconfirmed address, the notices of a booking that waits for the owner, or
 	the confirmation of a booking that is Confirmed at once (a staff booking, or no e-mail step)."""
-	if result["status"] == logic.CONFIRMED:
-		stage = "confirmed"
-	else:
-		stage = "hold" if result.get("hold_expires_at") else "waiting"
+	since = frappe.db.get_value("Booking", result["name"], "owner_pending_since")
+	stage = content.book_stage(result["status"], result.get("hold_expires_at"), since)
 	notify(result["name"], stage, result.get("token"))
 
 
@@ -480,8 +478,12 @@ def after_cancel(name, declined=False):
 
 def after_expired(name):
 	"""A rental request the owner did not decide in time was released: the booker is told (no promise, a new request is
-	welcome)."""
-	notify(name, "expired_request")
+	welcome). Unlike the other stages it RAISES when queueing fails: the caller (`jobs._announce`) retries."""
+	if frappe.flags.get("foss_booking_no_mail"):
+		return 0
+	queued = len(send_for(name, "rental_expired"))
+	frappe.db.commit()
+	return queued
 
 
 def after_approve(name):

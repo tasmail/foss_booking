@@ -379,11 +379,7 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 		db_now,
 		settings.email_confirmation_hold_minutes or 15,
 	)
-	waits_at_once = state == (logic.PENDING_CONFIRMATION, None)  # no e-mail step: it waits for the owner now
-	if is_rental and waits_at_once:
-		deadline = logic.owner_deadline(db_now, _decision_hours(settings))
-		if deadline:
-			state, ctx.owner_pending_since = (logic.PENDING_CONFIRMATION, deadline), db_now
+	state, ctx.owner_pending_since = logic.owner_state(state, is_rental, db_now, _decision_hours(settings))
 	ranked = _ranked(ctx, candidates, chosen)
 	plans = logic.attempt_plans(ctx.mode, ranked, {name: ctx.capacity(name) for name in ranked})
 	need_email = not override and (
