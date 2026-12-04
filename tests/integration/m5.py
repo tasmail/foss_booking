@@ -348,7 +348,7 @@ def scenario_sr():
 	name = made["name"]
 	before = frappe.db.get_value("Booking", name, ["ics_sequence", "start_utc"], as_dict=True)
 	mails = count("Email Queue")
-	target = local_slot(6, 14).astimezone(load_zone(ZONE)).strftime("%Y-%m-%d %H:%M")
+	target = local_slot(6, 11).astimezone(load_zone(ZONE)).strftime("%Y-%m-%d %H:%M")
 	answer = actions.reschedule(name, target)
 	after = frappe.db.get_value("Booking", name, ["ics_sequence", "start_utc", "status"], as_dict=True)
 	R.check(
