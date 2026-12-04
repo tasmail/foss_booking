@@ -2476,3 +2476,166 @@ def scenario_rd():
 		for address in [*addresses, "zz-deadline-appt@example.com"]:
 			_purge_mail_of(address)
 		set_settings(**{k: (v if v is not None else 0) for k, v in keep.items()})
+
+
+def scenario_ww():
+	"""The Webshop product page: a rental product gets the marker (and only an enabled, published one); an ordinary product
+	page stays as it is, with Add to Cart; the selectors of the Webshop template are still there."""
+	import os
+
+	import m4
+	from common import insert
+
+	if "erpnext" not in frappe.get_installed_apps() or "webshop" not in frappe.get_installed_apps():
+		return
+
+	def inner():
+		frappe.set_user("Administrator")
+		from webshop.webshop.doctype.website_item.website_item import make_website_item
+
+		keep = {
+			f: frappe.db.get_single_value("Webshop Settings", f)
+			for f in (
+				"enabled",
+				"price_list",
+				"company",
+				"default_customer_group",
+				"show_price",
+				"allow_items_not_in_stock",
+			)
+		}
+		group = frappe.db.get_value("Customer Group", {"is_group": 0}, "name")
+		company = frappe.defaults.get_global_default("company")
+		made = {"items": [], "events": [], "people": [], "website": []}
+		for field, value in {
+			"enabled": 1,
+			"price_list": "Test USD List",
+			"company": company,
+			"default_customer_group": group,
+			"show_price": 1,
+			"allow_items_not_in_stock": 1,
+		}.items():
+			frappe.db.set_single_value("Webshop Settings", field, value)
+		frappe.db.commit()
+		frappe.clear_cache()
+		crane = insert("Booking Specialist", title="ZZ Shop Crane", kind="Resource", capacity=1)
+		made["people"].append(crane.name)
+		try:
+			pages = {}
+			for code in ("ZZ-WW-CRANE", "ZZ-WW-CHAIR"):
+				item = frappe.get_doc(
+					{
+						"doctype": "Item",
+						"item_code": code,
+						"item_name": code,
+						"item_group": "Products",
+						"stock_uom": "Hour" if code.endswith("CRANE") else "Nos",
+						"is_stock_item": 0,
+					}
+				).insert(ignore_permissions=True)
+				made["items"].append(item.name)
+				insert(
+					"Item Price",
+					item_code=code,
+					price_list="Test USD List",
+					price_list_rate=7,
+					currency="USD",
+				)
+				web = make_website_item(item, save=False)
+				web.update({"published": 1, "website_warehouse": None})
+				web.insert(ignore_permissions=True)
+				made["website"].append(web.name)
+				pages[code] = "/" + web.route
+			event = insert(
+				"Booking Event Type",
+				title="ZZ Shop Rental",
+				is_published=1,
+				booking_mode="Rental",
+				duration_minutes=60,
+				slot_step_minutes=60,
+				rental_min_hours=1,
+				min_notice_minutes=0,
+				horizon_days=700,
+				price=1,
+				currency="USD",
+				item_doctype="Item",
+				item="ZZ-WW-CRANE",
+				specialists=[{"specialist": crane.name}],
+			)
+			made["events"].append(event.name)
+			frappe.db.commit()
+			frappe.website.utils.clear_website_cache()
+
+			rental = m4.http_call("GET", pages["ZZ-WW-CRANE"])
+			ordinary = m4.http_call("GET", pages["ZZ-WW-CHAIR"])
+			html = rental.text
+			R.check(
+				"ww the page of a rental product carries the marker, the address of the form, the link and our two assets",
+				rental.status == 200
+				and "data-foss-rental" in html
+				and f'data-frame="/{m4.PUBLIC_ROUTE if hasattr(m4, "PUBLIC_ROUTE") else "book"}/embed/{event.name}?lang='
+				in html
+				and f'href="/book/{event.name}?lang=' in html
+				and "/assets/foss_booking/js/rental_widget.js" in html
+				and "btn-add-to-cart" in html,  # the template is Webshop's; the script hides the button
+				(rental.status, html[-600:]),
+			)
+			R.check(
+				"ww the page of an ordinary product is untouched: Add to Cart, nothing of ours",
+				ordinary.status == 200
+				and "btn-add-to-cart" in ordinary.text
+				and "foss_booking" not in ordinary.text
+				and "data-foss" not in ordinary.text
+				and "rental_widget" not in ordinary.text,
+				ordinary.status,
+			)
+			public = m4.http_call("GET", f"/book/{event.name}?lang=en").text
+			R.check(
+				"ww the public rental page and the product page show the same hourly price (the Item Price, not the price field)",
+				"7 USD per hour" in public and "1 USD per hour" not in public,
+				public[public.find("from ") : public.find("from ") + 40],
+			)
+			frappe.db.set_value("Booking Event Type", event.name, "is_published", 0)
+			frappe.db.commit()
+			hidden = m4.http_call("GET", pages["ZZ-WW-CRANE"]).text
+			R.check(
+				"ww an unpublished rental service puts no marker on the page (the cached page is made again)",
+				"data-foss-rental" not in hidden and "btn-add-to-cart" in hidden,
+			)
+			frappe.db.set_value("Booking Event Type", event.name, "is_published", 1)
+			frappe.db.commit()
+			template = os.path.join(
+				frappe.get_app_path("webshop"), "templates", "generators", "item", "item_add_to_cart.html"
+			)
+			with open(template, encoding="utf-8") as handle:
+				text = handle.read()
+			R.check(
+				"ww the Webshop template still has the selectors the script uses",
+				all(
+					needle in text
+					for needle in (
+						"item-cart",
+						"data-variant-item-code",
+						"btn-add-to-cart",
+						"btn-view-in-cart",
+					)
+				),
+			)
+		finally:
+			frappe.db.rollback()
+			for name in made["website"]:
+				frappe.delete_doc("Website Item", name, force=True, ignore_permissions=True)
+			for name in made["events"]:
+				frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+			for name in made["people"]:
+				frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
+			for code in made["items"]:
+				for price in frappe.get_all("Item Price", filters={"item_code": code}, pluck="name"):
+					frappe.delete_doc("Item Price", price, force=True, ignore_permissions=True)
+				frappe.delete_doc("Item", code, force=True, ignore_permissions=True)
+			for field, value in keep.items():
+				frappe.db.set_single_value("Webshop Settings", field, value)
+			frappe.db.commit()
+			frappe.website.utils.clear_website_cache()
+
+	m4.with_pages(inner)()

@@ -187,9 +187,11 @@ def translated(doctype, name, field, lang):
 
 
 def rental_from_text(event, lang):
-	"""`from 3 h, 450 UAH per hour` for a rental service (the price field is the hourly rate, without VAT)."""
+	"""`from 3 h, 450 UAH per hour` for a rental service (the hourly rate, without VAT: the Item Price of its Item, else
+	the price field; the rate of the quote and of the product page)."""
 	hours = event.rental_min_hours or 1
-	rate = logic.money_text(event.price, event.currency)
+	found = rates.rate_of(event)
+	rate = logic.money_text(found[0], found[1]) if found else ""
 	if rate:
 		return _("from {0} h, {1} per hour").format(hours, rate)
 	return _("from {0} h").format(hours)

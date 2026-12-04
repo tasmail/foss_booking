@@ -35,8 +35,14 @@ doc_events = {
 	"Booking": {
 		"on_update": "foss_booking.pages.service.booking_changed",
 		"on_trash": "foss_booking.pages.service.booking_changed",
-	}
+	},
+	# the Webshop page of a rental product holds our marker and is cached (`webshop.py`)
+	"Booking Event Type": {
+		"on_update": "foss_booking.webshop.clear_product_pages",
+		"on_trash": "foss_booking.webshop.clear_product_pages",
+	},
 }
+update_website_context = ["foss_booking.webshop.mark_rental_item"]
 
 scheduler_events = {
 	"cron": {
