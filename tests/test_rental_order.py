@@ -47,8 +47,44 @@ def test_the_order_is_made_once_and_never_submitted_and_a_failure_does_not_lose_
 	assert "order.insert(ignore_permissions=True)" in order and ".submit(" not in order  # a draft
 	assert '"rate": rate' in order and "doc.rate_snapshot" in order  # the stored rate, never a new lookup
 	assert "erp._guarded(name, create)" in order
-	erp = read("booking_core/erp.py")
-	assert "order.finalize(name)" in erp
 	core = read("booking_core/service.py")
 	approve = core[core.index("def approve_booking") : core.index("# --- cancel, mark, reschedule")]
-	assert approve.index("erp.finalize_confirmation(name)") < approve.rindex("notify.after_approve(name)")
+	assert approve.index("order.finalize(name)") < approve.rindex("notify.after_approve(name)")
+
+
+def test_the_quantity_of_the_order_line_is_always_a_whole_number_of_hours():
+	import json
+
+	from foss_booking.rental import pricing
+
+	for minutes in (1, 59, 60, 61, 90, 3601):
+		hours = pricing.billable_hours(minutes, 1)
+		assert (
+			isinstance(hours, int) and hours >= 1
+		)  # started hours are billed whole: no fraction can reach the order
+	fields = {
+		f["fieldname"]: f for f in json.loads(read("online_booking/doctype/booking/booking.json"))["fields"]
+	}
+	assert (
+		fields["rental_billable_hours"]["fieldtype"] == "Int"
+	)  # the order quantity is read from this field only
+
+
+def test_a_rental_gets_its_customer_and_order_only_from_the_owner_approval():
+	core = read("booking_core/service.py")
+	approve = core[core.index("def approve_booking") : core.index("# --- cancel, mark, reschedule")]
+	assert "order.finalize(name)" in approve
+	confirm = read("booking_core/erp.py").split("def finalize_confirmation")[1].split("def _move")[0]
+	assert "order." not in confirm  # a payment or an e-mail confirmation (a Guest) never makes an order
+	order = read("booking_core/order.py")
+	assert (
+		'frappe.set_user("Administrator")' in order and "frappe.set_user(user)" in order
+	)  # scoped, restored
+	assert "_make_customer(lead, ignore_permissions=True)" in order
+
+
+def test_erasing_the_booker_removes_the_customer_the_booking_made():
+	erasure = read("privacy/erasure.py")
+	assert "_erase_customers(rows, names)" in erasure
+	assert erasure.index("_erase_customers(rows, names)") < erasure.index("_delete_party(rows, names)")
+	assert '"created_customer"' in erasure

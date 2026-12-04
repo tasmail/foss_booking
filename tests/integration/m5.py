@@ -1587,14 +1587,23 @@ def scenario_ro():
 	from datetime import timedelta
 
 	from common import insert, local_slot, read_mails, set_settings
+	from m3d import make_user
 
-	from foss_booking.booking_core import cells, order, service
+	from foss_booking.booking_core import actions, cells, order, service
 	from foss_booking.booking_core.errors import BookingError
 
 	if "erpnext" not in frappe.get_installed_apps():
 		return
 	frappe.set_user("Administrator")
-	made = {"bookings": [], "events": [], "people": [], "items": [], "customers": [], "orders": []}
+	made = {
+		"bookings": [],
+		"events": [],
+		"people": [],
+		"items": [],
+		"customers": [],
+		"orders": [],
+		"groups": [],
+	}
 	keep = frappe.db.get_single_value("Booking Settings", "rental_price_list")
 	keep_lead = frappe.db.get_single_value("Booking Settings", "create_lead")
 	keep_mail = frappe.db.get_single_value("Booking Settings", "contact_email")
@@ -1633,7 +1642,15 @@ def scenario_ro():
 	)
 	made["events"].append(event.name)
 	frappe.db.commit()
-	addresses = ["zz-order-a@example.com", "zz-order-b@example.com", "zz-order-c@example.com"]
+	addresses = [f"zz-order-{c}@example.com" for c in "abcdefgh"]
+	manager = make_user("ro-manager", "Booking Manager")  # no CRM, no Selling role
+
+	def approve_as(user, name):
+		frappe.set_user(user)
+		try:
+			return actions.approve(name)
+		finally:
+			frappe.set_user("Administrator")
 
 	def request(address, week, name="ZZ Order Renter"):
 		start = local_slot(week, 9)
@@ -1660,7 +1677,7 @@ def scenario_ro():
 		lead = insert("Lead", first_name="ZZ Order Lead", email_id=addresses[0])
 		frappe.db.commit()
 		a, start = request(addresses[0], 54)
-		service.approve_booking(a)
+		approve_as(manager, a)  # a Booking Manager without CRM or Selling rights
 		frappe.db.commit()
 		doc = booking(a)
 		note_customer(a)
@@ -1680,6 +1697,11 @@ def scenario_ro():
 			and "Rental from" in (line.description or "")
 			and so.currency == "USD",
 			so and (so.docstatus, line.qty, line.uom, line.rate, so.delivery_date, line.description),
+		)
+		R.check(
+			"ro the net total of the draft is billable hours x rate (taxes, if the company has a default template, are the manager's to review)",
+			so and so.net_total == 150 and so.total == 150,
+			so and (so.net_total, so.total, so.grand_total, len(so.taxes)),
 		)
 		made["orders"].append(doc.sales_order)
 		customer = frappe.get_doc("Customer", doc.customer) if doc.customer else None
@@ -1724,7 +1746,7 @@ def scenario_ro():
 			"Item Price", price.name, "price_list_rate", 120
 		)  # after the request, before the approval
 		frappe.db.commit()
-		service.approve_booking(b)
+		approve_as(manager, b)
 		frappe.db.commit()
 		note_customer(b)
 		docb = booking(b)
@@ -1755,6 +1777,92 @@ def scenario_ro():
 				),
 				frappe.get_all("Contact Email", filters={"email_id": addresses[1]}, pluck="parent"),
 			),
+		)
+
+		# a rental confirmed any other way (a payment, as a Guest) makes no Customer and no order
+		d, _ = request(addresses[3], 57)
+		frappe.set_user("Guest")
+		try:
+			confirmed = service.activate_booking(d, paid=True)
+		finally:
+			frappe.set_user("Administrator")
+		docd = booking(d)
+		R.check(
+			"ro a rental confirmed without the owner (paid, a Guest) makes no Customer and no order",
+			confirmed["status"] == "Confirmed" and not docd.sales_order and not docd.customer,
+			(confirmed, docd.sales_order, docd.customer),
+		)
+
+		# the Customer branches: on the booking; owning the Contact; already converted from the Lead
+		e, _ = request(addresses[4], 58, "ZZ Order Known")
+		known = frappe.get_doc(
+			{
+				"doctype": "Customer",
+				"customer_name": "ZZ Order Known",
+				"customer_type": "Individual",
+				"customer_group": order._leaf_group("All Customer Groups"),
+				"territory": "All Territories",
+			}
+		).insert(ignore_permissions=True)
+		made["customers"].append(known.name)
+		frappe.db.set_value("Booking", e, "customer", known.name)
+		frappe.db.commit()
+		on_booking = order.ensure_customer(booking(e))
+		frappe.db.set_value("Booking", e, "customer", None)
+		contact_known = insert(
+			"Contact",
+			first_name="ZZ Order Owner",
+			email_ids=[{"email_id": addresses[4], "is_primary": 1}],
+			links=[{"link_doctype": "Customer", "link_name": known.name}],
+		)
+		frappe.db.commit()
+		by_contact = order.ensure_customer(booking(e))
+		frappe.delete_doc("Contact", contact_known.name, force=True, ignore_permissions=True)
+		frappe.db.commit()
+		f, _ = request(addresses[5], 59, "ZZ Order Converted")
+		old_lead = insert("Lead", first_name="ZZ Order Converted", email_id=addresses[5])
+		frappe.db.commit()
+		converted = frappe.get_doc(
+			{
+				"doctype": "Customer",
+				"customer_name": "ZZ Order Converted",
+				"customer_type": "Individual",
+				"customer_group": order._leaf_group("All Customer Groups"),
+				"territory": "All Territories",
+				"lead_name": old_lead.name,
+			}
+		).insert(ignore_permissions=True)
+		made["customers"].append(converted.name)
+		frappe.db.commit()
+		from_lead = order.ensure_customer(booking(f))
+		R.check(
+			"ro the Customer of the booking, the one owning the Contact and one already converted from the Lead are reused",
+			on_booking == (known.name, False)
+			and by_contact == (known.name, False)
+			and from_lead == (converted.name, False),
+			(on_booking, by_contact, from_lead),
+		)
+
+		# a folder Customer Group is replaced by the same leaf every time
+		for group, parent, folder in (
+			("ZZ Folder", "All Customer Groups", 1),
+			("ZZ A Leaf", "ZZ Folder", 0),
+			("ZZ B Leaf", "ZZ Folder", 0),
+		):
+			frappe.get_doc(
+				{
+					"doctype": "Customer Group",
+					"customer_group_name": group,
+					"parent_customer_group": parent,
+					"is_group": folder,
+				}
+			).insert(ignore_permissions=True)
+			made["groups"].append(group)
+		leaf = {order._leaf_group("ZZ Folder") for _ in range(3)}
+		R.check(
+			"ro a folder Customer Group is replaced by its first leaf, always the same",
+			leaf == {"ZZ A Leaf"} and order._leaf_group("ZZ B Leaf") == "ZZ B Leaf",
+			leaf,
 		)
 
 		# a Customer with the booker's name that is somebody else: the new one gets its own name
@@ -1821,6 +1929,8 @@ def scenario_ro():
 			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
 		for name in made["customers"]:
 			frappe.delete_doc("Customer", name, force=True, ignore_permissions=True)
+		for name in reversed(made["groups"]):
+			frappe.delete_doc("Customer Group", name, force=True, ignore_permissions=True)
 		for name in made["events"]:
 			frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
 		for name in made["people"]:
@@ -1834,3 +1944,149 @@ def scenario_ro():
 		for address in addresses:
 			_purge_mail_of(address)
 		set_settings(contact_email=keep_mail or "", rental_price_list=keep or "", create_lead=keep_lead or 0)
+
+
+def scenario_re():
+	"""The erasure of a booker whose Customer a rental booking made: the draft order, the Customer, its Contact and the
+	Lead go; a Customer that something else uses stays, anonymised."""
+	from datetime import timedelta
+
+	from common import insert, local_slot, set_settings
+
+	from foss_booking.booking_core import cells, service
+	from foss_booking.privacy import erasure
+
+	if "erpnext" not in frappe.get_installed_apps():
+		return
+	frappe.set_user("Administrator")
+	made = {"bookings": [], "customers": []}
+	keep = frappe.db.get_single_value("Booking Settings", "rental_price_list")
+	keep_lead = frappe.db.get_single_value("Booking Settings", "create_lead")
+	set_settings(rental_price_list="Test USD List", create_lead=1)
+	frappe.get_doc(
+		{
+			"doctype": "Item",
+			"item_code": "ZZ-ERA-ITEM",
+			"item_name": "ZZ Era Item",
+			"item_group": "All Item Groups",
+			"stock_uom": "Hour",
+			"is_stock_item": 0,
+		}
+	).insert(ignore_permissions=True)
+	insert(
+		"Item Price", item_code="ZZ-ERA-ITEM", price_list="Test USD List", price_list_rate=10, currency="USD"
+	)
+	crane = insert("Booking Specialist", title="ZZ Era Crane", kind="Resource", capacity=1)
+	event = insert(
+		"Booking Event Type",
+		title="ZZ Era Rental",
+		is_published=1,
+		booking_mode="Rental",
+		duration_minutes=60,
+		slot_step_minutes=30,
+		rental_min_hours=1,
+		min_notice_minutes=0,
+		horizon_days=700,
+		price=1,
+		currency="USD",
+		item_doctype="Item",
+		item="ZZ-ERA-ITEM",
+		specialists=[{"specialist": crane.name}],
+	)
+	frappe.db.commit()
+	addresses = ["zz-era-a@example.com", "zz-era-b@example.com"]
+
+	def approved(address, week):
+		start = local_slot(week, 9)
+		got = service.book(
+			event.name,
+			start,
+			{"name": "ZZ Era Booker", "email": address, "language": "en"},
+			end=start + timedelta(hours=3),
+		)
+		made["bookings"].append(got["name"])
+		frappe.db.commit()
+		service.approve_booking(got["name"])
+		frappe.db.commit()
+		return frappe.get_doc("Booking", got["name"])
+
+	def erase(name):
+		frappe.db.set_value("Booking", name, "erasure_status", "Erasing")
+		frappe.db.commit()
+		erasure.erase_bookings([name])
+		frappe.db.commit()
+
+	try:
+		first = approved(addresses[0], 60)
+		customer, order = first.customer, first.sales_order
+		lead = first.lead
+		R.check(
+			"re the booking made the Customer and says so",
+			bool(customer) and first.created_customer == 1 and bool(order) and bool(lead),
+			(customer, order, first.created_customer, lead),
+		)
+		made["customers"].append(customer)
+		erase(first.name)
+		R.check(
+			"re erasing it deletes the draft order, the Customer, its Contact and the Lead, nothing of the booker is left",
+			not frappe.db.exists("Sales Order", order)
+			and not frappe.db.exists("Customer", customer)
+			and not frappe.db.exists("Lead", lead)
+			and not frappe.db.count("Contact Email", {"email_id": addresses[0]})
+			and not frappe.db.get_value("Booking", first.name, "sales_order")
+			and not frappe.db.get_value("Booking", first.name, "customer"),
+			(
+				frappe.db.exists("Sales Order", order),
+				frappe.db.exists("Customer", customer),
+				frappe.db.exists("Lead", lead),
+			),
+		)
+
+		set_settings(create_lead=0)
+		second = approved(addresses[1], 61)
+		shared, order2 = second.customer, second.sales_order
+		made["customers"].append(shared)
+		other = frappe.db.get_value("Booking", {"name": ["!=", second.name]}, "name")
+		frappe.db.set_value("Booking", other, "customer", shared)  # another booking uses the Customer
+		frappe.db.commit()
+		erase(second.name)
+		row = frappe.db.get_value(
+			"Customer", shared, ["customer_name", "email_id", "mobile_no"], as_dict=True
+		)
+		R.check(
+			"re a Customer that another booking uses stays, anonymised; its Contact of the booker is gone, the draft stays",
+			row
+			and row.customer_name == "[erased]"
+			and not row.email_id
+			and not frappe.db.count("Contact Email", {"email_id": addresses[1]})
+			and frappe.db.exists("Sales Order", order2),
+			(row, frappe.db.exists("Sales Order", order2)),
+		)
+		frappe.db.set_value("Booking", other, "customer", None)
+		R.check(
+			"re a draft order is not a payment: no is_paid, so the money rule of Release 1 is unchanged",
+			__import__("foss_booking.privacy.logic", fromlist=["is_paid"]).is_paid({"sales_order": order2})
+			is False,
+		)
+	finally:
+		frappe.db.rollback()
+		for name in made["bookings"]:
+			frappe.db.set_value("Booking", name, {"sales_order": None, "customer": None})
+		for row in frappe.get_all("Sales Order Item", filters={"item_code": "ZZ-ERA-ITEM"}, pluck="parent"):
+			frappe.delete_doc("Sales Order", row, force=True, ignore_permissions=True)
+		for name in made["bookings"]:
+			cells.delete_cells([name])
+			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
+		for name in made["customers"]:
+			if frappe.db.exists("Customer", name):
+				frappe.delete_doc("Customer", name, force=True, ignore_permissions=True)
+		frappe.delete_doc("Booking Event Type", event.name, force=True, ignore_permissions=True)
+		frappe.delete_doc("Booking Specialist", crane.name, force=True, ignore_permissions=True)
+		for row in frappe.get_all("Item Price", filters={"item_code": "ZZ-ERA-ITEM"}, pluck="name"):
+			frappe.delete_doc("Item Price", row, force=True, ignore_permissions=True)
+		frappe.delete_doc("Item", "ZZ-ERA-ITEM", force=True, ignore_permissions=True)
+		for name in frappe.get_all("Contact", filters={"first_name": ["like", "ZZ Era%"]}, pluck="name"):
+			frappe.delete_doc("Contact", name, force=True, ignore_permissions=True, delete_permanently=True)
+		for address in addresses:
+			_purge_mail_of(address)
+		set_settings(rental_price_list=keep or "", create_lead=keep_lead or 0)

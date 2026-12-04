@@ -6,11 +6,27 @@ whose service is linked to an Item, only with ERPNext, and once per booking (`Bo
 `erp._guarded`: a failure is logged, sets `erp_link_failed` and never loses the approval. Needs a site: covered by
 `tests/integration`."""
 
+from contextlib import contextmanager
+
 import frappe
 
 from foss_booking.booking_core import erp, logic, orderlogic
 from foss_booking.notify.content import display_id
 from foss_booking.reports.logic import to_local
+
+
+@contextmanager
+def _unrestricted():
+	"""The ERPNext documents of the order (Customer, Sales Order) are made on behalf of the approval, whoever approves:
+	a Booking Manager without CRM or Selling rights must still get the order. ERPNext reads other documents with the
+	permission of the session user while it validates them (the Item, the Customer), which a flag on the new document
+	does not cover, so only these inserts run as Administrator; the user is restored on exit."""
+	user = frappe.session.user
+	frappe.set_user("Administrator")
+	try:
+		yield
+	finally:
+		frappe.set_user(user)
 
 
 def _unlinked_contact(contact, customer):
@@ -26,29 +42,32 @@ def _unlinked_contact(contact, customer):
 
 
 def ensure_customer(doc):
-	"""The Customer of the booking: the one it already has, one that owns the Contact or Lead of the address, else a
-	new one (from the Lead, else from the booker). The Contact of the address ends up linked to it."""
+	"""`(customer, created)`: the Customer of the booking: the one it already has, one that owns the Contact or Lead of
+	the address, else a new one (from the Lead, else from the booker; `created` is then true). The Contact of the
+	address ends up linked to it. The inserts skip the permission check: the manager who approves may have no CRM or
+	Selling role, and the approval must not depend on it."""
 	if doc.customer:
-		return doc.customer
+		return doc.customer, False
+	created = False
 	contact, customer = erp.find_party(doc.booker_email)
 	if not customer:
 		lead = doc.lead or frappe.db.get_value("Lead", {"email_id": doc.booker_email})
 		customer = lead and frappe.db.get_value("Customer", {"lead_name": lead})  # converted before
 		if not customer and lead:
-			from erpnext.crm.doctype.lead.lead import make_customer
+			from erpnext.crm.doctype.lead.lead import _make_customer
 
-			made = make_customer(lead)
+			made = _make_customer(lead, ignore_permissions=True)
 			made.customer_name = orderlogic.customer_name(
 				made.customer_name, doc.booker_email, lambda name: frappe.db.exists("Customer", name)
 			)
 			made.customer_group = _leaf_group(made.customer_group)
 			made.insert(ignore_permissions=True)
-			customer = made.name
+			customer, created = made.name, True
 		elif not customer:
-			customer = _new_customer(doc, has_contact=bool(contact))
+			customer, created = _new_customer(doc, has_contact=bool(contact)), True
 	if contact:
 		_unlinked_contact(contact, customer)
-	return customer
+	return customer, created
 
 
 def _leaf_group(name):
@@ -60,6 +79,7 @@ def _leaf_group(name):
 		"Customer Group",
 		{"is_group": 0, "lft": [">", node.lft], "rgt": ["<", node.rgt]},
 		"name",
+		order_by="lft asc",
 	)
 	return below or name
 
@@ -127,7 +147,8 @@ def create(name):
 	end = to_local(frappe.utils.get_datetime(doc.end_utc), zone)
 	company = frappe.defaults.get_global_default("company")
 	company_currency = erpnext.get_company_currency(company)
-	customer = ensure_customer(doc)
+	with _unrestricted():
+		customer, created = ensure_customer(doc)
 	text = orderlogic.interval_text(
 		f"{start:%Y-%m-%d %H:%M}", f"{end:%Y-%m-%d %H:%M}", display_id(doc.public_id)
 	)
@@ -150,7 +171,8 @@ def create(name):
 			"items": [_line(event.item, doc.rental_billable_hours, doc.rate_snapshot, text, start.date())],
 		}
 	)
-	order.insert(ignore_permissions=True)
+	with _unrestricted():
+		order.insert(ignore_permissions=True)
 	order.add_comment("Comment", f"{text} Created from the booking {doc.name}.")
 	frappe.db.set_value(
 		"Booking",
@@ -160,6 +182,7 @@ def create(name):
 			"sales_order": order.name,
 			"customer_doctype": "Customer",
 			"customer": customer,
+			"created_customer": int(created or bool(doc.created_customer)),
 			"erp_link_failed": 0,
 		},
 		update_modified=False,

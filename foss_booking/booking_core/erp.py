@@ -150,12 +150,9 @@ def _link(name):
 
 
 def finalize_confirmation(name):
-	"""After the commit that made the booking Confirmed: customer, contact, Lead and the Event mirror; a rental also gets
-	its draft Sales Order (`order.finalize`)."""
-	from foss_booking.booking_core import order
-
+	"""After the commit that made the booking Confirmed: customer, contact, Lead and the Event mirror. (The draft Sales
+	Order of a rental is made only when the owner approves, in `service.approve_booking`.)"""
 	_guarded(name, _link)
-	order.finalize(name)
 
 
 def _move(name):

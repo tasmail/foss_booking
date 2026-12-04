@@ -106,12 +106,9 @@ def request_cutoff(now):
 
 
 def is_paid(booking):
-	"""A booking with a payment or an accounting document: its money data may be kept for the owner's records."""
-	return bool(
-		booking.get("payment_status") in ("Paid", "Refunded")
-		or booking.get("sales_order")
-		or booking.get("sales_invoice")
-	)
+	"""A booking with a payment or an invoice: its money data may be kept for the owner's records. A draft Sales Order
+	of a rental is not a payment (the erasure deletes it)."""
+	return bool(booking.get("payment_status") in ("Paid", "Refunded") or booking.get("sales_invoice"))
 
 
 def may_erase(booking, paid_policy):

@@ -26,6 +26,12 @@ For staff:
   Price rates follow); a machine without a schedule of its own uses the one
   that applies to its product, then to its item group (ERPNext) or its parent groups, then the default for all, else it
   is available round the clock (set under "Applies to" on a working-hours schedule);
+  with ERPNext, when the owner approves a rental of a service linked to an Item, the booker gets a Customer (from his Lead
+  when there is one; an existing Contact is linked) and ONE draft Sales Order for the billable hours at the rate of the
+  request, never submitted (the manager adds transport or an operator); a rental confirmed any other way gets none. When
+  a booker asks for the erasure of his data, a Customer the booking made, its draft order, Contact and Lead are deleted
+  if nothing else uses the Customer; a shared Customer stays, anonymised; submitted orders and invoices are never
+  touched;
 - a double booking is closed in the database, not only in the page;
 - designed e-mails, a Workspace with number cards and charts (the charts use the default brand colour), script reports (bookings, load, upcoming day, lead
   time, needs attention, cancellations), print formats, a busy-time feed read from a calendar address (ICS), and the

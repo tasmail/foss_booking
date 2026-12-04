@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 import frappe
 from frappe.utils import get_datetime
 
-from foss_booking.booking_core import cells, erp, logic
+from foss_booking.booking_core import cells, erp, logic, order
 from foss_booking.booking_core.errors import (
 	MSG_NO_APPROVAL,
 	MSG_NO_SPECIALIST,
@@ -669,9 +669,10 @@ def approve_booking(name):
 
 	result = cells.retry_deadlock(work)
 	if result is None:  # a retry of the order of an approved rental
-		erp.finalize_confirmation(name)
+		order.finalize(name)
 		return _result(frappe.get_doc("Booking", name))
 	erp.finalize_confirmation(name)
+	order.finalize(name)  # a rental: Customer and draft Sales Order, only on the owner's approval
 	notify.after_approve(name)
 	return result
 

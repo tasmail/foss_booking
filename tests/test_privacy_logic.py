@@ -84,7 +84,9 @@ def test_a_request_row_is_deleted_seven_days_after_its_link_expired():
 
 def test_paid_and_the_owners_rule():
 	assert logic.is_paid({"payment_status": "Paid"}) and logic.is_paid({"payment_status": "Refunded"})
-	assert logic.is_paid({"sales_invoice": "SINV-1"}) and logic.is_paid({"sales_order": "SO-1"})
+	assert logic.is_paid({"sales_invoice": "SINV-1"}) and not logic.is_paid(
+		{"sales_order": "SO-1"}
+	)  # a draft order is no payment
 	assert (
 		not logic.is_paid({"payment_status": "None"})
 		and not logic.is_paid({"payment_status": "Pending"})
@@ -213,15 +215,19 @@ def test_the_neutral_texts_do_not_depend_on_the_address():
 	assert "If this address has bookings" in logic.MSG_REQUEST_SENT
 
 
-def test_the_erasure_never_names_an_accounting_document():
-	"""Sales Order, Sales Invoice, Payment Request and Payment Entry are legal records of the owner (plan 5, F2): the
-	erasure module has no statement that could touch them."""
+def test_the_erasure_never_changes_an_accounting_document():
+	"""Sales Invoice, Payment Request, Payment Entry and the ledgers are legal records of the owner (plan 5, F2): the
+	erasure module has no statement that could touch them; it only LOOKS for them (`_other_documents`) to see whether
+	a Customer is still used. Of the Sales Orders it deletes only the DRAFT (docstatus 0) of a rental the booking made."""
 	from pathlib import Path
 
 	source = (Path(__file__).resolve().parent.parent / "foss_booking" / "privacy" / "erasure.py").read_text()
+	source = source.replace(
+		source[source.index("def _other_documents") : source.index("def _erase_customers")], ""
+	)
+	assert '{"name": order, "docstatus": 0}' in source  # the only Sales Order statement: a draft
 	code = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith(("#", '"""')))
 	for doctype in (
-		"Sales Order",
 		"Sales Invoice",
 		"Payment Request",
 		"Payment Entry",
