@@ -734,3 +734,4 @@ A rental request whose e-mail is confirmed and that waits for the owner: the mom
 Waiting for your decision until {0},Очікує вашого рішення до {0}
 Decide by ({0}),Рішення до ({0})
 This request has expired: the time to decide on it is over.,Цей запит втратив чинність: час на рішення минув.
+Request this machine,Подати запит на цю техніку

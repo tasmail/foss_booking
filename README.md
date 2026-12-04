@@ -40,6 +40,11 @@ For staff:
   a rental request waits for the owner at most `Hours to decide on a rental request` (48 by default, 0 = no deadline)
   from the e-mail confirmation: the machine is then released, the customer is told the request expired and approving
   it is refused; other services that need approval have no deadline;
+  on the Webshop page of a rental product (a Website Item whose Item belongs to a published rental service) the
+  "Add to Cart" block is replaced by the rental request form (the public rental page in a frame, one request per
+  submission, no cart, no payment); without a script a "Request this machine" link to the public page is shown; the
+  server marks only such pages (`update_website_context`), so every other page is unchanged and makes no request;
+  a public route that is not one plain word (with a slash or a dot) gets the plain link only, and no script is loaded;
 - a double booking is closed in the database, not only in the page;
 - designed e-mails, a Workspace with number cards and charts (the charts use the default brand colour), script reports (bookings, load, upcoming day, lead
   time, needs attention, cancellations), print formats, a busy-time feed read from a calendar address (ICS), and the
