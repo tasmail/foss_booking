@@ -409,7 +409,7 @@ def report_fixture():
 	# a rental of several days and an appointment across midnight, on days no other report of this scenario reads
 	N["zrrent"] = insert(
 		"Booking Event Type",
-		title=f"{PREFIX} rental",
+		title=f"{PREFIX} zr hire",
 		is_published=1,
 		booking_mode="Rental",
 		duration_minutes=60,
