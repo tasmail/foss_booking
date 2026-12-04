@@ -536,7 +536,7 @@ legend {
 	align-items: center;
 	justify-content: center;
 	min-height: 2.75rem;
-	min-width: 2.75rem;
+	min-width: 0;  /* a narrow frame shrinks the day instead of letting it spill over its neighbour */
 	border-radius: var(--fb-radius-md);
 	text-decoration: none;
 	font-variant-numeric: tabular-nums;

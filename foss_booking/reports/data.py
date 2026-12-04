@@ -177,8 +177,17 @@ def local_text(value, zone_name, seconds=False):
 	)
 
 
+def zone_text(zone_name):
+	"""A name for people, never the raw id: `Kyiv, UTC+2`."""
+	from datetime import timezone
+
+	from foss_booking.notify.layout import zone_label
+
+	return zone_label(load_zone(zone_name), datetime.now(timezone.utc))
+
+
 def zone_note(zone_name):
-	return _("Times are in {0}").format(zone_name)
+	return _("Times are in {0}").format(zone_text(zone_name))
 
 
 def day_span(first, last):

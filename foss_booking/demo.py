@@ -76,16 +76,16 @@ BOOKINGS = (
 	(-1, 4, "14:30", "haircut", "maria-bondar", "done"),
 	(1, 0, "11:00", "consultation", "olena-kovalenko", "ok"),
 	(1, 1, "10:00", "haircut", "andriy-shevchenko", "ok"),
+	(1, 1, "11:30", "consultation", "andriy-shevchenko", "ok"),
+	(1, 1, "14:00", "haircut", "andriy-shevchenko", "ok"),
 	(1, 3, "15:00", "workshop", None, "ok"),
 	(1, 4, "13:30", "haircut", "maria-bondar", "ok"),
-	(2, 0, "09:30", "consultation", "andriy-shevchenko", "ok"),
 	(2, 2, "11:30", "haircut", "andriy-shevchenko", "ok"),
 	(2, 3, "16:00", "haircut", "maria-bondar", "cancelled"),
 	(3, 1, "14:00", "consultation", "olena-kovalenko", "ok"),
 	(3, 3, "15:00", "workshop", None, "ok"),
 	(3, 2, "10:00", "haircut", "maria-bondar", "attention"),
 	(4, 0, "10:30", "consultation", "olena-kovalenko", "ok"),
-	(4, 2, "12:00", "haircut", "andriy-shevchenko", "ok"),
 )
 SOURCES = ("Page", "Page", "Embed", "Page", "Staff", "Page", "Embed")
 LEAD_DAYS = (1, 3, 6, 2, 9, 4, 12, 5)  # how long before the start a booking was made
@@ -94,7 +94,7 @@ TEXTS = {
 	"en": {
 		"business": "Studio Lumina",
 		"place": "12 Khreshchatyk St, Kyiv",
-		"footer": "Studio Lumina - 12 Khreshchatyk St, Kyiv - Monday to Friday, 09:00 to 18:00",
+		"footer": "12 Khreshchatyk St, Kyiv - Monday to Friday, 09:00 to 18:00",
 		"consent": "I agree that Studio Lumina keeps my name and contact details to arrange this booking.",
 		"holiday": "Public holiday",
 		"time_off": "Training",
@@ -122,8 +122,8 @@ TEXTS = {
 			),
 		),
 		"q_discuss": "What would you like to discuss?",
-		"q_length": "How long is your hair now?",
-		"q_length_options": ("Short", "Medium", "Long"),
+		"q_length": "How long is your hair now, in cm?",
+		"q_length_options": ("5-10", "10-25", "25+"),
 		"q_style": "Do you have a style in mind? A link to a photo helps.",
 		"q_people": "How many people will come?",
 		"q_people_options": ("2", "3", "4", "5"),
@@ -138,7 +138,7 @@ TEXTS = {
 	"uk": {
 		"business": "Студія Lumina",
 		"place": "вул. Хрещатик, 12, Київ",
-		"footer": "Студія Lumina - вул. Хрещатик, 12, Київ - з понеділка по п'ятницю, 09:00-18:00",
+		"footer": "вул. Хрещатик, 12, Київ - з понеділка по п'ятницю, 09:00-18:00",
 		"consent": "Погоджуюсь, що Студія Lumina зберігає моє ім'я та контакти для організації цього запису.",
 		"holiday": "Святковий день",
 		"time_off": "Навчання",
@@ -166,8 +166,8 @@ TEXTS = {
 			),
 		),
 		"q_discuss": "Що б ви хотіли обговорити?",
-		"q_length": "Яка зараз довжина волосся?",
-		"q_length_options": ("Коротке", "Середнє", "Довге"),
+		"q_length": "Яка зараз довжина волосся, у см?",
+		"q_length_options": ("5-10", "10-25", "25+"),
 		"q_style": "Чи є у вас на думці зачіска? Посилання на фото допоможе.",
 		"q_people": "Скільки людей прийде?",
 		"q_people_options": ("2", "3", "4", "5"),
@@ -182,7 +182,7 @@ TEXTS = {
 	"ru": {
 		"business": "Студия Lumina",
 		"place": "ул. Крещатик, 12, Киев",
-		"footer": "Студия Lumina - ул. Крещатик, 12, Киев - с понедельника по пятницу, 09:00-18:00",
+		"footer": "ул. Крещатик, 12, Киев - с понедельника по пятницу, 09:00-18:00",
 		"consent": "Соглашаюсь, что Студия Lumina хранит моё имя и контакты для организации этой записи.",
 		"holiday": "Праздничный день",
 		"time_off": "Обучение",
@@ -210,8 +210,8 @@ TEXTS = {
 			),
 		),
 		"q_discuss": "Что бы вы хотели обсудить?",
-		"q_length": "Какая сейчас длина волос?",
-		"q_length_options": ("Короткие", "Средние", "Длинные"),
+		"q_length": "Какая сейчас длина волос, в см?",
+		"q_length_options": ("5-10", "10-25", "25+"),
 		"q_style": "Есть ли у вас в мыслях причёска? Ссылка на фото поможет.",
 		"q_people": "Сколько человек придёт?",
 		"q_people_options": ("2", "3", "4", "5"),
@@ -269,6 +269,7 @@ def booking_rows(monday):
 				"outcome": outcome,
 				"booker": name,
 				"email": name.lower().replace(" ", ".") + "@example.com",
+				"phone": f"+380 67 123 45 {10 + index:02d}",
 				"source": SOURCES[index % len(SOURCES)],
 				"lead_days": LEAD_DAYS[index % len(LEAD_DAYS)],
 				"answer": index,
@@ -524,6 +525,11 @@ def _settings(reg, plan):
 		fields["contact_email"] = "hello@example.com"
 	reg["before"] = {key: settings.get(key) for key in fields}
 	reg["before_offered"] = [row.language for row in settings.languages_offered]
+	reg["before_translations"] = [
+		{"language": row.language, "field": row.field, "text": row.text} for row in settings.translations
+	]
+	for code, other in plan["translations"].items():
+		settings.append("translations", {"language": code, "field": "consent_text", "text": other["consent"]})
 	for key, value in fields.items():
 		settings.set(key, value)
 	if not settings.languages_offered:
@@ -545,6 +551,7 @@ def _bookings(reg, plan, events, people, questions, zone, now):
 			{
 				"name": row["booker"],
 				"email": row["email"],
+				"phone": row["phone"],
 				"time_zone": ZONE,
 				"language": plan["language"],
 				"consent": True,
@@ -628,6 +635,7 @@ def _restore(reg):
 	settings = frappe.get_doc("Booking Settings")
 	for key, value in reg.get("before", {}).items():
 		settings.set(key, value)
+	settings.set("translations", reg.get("before_translations", []))
 	if not reg.get("before_offered"):
 		settings.set("languages_offered", [])
 	settings.save(ignore_permissions=True)

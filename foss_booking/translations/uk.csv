@@ -483,7 +483,7 @@ Start ({0}),Початок ({0})
 The ERPNext link failed,Не вдалося зв’язати з ERPNext
 The e-mail was not sent,Лист не надіслано
 The logo must be a public image: an address starting with https:// or a file of this site.,Логотип має бути публічним зображенням: адреса на https:// або файл цього сайту.
-"The look of the e-mails (and, later, of the public pages). The colour is made readable automatically.",Вигляд листів (а згодом і публічних сторінок). Колір автоматично робиться читабельним.
+The look of the booking pages and of the e-mails. The colour is made readable automatically.,Вигляд сторінок запису та листів. Колір автоматично робиться читабельним.
 The time zone rules changed,Змінилися правила часового поясу
 Time in your zone,Час у вашому поясі
 To date,До дати
@@ -618,3 +618,7 @@ Remove demo data,Видалити демонстраційні дані
 The demo data already exists.,Демонстраційні дані вже є.
 This site already has bookings. Create the demo data anyway? The real bookings stay as they are.,На цьому сайті вже є записи. Усе одно створити демонстраційні дані? Справжні записи залишаться як є.
 Only a System Manager or a Booking Manager can do this.,Це може робити лише Системний менеджер або Менеджер запису.
+Bookings Today,Записи сьогодні
+Upcoming 7 Days,Найближчі 7 днів
+Needs Attention Count,Потребують уваги
+No-show Rate 30 Days,Частка неявок за 30 днів

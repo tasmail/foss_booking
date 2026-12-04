@@ -371,3 +371,19 @@ def test_a_dead_one_time_address_offers_a_new_link_and_the_other_errors_the_book
 	render = read(strings.PACKAGE / "pages" / "render.py")
 	error_page = render[render.index("def _error_page") : render.index("def embed_script")]
 	assert error_page.count('code == "invalid_link"') == 2 and "new-link" in error_page
+
+
+def test_the_workspace_blocks_are_found_by_the_desk_by_label():
+	"""The Desk drops a workspace block whose `label` differs from the name in the block: a number card or a chart
+	would silently not be drawn (it was not, before the labels equal the names)."""
+	meta = json.loads(read(strings.PACKAGE / "online_booking/workspace/online_booking/online_booking.json"))
+	blocks = json.loads(meta["content"])
+	used = {b["data"].get("number_card_name") for b in blocks if b["type"] == "number_card"}
+	assert used == {row["number_card_name"] for row in meta["number_cards"]} and used
+	for row in meta["number_cards"]:
+		assert row["label"] == row["number_card_name"]
+	for row in meta["charts"]:
+		assert row["label"] == row["chart_name"]
+	assert {b["data"]["chart_name"] for b in blocks if b["type"] == "chart"} == {
+		r["chart_name"] for r in meta["charts"]
+	}

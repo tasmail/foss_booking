@@ -159,3 +159,11 @@ def test_every_question_has_an_answer_that_fits_its_type():
 
 def test_the_registry_marks_and_roles_are_stable():
 	assert demo.MARK == "[foss_booking:demo]" and demo.MANAGERS == {"System Manager", "Booking Manager"}
+
+
+def test_every_booker_has_a_phone_number_the_booking_form_accepts():
+	import re
+
+	for row in plan()["bookings"]:
+		assert re.fullmatch(r"[0-9 +_,.*#()-]{1,20}", row["phone"]), row["phone"]
+	assert len({r["phone"] for r in plan()["bookings"]}) == len(plan()["bookings"])

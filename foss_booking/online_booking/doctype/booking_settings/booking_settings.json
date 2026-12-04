@@ -154,7 +154,7 @@
    "fieldname": "design_section",
    "fieldtype": "Section Break",
    "label": "Design",
-   "description": "The look of the e-mails (and, later, of the public pages). The colour is made readable automatically."
+   "description": "The look of the booking pages and of the e-mails. The colour is made readable automatically."
   },
   {
    "fieldname": "brand_colour",
@@ -436,7 +436,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-04 10:00:00.000000",
+ "modified": "2026-12-04 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Booking Settings",

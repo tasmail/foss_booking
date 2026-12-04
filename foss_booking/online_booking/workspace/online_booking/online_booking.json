@@ -26,25 +26,25 @@
  "is_hidden": 0,
  "label": "Online Booking",
  "links": [],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-04 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Online Booking",
  "number_cards": [
   {
-   "label": "Bookings today",
+   "label": "Bookings Today",
    "number_card_name": "Bookings Today"
   },
   {
-   "label": "Upcoming 7 days",
+   "label": "Upcoming 7 Days",
    "number_card_name": "Upcoming 7 Days"
   },
   {
-   "label": "Needs attention",
+   "label": "Needs Attention Count",
    "number_card_name": "Needs Attention Count"
   },
   {
-   "label": "No-show rate, 30 days",
+   "label": "No-show Rate 30 Days",
    "number_card_name": "No-show Rate 30 Days"
   }
  ],
