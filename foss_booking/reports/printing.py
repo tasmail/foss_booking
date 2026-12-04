@@ -78,10 +78,8 @@ def foss_booking_slip(name):
 		"start": layout.format_when(logic.aware(start), zone, "UTC", lang),
 		"until": (
 			f"{logic.to_local(end, zone):%H:%M}"
-			if logic.to_local(end, zone).date() == logic.to_local(start, zone).date()
-			else layout.format_when(
-				logic.aware(end), zone, "UTC", lang
-			)  # a rental that runs over days: the date too
+			if not logic.runs_over_days(logic.to_local(start, zone), logic.to_local(end, zone))
+			else layout.format_when(logic.aware(end), zone, "UTC", lang)  # a rental over days: the date too
 		),
 		"guest_start": guest_text,
 		"duration": layout.duration_phrase(doc.duration_minutes, layout.words(lang))

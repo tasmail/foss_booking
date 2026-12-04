@@ -1,7 +1,5 @@
 """Script report "Upcoming Day List": the bookings of one day (business zone) in time order, for the specialist."""
 
-from datetime import timedelta
-
 import frappe
 from frappe import _
 
@@ -47,11 +45,7 @@ def execute(filters=None):
 	names = data.titles("Booking Specialist", [n for group in people.values() for n in group])
 	result = [
 		{
-			"time": logic.time_text(
-				data.local_text(r.start_utc, zone),
-				data.local_text(r.end_utc, zone),
-				long=(r.end_utc - r.start_utc) >= timedelta(days=1),
-			),
+			"time": logic.time_text(data.local_text(r.start_utc, zone), data.local_text(r.end_utc, zone)),
 			"service": logic.csv_safe(services.get(r.event_type, r.event_type)),
 			"booker": logic.csv_safe(r.booker_name),
 			"phone": logic.csv_safe(r.booker_phone),

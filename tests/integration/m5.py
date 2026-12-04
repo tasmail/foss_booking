@@ -1211,7 +1211,8 @@ def scenario_rm():
 			and "Total (without VAT)" in owner[0]["plain"]
 			and f"/app/booking/{first['name']}" in owner[0]["plain"]
 			and owner[0]["ics"] is not None
-			and owner[0]["ics"].end == end,
+			and owner[0]["ics"].end == end
+			and "STATUS:TENTATIVE" in owner[0]["ics_text"],
 			[(m["subject"], m["to"]) for m in got],
 		)
 
@@ -1238,6 +1239,17 @@ def scenario_rm():
 			},
 		)
 		uid, sequence = confirmed["ics"].uid, confirmed["ics"].sequence
+		send.send_for(first["name"], "confirmation", token="zz-token")  # a mail with live links
+		frappe.db.commit()
+		linked = [m for m in mails(first["name"]) if "zz-mail-renter@example.com" in m["to"]][-1]
+		R.check(
+			"rm the calendar file of a rental offers cancel but no reschedule address",
+			linked["ics"] is not None
+			and "Cancel: " in linked["ics"].description
+			and "Reschedule" not in linked["ics"].description
+			and "/reschedule" not in linked["ics"].description,
+			linked["ics"] and linked["ics"].description[-200:],
+		)
 
 		# a staff move keeps the length; the mail and the calendar file say the new from and until
 		moved_to = local_slot(46, 9)

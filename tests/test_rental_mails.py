@@ -31,7 +31,7 @@ def read(path):
 
 def test_the_stages_of_a_rental_have_their_own_kinds_and_every_other_stage_is_the_same():
 	assert content.stage_kinds("waiting", True) == ("rental_received", "owner_rental_new")
-	assert content.stage_kinds("confirmed", True) == ("confirmation", "owner_rental_new")
+	assert content.stage_kinds("confirmed", True) == ("confirmation", "owner_new")  # nothing to decide
 	assert content.stage_kinds("declined", True) == ("rental_declined", "owner_cancelled")
 	assert content.stage_kinds("waiting", False) == ("owner_new",)
 	assert (
@@ -154,7 +154,9 @@ def test_the_customer_cannot_move_a_rental_and_the_slip_and_reports_show_the_int
 
 def test_the_day_list_shows_the_date_of_the_end_of_a_long_rental():
 	assert reports_logic.time_text("2027-03-01 10:00", "2027-03-01 12:00") == "10:00-12:00"
-	assert reports_logic.time_text("2027-03-01 10:00", "2027-03-04 12:00", long=True) == "10:00 - 03-04 12:00"
+	assert reports_logic.time_text("2027-03-01 10:00", "2027-03-04 12:00") == "10:00 - 04.03 12:00"
+	assert reports_logic.time_text("2027-03-01 22:00", "2027-03-02 02:00") == "22:00 - 02.03 02:00"
+	assert reports_logic.time_text("2027-03-01 10:00", "2027-03-02 00:00") == "10:00-00:00"
 	assert (
 		reports_logic.time_text("2027-03-28 23:30", "2027-03-29 00:00") == "23:30-00:00"
 	)  # as it always was
@@ -179,10 +181,35 @@ def test_the_reports_and_the_slip_see_a_rental_that_is_on_during_the_range():
 	assert "overlap=True" in read("online_booking/report/load_by_specialist/load_by_specialist.py")
 	assert "overlap=True" in read("online_booking/report/upcoming_day_list/upcoming_day_list.py")
 	data = read("reports/data.py")
-	assert '["b.start_utc < %(high)s", "b.end_utc > %(low)s"]' in data
-	assert "if logic.to_local(end, zone).date() == logic.to_local(start, zone).date()" in read(
-		"reports/printing.py"
-	)
+	assert (
+		"b.end_utc > %(low)s" in data and "t.booking_mode = 'Rental'" in data
+	)  # only a rental is on all its days
+	assert "logic.runs_over_days(" in read("reports/printing.py")
+
+
+def test_the_customer_calendar_description_offers_no_reschedule_for_a_rental():
+	links = {"cancel_link": "https://x/c", "reschedule_link": "https://x/r"}
+	rental = content.ics_description("Text", "en", links, can_move=False)
+	assert "Cancel: https://x/c" in rental and "Reschedule" not in rental and "https://x/r" not in rental
+	assert "Reschedule: https://x/r" in content.ics_description("Text", "en", links)
+	assert "Перенести" not in content.ics_description("Текст", "uk", links, can_move=False)
+	send = read("notify/send.py")
+	assert "can_move=not rental" in send and "content.invite_is_tentative(doc.status, kind)" in send
+
+
+def test_the_owner_invitation_of_a_waiting_request_is_tentative():
+	for kind in ("owner_new", "owner_rental_new"):
+		assert content.invite_is_tentative("Pending confirmation", kind)
+		assert not content.invite_is_tentative("Confirmed", kind)
+	assert not content.invite_is_tentative("Pending confirmation", "confirmation")
+
+
+def test_only_a_range_past_the_midnight_shows_the_date_of_its_end():
+	dt = datetime
+	assert not reports_logic.runs_over_days(dt(2027, 3, 1, 23, 30), dt(2027, 3, 2, 0, 0))
+	assert not reports_logic.runs_over_days(dt(2027, 3, 1, 10, 0), dt(2027, 3, 1, 12, 0))
+	assert reports_logic.runs_over_days(dt(2027, 3, 1, 8, 0), dt(2027, 3, 4, 13, 0))
+	assert reports_logic.runs_over_days(dt(2027, 3, 1, 23, 30), dt(2027, 3, 2, 0, 30))
 	assert 'if rental and kind == "owner_rental_new":' in read(
 		"notify/send.py"
 	)  # only the owner sees the total

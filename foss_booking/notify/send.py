@@ -320,6 +320,7 @@ def _calendar_file(doc, settings, kind, audience, people, values, plain, lang, l
 	organizer = _organizer(settings)
 	if not organizer[1]:
 		return None
+	rental = frappe.get_cached_doc("Booking Event Type", doc.event_type).booking_mode == "Rental"
 	title = values["event_title"]
 	attendees = content.attendee_list(doc.booker_name, doc.booker_email, [(t, e) for _s, t, e in people])
 	event = content.build_event(
@@ -332,9 +333,9 @@ def _calendar_file(doc, settings, kind, audience, people, values, plain, lang, l
 		summary=title if audience == content.BOOKER else f"{title}: {values['booker_name']}",
 		organizer=organizer,
 		location=values["location"],
-		description=content.ics_description(plain, lang, links),
+		description=content.ics_description(plain, lang, links, can_move=not rental),
 		attendees=attendees,
-		tentative=doc.status == logic.PENDING_CONFIRMATION and kind == "owner_new",
+		tentative=content.invite_is_tentative(doc.status, kind),
 	)
 	from foss_booking.engine.ics import write_ics
 

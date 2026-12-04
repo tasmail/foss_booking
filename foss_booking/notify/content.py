@@ -69,7 +69,7 @@ STAGES = {
 }
 RENTAL_STAGES = {  # what changes for a rental (an interval, always decided by the owner)
 	"waiting": ("rental_received", "owner_rental_new"),
-	"confirmed": ("confirmation", "owner_rental_new"),
+	"confirmed": ("confirmation", "owner_new"),  # confirmed at once: nothing to decide, the plain notice
 	"declined": (
 		"rental_declined",
 		"owner_cancelled",
@@ -253,13 +253,20 @@ def build_bookings_link(base, route, nonce):
 	return f"{base.rstrip('/')}/{route.strip('/')}/my-bookings/{quote(nonce, safe='')}"
 
 
-def ics_description(plain, language, links):
+def ics_description(plain, language, links, can_move=True):
 	"""The DESCRIPTION of the invitation: the rendered mail text, and the cancel and reschedule addresses (labelled
-	in the booker's language) when the mail carries a live link."""
+	in the booker's language) when the mail carries a live link; no reschedule address when the booking cannot be
+	moved by the customer (a rental)."""
 	if not links.get("cancel_link"):
 		return plain
 	cancel, move = LINK_LABELS.get(language, LINK_LABELS["en"])
-	return f"{plain}\n\n{cancel}: {links['cancel_link']}\n{move}: {links['reschedule_link']}"
+	text = f"{plain}\n\n{cancel}: {links['cancel_link']}"
+	return f"{text}\n{move}: {links['reschedule_link']}" if can_move else text
+
+
+def invite_is_tentative(status, kind):
+	"""The owner's invitation of a request that still waits for a decision is TENTATIVE."""
+	return status == "Pending confirmation" and kind in ("owner_new", "owner_rental_new")
 
 
 # --- the invitation ----------------------------------------------------------------------------------------------

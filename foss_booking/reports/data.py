@@ -83,16 +83,21 @@ def query(
 	order="b.start_utc, b.name",
 	overlap=False,
 ):
-	"""`(sql, args)` of the bookings with `low <= start_utc < high` (naive UTC; with `overlap` the ones that are on during
+	"""`(sql, args)` of the bookings with `low <= start_utc < high` (naive UTC; with `overlap` the rentals that are on during
 	the range). `names` limits it to the bookings of
 	those specialists (main or participant); `flags` adds the bookings with a failed e-mail or ERPNext link to the
 	ones with a status in `statuses`. Kept apart from `fetch` so a test can EXPLAIN exactly this statement."""
-	# `overlap`: every booking that is on during the range (a rental that began days ago too), not only those that start in it
-	where = (
-		["b.start_utc < %(high)s", "b.end_utc > %(low)s"]
-		if overlap
-		else ["b.start_utc >= %(low)s", "b.start_utc < %(high)s"]
-	)
+	# `overlap`: a rental that is on during the range counts too (it began days ago); an appointment belongs to
+	# the day it starts, as ever
+	where = ["b.start_utc >= %(low)s", "b.start_utc < %(high)s"]
+	if overlap:
+		rentals = "select t.name from `tabBooking Event Type` t where t.booking_mode = 'Rental'"
+		where = [
+			(
+				"((b.start_utc >= %(low)s and b.start_utc < %(high)s) or "
+				f"(b.start_utc < %(low)s and b.end_utc > %(low)s and b.event_type in ({rentals})))"
+			)
+		]
 	args = {"low": low, "high": high}
 	if flags:
 		where.append("(b.status in %(statuses)s or b.mail_failed = 1 or b.erp_link_failed = 1)")
