@@ -2578,6 +2578,8 @@ SCENARIOS = {
 	"sc": m5.scenario_sc,
 	"rm": m5.scenario_rm,
 	"rp": m5.scenario_rp,
+	"ro": m5.scenario_ro,
+	"re": m5.scenario_re,
 }
 
 

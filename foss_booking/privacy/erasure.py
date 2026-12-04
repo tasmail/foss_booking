@@ -32,6 +32,9 @@ LINKED = (  # (doctype, the column that holds the booking's name, the column tha
 )
 
 
+SAVEPOINT = "erase_customer"
+
+
 def claim(request, email_hash, paid_policy):
 	"""Mark the bookings of an address that the owner's rules let go as `Erasing` for the request; returns their names
 	(the ones marked before included, so a re-run finds them). A paid booking is left out under the policy
@@ -175,6 +178,69 @@ def _redact_payment(rows):
 			)
 
 
+def _erase_customers(rows, names):
+	"""The Customer a booking CREATED (`created_customer`) holds the booker's name, e-mail and phone. Its draft Sales
+	Orders and its Contact of the booker are deleted and then the Customer through Frappe's own link check: when ANY
+	other document still links to it (another booking, a submitted order, an invoice, a quotation, an opportunity, a
+	ledger row, ...), nothing of this is kept - the step is undone and the Customer stays with its name, e-mail and
+	phone anonymised (its docname usually equals the booker's name and stays: it is part of the accounting records).
+	Submitted documents are never changed. Runs BEFORE `_delete_party` (which clears the links of the bookings and
+	deletes the Lead the Customer came from)."""
+	if not frappe.db.table_exists("Customer"):
+		return
+	frappe.local.dynamic_link_map = (
+		None  # Frappe builds it once per process; a Customer may have gained links since
+	)
+	customers = {}
+	for row in rows:
+		if row.created_customer and row.customer and frappe.db.exists("Customer", row.customer):
+			customers.setdefault(row.customer, []).append(row)
+	for customer, owners in customers.items():
+		address = owners[0].booker_email
+		contacts = [
+			c
+			for c in frappe.get_all(
+				"Dynamic Link",
+				filters={"link_doctype": "Customer", "link_name": customer, "parenttype": "Contact"},
+				pluck="parent",
+			)
+			if frappe.db.exists("Contact Email", {"parent": c, "email_id": address})
+			and frappe.db.count("Dynamic Link", {"parent": c, "parenttype": "Contact"}) == 1
+		]
+		drafts = [
+			o.sales_order
+			for o in owners
+			if o.sales_order and frappe.db.exists("Sales Order", {"name": o.sales_order, "docstatus": 0})
+		]
+		frappe.db.savepoint(SAVEPOINT)
+		try:
+			frappe.db.sql(
+				"update `tabBooking` set sales_order = null where sales_order in %s", (tuple(drafts or [""]),)
+			)
+			frappe.db.sql("update `tabBooking` set customer = null where name in %s", (tuple(names),))
+			_delete_docs("Sales Order", drafts)
+			_delete_docs("Contact", contacts)
+			frappe.delete_doc(
+				"Customer", customer, ignore_permissions=True
+			)  # no `force`: the link check runs
+			_forget_deleted("Customer", [customer])
+		except frappe.LinkExistsError:
+			frappe.db.rollback(save_point=SAVEPOINT)
+			_delete_docs("Contact", contacts)
+			frappe.db.set_value(
+				"Customer",
+				customer,
+				{"customer_name": privacy.ERASED, "email_id": None, "mobile_no": None},
+				update_modified=False,
+			)
+			for order in drafts:
+				frappe.db.set_value(
+					"Sales Order", order, "customer_name", privacy.ERASED, update_modified=False
+				)
+	for customer in customers:  # a Lead the Customer came from is deleted next: no dangling link
+		frappe.db.sql("update `tabCustomer` set lead_name = null where name = %s", (customer,))
+
+
 def _delete_party(rows, names):
 	"""The Lead and the Contact this app made. The bookings link to them (`lead`, `contact`, `customer`), and Frappe refuses
 	to delete a document that is linked, so the links of the bookings being erased are cleared FIRST, in the same
@@ -219,6 +285,9 @@ def erase_bookings(names, request=None, now=None):
 			"contact",
 			"created_lead",
 			"created_contact",
+			"customer",
+			"created_customer",
+			"booker_email",
 		],
 	)
 	names = [row.name for row in rows]
@@ -265,6 +334,7 @@ def erase_bookings(names, request=None, now=None):
 			["Event"], name
 		)  # the mirror of a booking that was cancelled (dropped) or erased above
 	_redact_payment(rows)
+	_erase_customers(rows, names)
 	_delete_party(rows, names)
 	frappe.db.commit()
 	keep_by_law = bool(frappe.db.get_single_value("Booking Settings", "keep_by_law"))

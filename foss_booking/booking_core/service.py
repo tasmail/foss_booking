@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 import frappe
 from frappe.utils import get_datetime
 
-from foss_booking.booking_core import cells, erp, logic
+from foss_booking.booking_core import cells, erp, logic, order
 from foss_booking.booking_core.errors import (
 	MSG_NO_APPROVAL,
 	MSG_NO_SPECIALIST,
@@ -632,12 +632,32 @@ def activate_booking(name, paid=False, now=None, token=None):
 	return result
 
 
+def _order_due(name):
+	"""A Confirmed rental of a service with an Item whose draft Sales Order is not there (it failed): approving again
+	retries it."""
+	row = frappe.db.get_value(
+		"Booking",
+		name,
+		["event_type", "sales_order", "erp_link_failed", "rental_billable_hours"],
+		as_dict=True,
+	)
+	return bool(
+		row
+		and not row.sales_order
+		and row.erp_link_failed
+		and row.rental_billable_hours
+		and frappe.db.get_value("Booking Event Type", row.event_type, "item")
+	)
+
+
 def approve_booking(name):
 	"""The owner approves a booking that waits for approval (its e-mail confirmed, no expiry): it becomes Confirmed."""
 
 	def work():
 		with cells.unit_of_work():
 			status, hold = cells.lock_bookings([name])[name]
+			if status == logic.CONFIRMED and _order_due(name):
+				return None  # approved before; the order did not come, try again (below), no second mail
 			if status != logic.PENDING_CONFIRMATION or hold is not None:
 				raise BookingError(MSG_NO_APPROVAL)
 			doc = _locked(name)
@@ -648,7 +668,11 @@ def approve_booking(name):
 			return _result(doc)
 
 	result = cells.retry_deadlock(work)
+	if result is None:  # a retry of the order of an approved rental
+		order.finalize(name)
+		return _result(frappe.get_doc("Booking", name))
 	erp.finalize_confirmation(name)
+	order.finalize(name)  # a rental: Customer and draft Sales Order, only on the owner's approval
 	notify.after_approve(name)
 	return result
 

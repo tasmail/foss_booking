@@ -49,6 +49,7 @@
   "erasure_request",
   "created_contact",
   "created_lead",
+  "created_customer",
   "consent_at",
   "consent_text_version",
   "money_section",
@@ -404,6 +405,13 @@
    "fieldname": "created_lead",
    "fieldtype": "Check",
    "label": "Lead created by the app",
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "created_customer",
+   "fieldtype": "Check",
+   "label": "Customer created by the app",
    "read_only": 1,
    "permlevel": 1
   },
