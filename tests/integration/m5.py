@@ -1702,7 +1702,13 @@ def scenario_ro():
 			and booking(a).sales_order == so.name
 			and frappe.db.get_value("Sales Order Item", {"parent": so.name}, "rate") == 50
 			and frappe.db.count("Sales Order", {"customer": customer.name}) == 1,
-			again,
+			(
+				again,
+				booking(a).sales_order,
+				so.name,
+				frappe.db.get_value("Sales Order Item", {"parent": so.name}, "rate"),
+				frappe.db.count("Sales Order", {"customer": customer.name}),
+			),
 		)
 
 		# an existing Contact (no Lead, no Customer): it is linked to the new Customer, not copied
@@ -1807,7 +1813,8 @@ def scenario_ro():
 		frappe.db.rollback()
 		for name in made["bookings"]:
 			frappe.db.set_value("Booking", name, "sales_order", None)
-		for name in [o for o in made["orders"] if o]:
+		leftovers = frappe.get_all("Sales Order Item", filters={"item_code": "ZZ-ORD-ITEM"}, pluck="parent")
+		for name in {*[o for o in made["orders"] if o], *leftovers}:
 			frappe.delete_doc("Sales Order", name, force=True, ignore_permissions=True)
 		for name in made["bookings"]:
 			cells.delete_cells([name])
