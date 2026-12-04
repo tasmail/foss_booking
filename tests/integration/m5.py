@@ -492,6 +492,7 @@ def scenario_rc():
 
 	from foss_booking.booking_core import cells, service, tzrecheck
 	from foss_booking.booking_core.errors import BookingError, SlotTaken
+	from foss_booking.engine import rental as rental_engine
 
 	frappe.set_user("Administrator")
 	made = {"bookings": [], "events": [], "people": []}
@@ -610,11 +611,33 @@ def scenario_rc():
 
 		# the interval rules, on the server
 		bad = start + timedelta(days=10)
+		no_end = refused(lambda: service.book(rental.name, bad, booker))
+		with_end = refused(lambda: service.book(appointment.name, bad, booker, end=bad + timedelta(hours=2)))
 		R.check(
-			"rc a rental without an end, and an appointment with one, are refused",
-			refused(lambda: service.book(rental.name, bad, booker)) is not None
-			and refused(lambda: service.book(appointment.name, bad, booker, end=bad + timedelta(hours=2)))
-			is not None,
+			"rc a rental without an end, and an appointment with one, are refused with their own messages",
+			no_end is not None
+			and no_end.template == rental_engine.MSG_END_REQUIRED
+			and with_end is not None
+			and with_end.template == rental_engine.MSG_END_FOR_APPOINTMENT,
+			(no_end, with_end),
+		)
+		from foss_booking.pages import service as public
+		from foss_booking.pages.service import PublicError
+
+		before_count = frappe.db.count("Booking")
+		try:
+			public.book(
+				{"slug": rental.name, "start": bad.isoformat(), "end": (bad + timedelta(hours=3)).isoformat()}
+			)
+			reachable = True
+		except PublicError:
+			reachable = False
+		R.check(
+			"rc a rental cannot be reached from the public form: not listed, not found, nothing booked",
+			not reachable
+			and frappe.db.count("Booking") == before_count
+			and refused(lambda: public.get_event(rental.name), PublicError) is not None
+			and rental.title not in [row["title"] for row in public.services("en")],
 		)
 		R.check(
 			"rc a start or end off the step grid, and an end before the start, are refused",
@@ -707,6 +730,26 @@ def scenario_rc():
 		)
 		print(f"TIMING 31-day rental: {rows} cells, book {book_seconds:.3f}s, rewrite {rewrite_seconds:.3f}s")
 
+		# a row buffer saved past the validation (an old record) is a translated refusal at booking, not an error
+		crane4 = insert("Booking Specialist", title="ZZ Crane4", kind="Resource", capacity=1)
+		made["people"].append(crane4.name)
+		rowcap = make_event("ZZ Rowcap", [crane4.name])
+		frappe.db.sql(
+			"update `tabBooking Event Type Specialist` set buffer_before = 2880, buffer_after = 2880 where parent = %s",
+			rowcap.name,
+		)
+		frappe.db.commit()
+		frappe.clear_cache(doctype="Booking Event Type")
+		start_cap = local_slot(30, 9)
+		capped = refused(
+			lambda: service.book(rowcap.name, start_cap, booker, end=start_cap + timedelta(hours=744))
+		)
+		R.check(
+			"rc buffers of a specialist's row that overflow the cell cap are a translated refusal",
+			capped is not None and capped.template == rental_engine.MSG_CAP,
+			capped,
+		)
+
 		# the rules of a rental service
 		def save(**values):
 			try:
@@ -719,6 +762,7 @@ def scenario_rc():
 			"rc a collective rental, too long a rental with its buffers, and bad hours are refused at save",
 			save(assignment="Collective", people=[crane.name, crane2.name])
 			and save(buffer_before=2880, buffer_after=2880)
+			and save(specialists=[{"specialist": crane.name, "buffer_before": 3000, "buffer_after": 1000}])
 			and save(rental_min_hours=5, rental_max_hours=3),
 		)
 		item = frappe.db.get_value("Item", {}, "name")

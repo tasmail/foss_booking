@@ -156,3 +156,38 @@ def test_the_reschedule_variable_no_longer_shadows_the_engine_module():
 	body = read("booking_core/service.py")
 	moved = body[body.index("def _reschedule") : body.index("def reschedule_booking")]
 	assert "is_rental" in moved and "\n\trental = " not in moved
+
+
+@pytest.mark.parametrize("target,before", [("Appointment", "Rental"), ("Rental", "Appointment")])
+def test_the_mode_is_locked_in_both_directions_by_every_open_status(frappe, monkeypatch, target, before):
+	asked = []
+	monkeypatch.setattr(frappe.db, "exists", lambda doctype, filters=None: asked.append(filters) or True)
+	doc = service(frappe, _new=False, booking_mode=target, _before=types.SimpleNamespace(booking_mode=before))
+	with pytest.raises(RentalError) as caught:
+		doc.check_mode_unchanged()
+	assert caught.value.code == "mode_locked"
+	statuses = asked[-1]["status"][1]
+	assert set(statuses) == {"Pending confirmation", "Pending payment", "Confirmed", "Needs attention"}
+	assert not {"Cancelled", "Completed", "No-show", "Expired"} & set(statuses)  # the final ones do not lock
+
+
+def test_the_buffers_of_a_specialists_row_count_for_the_cap(frappe, monkeypatch):
+	monkeypatch.setattr(frappe.db, "exists", lambda *args, **kwargs: False)
+	row = lambda **values: types.SimpleNamespace(get=lambda name: values.get(name))
+	long_buffers = service(frappe, specialists=[row(buffer_before=3000, buffer_after=1000)])
+	with pytest.raises(RentalError) as caught:
+		long_buffers.check_rental()
+	assert caught.value.code == "cap"
+	fine = service(frappe, specialists=[row(buffer_before=1440, buffer_after=1440), row()])
+	fine.check_rental()
+	inherited = service(frappe, buffer_before=3000, buffer_after=1000, specialists=[row()])
+	with pytest.raises(RentalError):
+		inherited.check_rental()
+
+
+def test_a_cell_overflow_is_a_translated_booking_error_not_a_value_error():
+	body = read("booking_core/service.py")
+	assert "def _cap_errors" in body and "raise BookingError(MSG_CAP, days=CAP_DAYS)" in body
+	assert (
+		body.count("with _cap_errors():") == 3
+	)  # the booking write, and the hold clean-up and insert of a moved one

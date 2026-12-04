@@ -8,7 +8,7 @@ commit that makes a booking Confirmed, `erp.finalize_confirmation` links ERPNext
 """
 
 import json
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
 
 import frappe
@@ -31,7 +31,13 @@ from foss_booking.booking_core.loader import last_booked, load_context
 from foss_booking.booking_core.payload import webhook_payload
 from foss_booking.calendars import connections
 from foss_booking.engine import get_slots, hash_token, issue_token, rental, resolve_zone, verify_token
-from foss_booking.engine.rental import MSG_END_FOR_APPOINTMENT, MSG_NO_COLLECTIVE, MSG_NO_END
+from foss_booking.engine.rental import (
+	CAP_DAYS,
+	MSG_CAP,
+	MSG_END_FOR_APPOINTMENT,
+	MSG_END_REQUIRED,
+	MSG_NO_COLLECTIVE,
+)
 from foss_booking.engine.tokens import new_public_id
 from foss_booking.engine.tz import UTC, load_zone
 from foss_booking.notify import send as notify
@@ -192,6 +198,16 @@ def _price_snapshot(event):
 	return None if event.booking_mode == "Rental" else event.price
 
 
+@contextmanager
+def _cap_errors():
+	"""A booking whose blocked range (a long rental with the buffers of the specialist's row) is more cells than one
+	statement takes is a translated refusal, never a bare `ValueError`."""
+	try:
+		yield
+	except logic.CellCapError as error:
+		raise BookingError(MSG_CAP, days=CAP_DAYS) from error
+
+
 def _insert_booking(ctx, plan, win, state, booker, answers, source, through):
 	"""Step B: the Booking row, then ALL its cells in one multi-row insert, in the caller's transaction."""
 	event = ctx.event
@@ -227,7 +243,7 @@ def _rental_minutes(ctx, start, end):
 	"""The real elapsed minutes of a rental `[start, end)` after the ONE shared check of `engine/rental.py` (step grid,
 	minimum, maximum, wall times that exist): the same rule the Desk form uses. A refusal is a `BookingError`."""
 	if end is None:
-		raise BookingError(MSG_NO_END)
+		raise BookingError(MSG_END_REQUIRED)
 	zone = load_zone(ctx.zone)
 	local_start, local_end = start.astimezone(zone), end.astimezone(zone)
 	try:
@@ -288,9 +304,10 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 		if need_email:
 			frappe.db.commit()  # a fresh snapshot: what the last holder of the lock committed is seen
 			_check_email_limits(settings, booker, db_now)
-		return _write(
-			ctx, plans, db_start, db_now, state, booker, rows, source, through, override, start, minutes
-		)
+		with _cap_errors():
+			return _write(
+				ctx, plans, db_start, db_now, state, booker, rows, source, through, override, start, minutes
+			)
 
 
 def _recount_daily(ctx, plan, start, now):
@@ -632,9 +649,10 @@ def _reschedule(name, start, by, override, now):
 	issued = issue_token()
 	with cells.unit_of_work():
 		specs = sorted({n for plan in plans for n, _ in plan})
-		cells.expire_overlapping_holds(
-			specs, min(w[2] for w in wins), max(w[3] for w in wins), db_now, own=name
-		)
+		with _cap_errors():
+			cells.expire_overlapping_holds(
+				specs, min(w[2] for w in wins), max(w[3] for w in wins), db_now, own=name
+			)
 		doc = _locked(name)
 		if doc.status not in RESCHEDULABLE:
 			raise BookingError(MSG_NOT_CHANGEABLE, current=doc.status)
@@ -646,7 +664,8 @@ def _reschedule(name, start, by, override, now):
 		cells.delete_cells([name])
 		for plan, win in zip(plans, wins, strict=True):
 			try:
-				cells.insert_cells(name, plan, win[2], win[3])
+				with _cap_errors():
+					cells.insert_cells(name, plan, win[2], win[3])
 				break
 			except SlotTaken:
 				continue  # the statement left no rows; the next seat or candidate

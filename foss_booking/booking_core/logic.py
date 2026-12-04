@@ -39,6 +39,7 @@ STATUSES = (
 )
 HOLDS = (PENDING_CONFIRMATION, PENDING_PAYMENT)  # statuses that hold their cells until `hold_expires_at`
 ACTIVE = (*HOLDS, CONFIRMED)
+OPEN = (*ACTIVE, NEEDS_ATTENTION)  # every status that is not final: the booking still matters
 TRANSITIONS = {
 	PENDING_CONFIRMATION: {CONFIRMED, CANCELLED, EXPIRED, NEEDS_ATTENTION},
 	PENDING_PAYMENT: {CONFIRMED, CANCELLED, EXPIRED, NEEDS_ATTENTION},
@@ -121,6 +122,10 @@ def initial_state(through, confirm_by_email, approval, now, hold_minutes):
 # --- cells -------------------------------------------------------------------------------------------------------
 
 
+class CellCapError(ValueError):
+	"""A booking that blocks more cells than one statement takes."""
+
+
 def cell_starts(start, end):
 	"""The starts of the 5-minute cells that cover `[start, end)` (naive UTC): from `start` rounded down to a cell
 	to the cell that contains the last minute. A range that is not on the grid blocks the whole cells it touches."""
@@ -129,7 +134,7 @@ def cell_starts(start, end):
 	first = start.replace(minute=start.minute - start.minute % CELL, second=0, microsecond=0)
 	count = -(-int((end - first).total_seconds()) // (CELL * 60))
 	if count > MAX_CELLS:
-		raise ValueError("a booking cannot block more than 9600 cells")
+		raise CellCapError("a booking cannot block more than 9600 cells")
 	return [first + timedelta(minutes=CELL * index) for index in range(count)]
 
 
@@ -140,7 +145,7 @@ def cell_rows(participants, start, end):
 	starts = cell_starts(start, end)
 	rows = sorted((cell, specialist, seat) for cell in starts for specialist, seat in participants)
 	if len(rows) > MAX_ROWS:
-		raise ValueError("too many cells for one statement")
+		raise CellCapError("too many cells for one statement")
 	return rows
 
 
@@ -431,8 +436,10 @@ def window(start, duration, buffer_before, buffer_after):
 __all__ = [
 	"ACTIVE",
 	"HOLDS",
+	"OPEN",
 	"STATUSES",
 	"TRANSITIONS",
+	"CellCapError",
 	"attempt_plans",
 	"blocked_range",
 	"booking_values",

@@ -1,7 +1,7 @@
 import frappe
 from frappe.model.document import Document
 
-from foss_booking.booking_core.logic import ACTIVE
+from foss_booking.booking_core.logic import OPEN
 from foss_booking.engine.rental import MSG_ITEM_USED, MSG_MODE_LOCKED, RentalError, check_product
 from foss_booking.rules import (
 	LIMITS,
@@ -35,14 +35,20 @@ class BookingEventType(Document):
 		for name in ("buffer_before", "buffer_after"):
 			check_minutes(label(self, name), self.get(name), cell=True)
 		self.rental_min_hours = self.rental_min_hours or 1
-		check_product(
-			self.assignment,
-			self.rental_min_hours,
-			self.rental_max_hours,
-			self.slot_step_minutes,
-			self.buffer_before,
-			self.buffer_after,
-		)
+		# the buffers that apply are the ones of the specialist's row when it has them (`Context.buffers`)
+		pairs = [(self.buffer_before, self.buffer_after)] + [
+			(row.get("buffer_before") or self.buffer_before, row.get("buffer_after") or self.buffer_after)
+			for row in self.specialists
+		]
+		for before, after in pairs:
+			check_product(
+				self.assignment,
+				self.rental_min_hours,
+				self.rental_max_hours,
+				self.slot_step_minutes,
+				before,
+				after,
+			)
 		self.confirm_mode = "Owner approves"
 		self.duration_minutes = (
 			self.rental_min_hours * 60
@@ -67,7 +73,7 @@ class BookingEventType(Document):
 		before = self.get_doc_before_save()
 		if self.is_new() or before is None or before.booking_mode == self.booking_mode:
 			return
-		if frappe.db.exists("Booking", {"event_type": self.name, "status": ["in", list(ACTIVE)]}):
+		if frappe.db.exists("Booking", {"event_type": self.name, "status": ["in", list(OPEN)]}):
 			raise RentalError("mode_locked", MSG_MODE_LOCKED)
 
 	def before_naming(self):
