@@ -49,6 +49,9 @@ class _Document:
 	def get_doc_before_save(self):
 		return self.__dict__.get("_before")
 
+	def has_value_changed(self, field):
+		return bool(self.__dict__.get("_changed", {}).get(field))
+
 	def is_new(self):
 		return bool(self.__dict__.get("_new"))
 

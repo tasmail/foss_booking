@@ -10,6 +10,7 @@ Date and time: Saturday, 27 February 2027, 08:00 (London, UTC+0)
 Time in our zone: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
 Duration: 30 min
 Place: Main street 1
+Booking number: x7k2-m9qa-4wzd
 
 Manage booking: https://example.com/book/manage#id=SAMPLE&t=preview
 Cancel booking: https://example.com/book/manage#id=SAMPLE&t=preview&do=cancel

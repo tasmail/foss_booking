@@ -50,6 +50,7 @@ class Summary:
 	duration_minutes: int = 0
 	place: str = ""
 	video_link: str = ""  # an https address of the owner's video room: the only place link that is clickable
+	number: str = ""  # the booking number in its readable form (`abcd-efgh-ijkl`)
 
 
 @dataclass(frozen=True)
@@ -183,6 +184,8 @@ def _summary_rows(summary, kind, language):
 	if summary.place:
 		link = summary.video_link if summary.video_link.startswith("https://") else ""
 		rows.append((label["place"], summary.place, link if link == summary.place else ""))
+	if summary.number:
+		rows.append((label["number"], summary.number, ""))
 	return rows
 
 

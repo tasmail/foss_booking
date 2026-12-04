@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 from foss_booking.engine.tz import UTC, first_instant, load_zone
 from foss_booking.notify.layout import zone_label
 from foss_booking.notify.layout_texts import STRINGS
-from foss_booking.rules import LANGUAGES, RESERVED_SLUGS
+from foss_booking.rules import LANGUAGES, RESERVED_SLUGS, port_ok
 
 COOKIE = "fb_lang"
 MIN_FILL_SECONDS = 3  # a form posted sooner than this was not filled by a person
@@ -110,6 +110,21 @@ def negotiate_language(query, cookie, accept, offered, default):
 	return default if default in offered else offered[0]
 
 
+def clean_theme(value):
+	"""`light` or `dark`; `auto`, empty and anything else is no theme (the page follows the visitor's scheme)."""
+	return value if value in ("light", "dark") else ""
+
+
+def split_text(text, limit=280):
+	"""`(head, rest)` of a long text cut at a word end: the head is shown, the rest sits behind a "more" toggle."""
+	text = str(text or "").strip()
+	if len(text) <= limit:
+		return text, ""
+	cut = text.rfind(" ", 0, limit)
+	cut = cut if cut > limit // 2 else limit
+	return text[:cut].rstrip(), text[cut:].strip()
+
+
 # --- time zone ---------------------------------------------------------------------------------------------------
 
 
@@ -182,6 +197,32 @@ def same_clock(first, second, start, days=400):
 	)
 
 
+COMMON_ZONES = (
+	"Europe/Kyiv",
+	"Europe/London",
+	"Europe/Berlin",
+	"Europe/Warsaw",
+	"Europe/Paris",
+	"Europe/Madrid",
+	"Europe/Rome",
+	"Europe/Istanbul",
+	"Europe/Chisinau",
+	"Asia/Tbilisi",
+	"Asia/Dubai",
+	"Asia/Kolkata",
+	"Asia/Shanghai",
+	"Asia/Tokyo",
+	"Australia/Sydney",
+	"Pacific/Auckland",
+	"America/New_York",
+	"America/Chicago",
+	"America/Denver",
+	"America/Los_Angeles",
+	"America/Toronto",
+	"America/Sao_Paulo",
+)
+
+
 def zone_options(names, instant, current):
 	"""`[(name, label)]` for the zone select: the region zones plus UTC, sorted by label, with the current one
 	included even when it is an unusual name."""
@@ -225,6 +266,29 @@ def check_stamp(secret, stamp, scope, now, minimum=MIN_FILL_SECONDS, maximum=MAX
 	return "expired" if age > maximum else None
 
 
+def sign_done(secret, slug, kind, epoch):
+	"""`<kind>.<epoch>.<hmac>` of a finished booking for the address a redirect points at (no token, no personal data):
+	`kind` is `hold` (check your e-mail), `waiting` (the owner decides) or `ok`; `epoch` is the start of the booking."""
+	epoch = int(epoch)
+	return f"{kind}.{epoch}.{_mac(secret, epoch, f'done:{slug}:{kind}')}"
+
+
+def check_done(secret, value, slug):
+	"""`(kind, epoch)` of a genuine `done` value for this service, else None."""
+	parts = str(value or "").split(".")
+	if (
+		len(parts) != 3
+		or parts[0] not in ("hold", "waiting", "ok")
+		or not parts[1].isdigit()
+		or len(parts[1]) > 12
+	):
+		return None
+	good = hmac.compare_digest(
+		parts[2].encode(), _mac(secret, int(parts[1]), f"done:{slug}:{parts[0]}").encode()
+	)
+	return (parts[0], int(parts[1])) if good else None
+
+
 # --- links and credentials -----------------------------------------------------------------------------------------
 
 
@@ -254,7 +318,12 @@ PAGE, TOKEN, EMBED, SCRIPT, DATA = "page", "token", "embed", "script", "data"
 
 def clean_origins(origins):
 	"""The origins that may frame the embed: only plain `scheme://host[:port]`, never a wildcard."""
-	return [o.rstrip("/") for o in dict.fromkeys(origins or ()) if _ORIGIN.fullmatch((o or "").rstrip("/"))]
+	found = []
+	for origin in dict.fromkeys(origins or ()):
+		origin = (origin or "").rstrip("/")
+		if _ORIGIN.fullmatch(origin) and port_ok(origin):
+			found.append(origin)
+	return found
 
 
 def csp(kind, nonce="", origins=(), image_origin=""):

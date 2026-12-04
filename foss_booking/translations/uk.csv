@@ -173,7 +173,6 @@ No free slots on this day.,На цей день вільних слотів не
 No-show,Не з'явився
 Nonce hash,Хеш одноразового коду
 None,Немає
-Notes,Примітки
 Notifications,Сповіщення
 Notify the specialist,Сповіщати спеціаліста
 "One option per line, for the answer type Select.","Один варіант на рядок, для типу відповіді «Вибір»."
@@ -516,7 +515,6 @@ Choose a time,Обрати час
 Choose a time first.,Спершу оберіть час.
 Choose a time on {0},Оберіть час: {0}
 Choose another time,Обрати інший час
-Code from the e-mail,Код з листа
 Comment,Коментар
 Confirm booking,Підтвердити запис
 Confirm your booking,Підтвердьте запис
@@ -525,12 +523,8 @@ Did not come,Не з’явився
 Download,Завантажити
 Download my data,Завантажити мої дані
 E-mail,Ел. пошта
-"Enter the booking number and the e-mail address of the booking. If they match, we send a new link to that address.","Введіть номер запису та адресу ел. пошти, вказану в записі. Якщо вони збігаються, ми надішлемо нове посилання на цю адресу."
-Enter the details from your e-mail,Введіть дані з листа
 Get a new link,Отримати нове посилання
 I agree to the processing of my data for this booking.,Я погоджуюсь на обробку моїх даних для цього запису.
-I lost my link,Я загубив посилання
-"If these details match a booking, we have sent a new link to its address.","Якщо дані збігаються із записом, ми надіслали нове посилання на його адресу."
 Keep the booking,Залишити запис
 Leave this field empty,Залиште це поле порожнім
 Loading times...,Завантаження часу…
@@ -572,7 +566,6 @@ This page does not exist.,Цієї сторінки не існує.
 This page is not available,Ця сторінка недоступна
 Time in our time zone,Час за нашим поясом
 Times are shown in {0}.,Час показано в поясі {0}.
-Too many requests. Please try again in a while.,Забагато запитів. Спробуйте трохи згодом.
 Waiting for confirmation,Очікує підтвердження
 Waiting for payment,Очікує оплати
 We also sent this link to your e-mail.,Ми також надіслали це посилання на вашу пошту.
@@ -589,3 +582,21 @@ Your request is received,Ваш запит отримано
 Your time zone,Ваш часовий пояс
 {0}: {1} free times,{0}: вільних місць — {1}
 {slug} is used by the booking pages; choose another address part.,{slug} використовується сторінками запису; оберіть іншу частину адреси.
+Back to the booking page,Назад до сторінки запису
+Book again,Записатися знову
+Booking number (optional),Номер запису (необов’язково)
+"Enter the e-mail address of the booking. If it has bookings that are still open, we send a new link for each of them.","Введіть адресу ел. пошти, вказану в записі. Якщо за нею є чинні записи, ми надішлемо нове посилання для кожного з них."
+"If this address has bookings that are still open, we have sent a new link for each of them.","Якщо за цією адресою є чинні записи, ми надіслали нове посилання для кожного з них."
+"It is in your confirmation e-mail, for example abcd-efgh-ijkl.","Він є в листі-підтвердженні, наприклад abcd-efgh-ijkl."
+More,Докладніше
+Need a new link?,Потрібне нове посилання?
+Next available day: {0},Найближчий вільний день: {0}
+Open the link from your e-mail to confirm the booking.,"Щоб підтвердити запис, відкрийте посилання з листа."
+Open the link from your e-mail to see your booking.,"Щоб побачити свій запис, відкрийте посилання з листа."
+Other time zone...,Інший часовий пояс…
+Please correct the marked fields.,Виправте позначені поля.
+Please fill in this field.,Заповніть це поле.
+There are no free times in this month.,Цього місяця вільного часу немає.
+Too many attempts. Please try again later.,Забагато спроб. Спробуйте пізніше.
+We sent the details and the link to manage the booking to your e-mail.,Ми надіслали подробиці та посилання для керування записом на вашу пошту.
+Notes,Примітки

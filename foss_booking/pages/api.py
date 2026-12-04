@@ -109,7 +109,7 @@ def book():
 			query={"lang": lang},
 		)
 		html = render.jinja().get_template("booking/_picker.html").render(p=picker)
-		raise PublicError(409, error.message, "slot_taken", {"html": html}) from None
+		raise PublicError(409, error.message, "slot_taken", {**error.extra, "html": html}) from None
 	html = (
 		render.jinja()
 		.get_template("booking/_result.html")
@@ -171,3 +171,4 @@ def add_headers(response, request):
 		for key, value in logic.response_headers(logic.DATA).items():
 			response.headers[key] = value
 		response.headers["X-Robots-Tag"] = "noindex, nofollow"
+		frappe.local.cookie_manager.cookies.clear()  # no cookie on a JSON answer, a shared cache must never see one

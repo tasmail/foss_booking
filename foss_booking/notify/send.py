@@ -188,6 +188,7 @@ def _context(doc, settings, kind, audience, language, links, names, zones, own_p
 		duration_minutes=doc.duration_minutes or 0,
 		place=content.clean_line(place, 1000),
 		video_link=content.clean_line(video, 1000),
+		number=content.display_id(doc.public_id),
 	)
 	return layout.MailContext(
 		language=language,

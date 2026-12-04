@@ -45,7 +45,10 @@ PLACEHOLDERS = (
 )
 RESERVED_ROUTES = frozenset(
 	"""admin api app assets cart checkout desk error files login logout me method orders private products
-	public search signup socket.io update-password website""".split()  # noqa: SIM905
+	public search signup socket.io update-password website
+	contact about message list printview 404 unsubscribe rss robots sitemap complete-signup qrcode billing apps
+	book-appointment all-products shop-by-category support lms home index blog help privacy-policy terms
+	personal-data-download-request personal-data-deletion-request update-profile sitemap.xml robots.txt""".split()  # noqa: SIM905
 )
 RESERVED_SLUGS = frozenset({"confirm", "manage", "embed", "my-data", "new-link"})  # paths of the public pages
 DAY = 24 * 60
@@ -354,9 +357,15 @@ def check_email_texts(rows):
 _ORIGIN = re.compile(r"https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?", re.IGNORECASE)
 
 
+def port_ok(origin):
+	"""A port in an origin is 1 to 65535 (the pattern alone allows five digits)."""
+	port = origin.rsplit(":", 1)[1] if re.search(r":[0-9]+$", origin) else None
+	return port is None or 1 <= int(port) <= 65535
+
+
 def check_origin(origin):
 	"""A site address of scheme, host and optional port, without a path (it feeds `frame-ancestors`)."""
-	if not _ORIGIN.fullmatch(origin or ""):
+	if not _ORIGIN.fullmatch(origin or "") or not port_ok(origin):
 		raise RuleError(MSG_ORIGIN, origin=origin)
 
 

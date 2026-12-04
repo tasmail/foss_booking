@@ -13,7 +13,7 @@ from foss_booking import hooks
 from foss_booking.booking_core import logic as booking_logic
 from foss_booking.engine.tz import load_zone
 from foss_booking.notify import layout
-from foss_booking.rules import RESERVED_SLUGS, RuleError, check_slug
+from foss_booking.rules import RESERVED_SLUGS, RuleError, check_origin, check_slug
 
 TEMPLATES = sorted((strings.PACKAGE / "templates" / "booking").glob("*.html"))
 PUBLIC = strings.PACKAGE / "public"
@@ -119,3 +119,193 @@ def test_an_etc_zone_is_labelled_by_its_offset_alone():
 	assert layout.zone_label(load_zone("Etc/UTC"), moment) == "UTC"
 	assert layout.zone_label(load_zone("Etc/GMT"), moment) == "UTC"
 	assert layout.zone_label(load_zone("Europe/Kyiv"), moment) == "Kyiv, UTC+2"
+
+
+# --- M4 review: the button colours, the tap targets, the overflow rule, the single tab stop -------------------------
+
+
+def _blocks(css):
+	"""`[(selector, {property: value})]` of the plain rules of the stylesheet, outside any @media block."""
+	css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+	top = re.sub(r"@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", "", css)
+	rules = []
+	for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", top):
+		props = {
+			m.group(1).strip(): m.group(2).strip() for m in re.finditer(r"([\w-]+)\s*:\s*([^;]+);", body)
+		}
+		for selector in selectors.split(","):
+			rules.append((selector.strip(), props))
+	return rules
+
+
+def _resolve(value, palette):
+	found = re.fullmatch(r"var\(--fb-([a-z-]+)\)", value.strip())
+	return palette[found.group(1).replace("-", "_")] if found else None
+
+
+def _button_style(rules, classes):
+	"""The text and the background of a button with these classes: the rules whose selector is `.fb-btn` plus a subset
+	of the classes, the more classes the later (the order of the file otherwise)."""
+	matching = []
+	for order, (selector, props) in enumerate(rules):
+		names = re.findall(r"\.([\w-]+)", selector)
+		if (
+			re.fullmatch(r"(\.[\w-]+)+(\[disabled\])?", selector)
+			and set(names) <= {"fb-btn", *classes}
+			and "[" not in selector
+		):
+			matching.append((len(names), order, props))
+	style = {}
+	for _count, _order, props in sorted(matching, key=lambda item: item[:2]):
+		style.update({k: v for k, v in props.items() if k in ("color", "background")})
+	return style
+
+
+def test_every_button_class_combination_keeps_aa_contrast_in_light_and_dark():
+	from foss_booking.design import tokens
+
+	rules = _blocks(read(PUBLIC / "css" / "booking.css"))
+	defaults = tokens.default_tokens()
+	for mode in ("light", "dark"):
+		palette = defaults[mode]
+		for classes in ((), ("fb-primary",), ("fb-danger",), ("fb-primary", "fb-danger")):
+			style = _button_style(rules, classes)
+			text = _resolve(style.get("color", "var(--fb-text)"), palette)
+			ground = _resolve(style.get("background", "var(--fb-surface)"), palette)
+			assert text and ground, (classes, style)
+			assert tokens.contrast(text, ground) >= tokens.AA, (mode, classes, text, ground)
+
+
+def test_a_destructive_button_cannot_look_like_the_brand_button_on_the_default_red():
+	rules = _blocks(read(PUBLIC / "css" / "booking.css"))
+	plain = _button_style(rules, ("fb-primary",))
+	danger = _button_style(rules, ("fb-danger",))
+	assert plain["background"] != danger["background"]  # filled brand against an outline
+	assert "content" in read(PUBLIC / "css" / "booking.css")  # and a mark in front of the label
+
+
+def test_the_calendar_days_and_the_language_links_are_at_least_44_pixels():
+	css = read(PUBLIC / "css" / "booking.css")
+	assert re.search(r"\.fb-day \{[^}]*min-height: 2\.75rem", css)
+	assert re.search(r"\.fb-lang a,\s*\.fb-lang span,\s*\.fb-link \{[^}]*min-height: 2\.75rem", css)
+
+
+def test_long_words_wrap_instead_of_widening_a_page():
+	css = read(PUBLIC / "css" / "booking.css")
+	assert re.search(r"h1,\s*h2,[^{]*\{[^}]*overflow-wrap: anywhere", css)
+	assert "grid-template-columns: minmax(0, 1fr)" in css
+
+
+def test_the_calendar_is_one_tab_stop_with_arrow_keys():
+	script = read(PUBLIC / "js" / "booking.js")
+	assert 'setAttribute("tabindex", link === keep ? "0" : "-1")' in script
+	for key in ("ArrowLeft", "ArrowDown", "Home", "PageUp"):
+		assert key in script
+
+
+def test_the_form_has_its_own_messages_and_an_expired_stamp_is_replaced():
+	script = read(PUBLIC / "js" / "booking.js")
+	for needle in ("aria-invalid", "aria-describedby", "info.ts", "form.elements.ts.value", "v_required"):
+		assert needle in script
+	assert "novalidate" in read(TEMPLATES[0].parent / "service.html")
+
+
+def test_origins_that_could_widen_the_frame_rule_are_dropped():
+	from foss_booking.pages import logic
+
+	good = ["https://a.example", "http://localhost:8080", "https://b.example/"]
+	bad = [
+		"*",
+		"*.evil.com",
+		"https://*.evil.com",
+		"*://a.example",
+		"https://a.example.evil.com:99999",
+		"https://a.example:0",
+		"https://a.example:65536",
+		"ftp://a.example",
+		"javascript://a.example",
+		"https://user@a.example",
+		"https://user:pw@a.example",
+		"https://a.example\n",
+		"https://a.example/path",
+		"https://",
+		"//a.example",
+		"https://a_b.example",
+		"https://a.example:",
+	]
+	assert logic.clean_origins(good + bad) == [
+		"https://a.example",
+		"http://localhost:8080",
+		"https://b.example",
+	]
+	for origin in good[:2] + ["https://a.example:65535", "https://a.example:1"]:
+		check_origin(origin)
+	for origin in bad[:-2] + ["https://a.example:99999", "https://a.example:0"]:
+		with pytest.raises(RuleError):
+			check_origin(origin)
+
+
+def test_the_route_of_the_pages_cannot_take_a_page_the_site_already_has():
+	from foss_booking.rules import check_route
+
+	for name in (
+		"contact", "about", "message", "list", "printview", "404", "unsubscribe", "rss", "robots", "sitemap",
+		"complete-signup", "qrcode", "billing", "apps", "book-appointment", "all-products", "shop-by-category",
+		"support", "login", "me", "app",
+	):  # fmt: skip
+		with pytest.raises(RuleError):
+			check_route(name)
+	check_route("book")
+	check_route("reserve")
+
+
+def test_the_theme_and_the_text_helpers():
+	from foss_booking.notify import content
+	from foss_booking.pages import logic
+
+	assert [logic.clean_theme(v) for v in ("light", "dark", "auto", "", None, '"><x>', "LIGHT")] == [
+		"light",
+		"dark",
+		"",
+		"",
+		"",
+		"",
+		"",
+	]
+	assert logic.split_text("short") == ("short", "") and logic.split_text("", 10) == ("", "")
+	head, rest = logic.split_text("word " * 100, 60)
+	assert (
+		len(head) <= 60 and not head.endswith(" ") and (head + " " + rest).split() == ("word " * 100).split()
+	)
+	head, rest = logic.split_text("x" * 500, 100)
+	assert head == "x" * 100 and rest == "x" * 400  # one long word is cut at the limit
+	assert content.display_id("abcdefghijkl") == "abcd-efgh-ijkl" and content.display_id("") == ""
+	for typed in ("abcd-efgh-ijkl", " ABCD efgh IJKL ", "abcd_efgh.ijkl"):
+		assert content.normalise_id(typed) == "abcdefghijkl"
+	assert len(content.normalise_id("a" * 500)) == 40
+
+
+def test_the_finished_booking_address_is_signed_and_bound_to_the_service():
+	from foss_booking.pages import logic
+
+	value = logic.sign_done("secret", "haircut", "hold", 1800000000)
+	assert logic.check_done("secret", value, "haircut") == ("hold", 1800000000)
+	assert logic.check_done("secret", value, "massage") is None
+	assert logic.check_done("other", value, "haircut") is None
+	assert logic.check_done("secret", value.replace("hold", "ok", 1), "haircut") is None
+	for broken in (None, "", "x", "hold.1.2.3", "bad.1." + "0" * 32, "hold." + "9" * 30 + ".0"):
+		assert logic.check_done("secret", broken, "haircut") is None
+
+
+def test_the_short_list_of_zones_has_only_real_zones_and_the_current_one_is_kept():
+	from foss_booking.pages import logic
+
+	assert all(logic.valid_zone(name) == name for name in logic.COMMON_ZONES)
+	rows = logic.zone_options(
+		set(logic.COMMON_ZONES) | {"Asia/Kathmandu"},
+		datetime(2027, 1, 1, tzinfo=timezone.utc),
+		"Asia/Kathmandu",
+	)
+	assert {"Asia/Kathmandu", "Europe/Kyiv"} <= {name for name, _label in rows} and len(rows) <= len(
+		logic.COMMON_ZONES
+	) + 2

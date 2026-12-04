@@ -1,10 +1,10 @@
-<div class="fb-picker" data-fb-picker data-slug="{{ p.slug }}" data-specialist="{{ p.specialist }}" data-tz="{{ p.zone }}" data-lang="{{ p.lang }}" data-form="{{ p.form }}">
+<div class="fb-picker" data-fb-picker data-slug="{{ p.slug }}" data-specialist="{{ p.specialist }}" data-tz="{{ p.zone }}" data-zone-label="{{ p.zone_label }}" data-lang="{{ p.lang }}" data-form="{{ p.form }}">
 	<p class="fb-zone">{{ _("Times are shown in {0}.").format(p.zone_label) }}{% if p.business_zone_label %} {{ _("The business time zone is {0}.").format(p.business_zone_label) }}{% endif %}</p>
 	<div class="fb-cal">
 		<div class="fb-cal-head">
-			{% if p.previous %}<a class="fb-nav" href="{{ p.previous_href }}" data-fb-month="{{ p.previous }}" rel="nofollow" aria-label="{{ _('Previous month') }}"><span aria-hidden="true">&lsaquo;</span></a>{% else %}<span class="fb-nav is-off" aria-hidden="true">&lsaquo;</span>{% endif %}
+			{% if p.previous %}<a class="fb-nav" href="{{ p.previous_href }}" data-fb-month="{{ p.previous }}" data-fb-dir="prev" rel="nofollow" aria-label="{{ _('Previous month') }}"><span aria-hidden="true">&lsaquo;</span></a>{% else %}<span class="fb-nav is-off" aria-hidden="true">&lsaquo;</span>{% endif %}
 			<h3 id="fb-month" class="fb-month">{{ p.month_label }}</h3>
-			{% if p.next %}<a class="fb-nav" href="{{ p.next_href }}" data-fb-month="{{ p.next }}" rel="nofollow" aria-label="{{ _('Next month') }}"><span aria-hidden="true">&rsaquo;</span></a>{% else %}<span class="fb-nav is-off" aria-hidden="true">&rsaquo;</span>{% endif %}
+			{% if p.next %}<a class="fb-nav" href="{{ p.next_href }}" data-fb-month="{{ p.next }}" data-fb-dir="next" rel="nofollow" aria-label="{{ _('Next month') }}"><span aria-hidden="true">&rsaquo;</span></a>{% else %}<span class="fb-nav is-off" aria-hidden="true">&rsaquo;</span>{% endif %}
 		</div>
 		<table class="fb-grid" aria-labelledby="fb-month">
 			<thead><tr>{% for name in p.weekdays %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
@@ -29,6 +29,8 @@
 			{% endfor %}
 			</div>
 		</fieldset>
+	{% elif p.next_free %}
+		<p class="fb-note">{{ _("There are no free times in this month.") }} <a href="{{ p.next_free.href }}" data-fb-month="{{ p.next_free.month }}" data-fb-day="{{ p.next_free.day }}" data-fb-jump>{{ _("Next available day: {0}").format(p.next_free.label) }}</a></p>
 	{% elif p.has_slots %}
 		<p class="fb-note">{{ _("Choose a day with free times.") }}</p>
 	{% else %}

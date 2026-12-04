@@ -11,6 +11,7 @@
 	{% else %}
 	<h1>{{ _("Your booking") }}</h1>
 	{% endif %}
+	{% if result.sent %}<p>{{ _("We sent the details and the link to manage the booking to your e-mail.") }}</p>{% endif %}
 	{{ summary(result, page) }}
 	{% if result.confirmed and result.token %}
 	<div class="fb-actions">

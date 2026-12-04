@@ -415,6 +415,97 @@ def scenario_pa():
 		"pa the public route is a setting: /reserve answers, /book does not", moved == (200, 404, 200), moved
 	)
 	set_settings(public_route="book")
+	# S1: nothing that a shared cache may keep sets a cookie
+	for label, answer in (
+		("the embed loader", http_call("GET", "/book/embed.js")),
+		(
+			"a JSON GET",
+			http_call("GET", f"/api/method/foss_booking.pages.api.slots?slug={slug}&specialist={N['anna']}"),
+		),
+		(
+			"a JSON POST",
+			http_call("POST", "/api/method/foss_booking.pages.api.confirm", {"id": "a", "t": "b"}),
+		),
+		("the calendar file", http_call("POST", "/book/manage", {"id": "a", "t": "b", "do": "ics"})),
+	):
+		R.check(f"pa {label} sets no cookie", not answer.cookies, answer.cookies)
+	# C1: a public address that the site already uses is refused
+
+	for name in (
+		"contact",
+		"about",
+		"message",
+		"list",
+		"printview",
+		"404",
+		"unsubscribe",
+		"rss",
+		"robots",
+		"sitemap",
+		"complete-signup",
+		"qrcode",
+		"billing",
+		"apps",
+		"book-appointment",
+		"all-products",
+		"shop-by-category",
+		"support",
+		"login",
+		"me",
+	):
+		doc = frappe.get_doc("Booking Settings")
+		doc.public_route = name
+		try:
+			doc.save(ignore_permissions=True)
+			refused = False
+		except frappe.ValidationError:
+			refused = True
+		frappe.db.rollback()
+		R.check(f"pa the public address '{name}' is refused", refused)
+	page = insert("Web Page", title="ZZ own page", route="zz-own-page", published=1, main_section="x")
+	frappe.db.commit()
+	doc = frappe.get_doc("Booking Settings")
+	doc.public_route = "zz-own-page"
+	try:
+		doc.save(ignore_permissions=True)
+		refused = False
+	except frappe.ValidationError:
+		refused = True
+	frappe.db.rollback()
+	R.check(
+		"pa an address that the site resolves to a page of its own (not in any list) is refused too", refused
+	)
+	frappe.delete_doc("Web Page", page.name, force=True, ignore_permissions=True)
+	frappe.db.commit()
+	doc = frappe.get_doc("Booking Settings")
+	doc.save(ignore_permissions=True)
+	frappe.db.commit()
+	R.check("pa saving the settings with the route they already have is fine while the pages are on", True)
+	# D3: a service with no free time shows an empty state and no booking form
+	empty = http_call("GET", f"/book/{frappe.db.get_value('Booking Event Type', N['night'], 'slug')}?lang=en")
+	R.check(
+		"pa a service with no free time: a clear empty state, the booking form is hidden",
+		empty.status == 200
+		and "There are no free times at the moment" in empty.text
+		and "data-fb-book-wrap hidden" in empty.text,
+		empty.status,
+	)
+	R.check(
+		"pa the page is light: the zone list is short (the full list only on request)",
+		len(PAGES["service"]) < 26000 and PAGES["service"].count("<option") < 60,
+		len(PAGES["service"]),
+	)
+	allzones = http_call("GET", f"/book/{slug}?zones=all")
+	R.check(
+		"pa 'other time zone' (a plain link) offers the whole list without JavaScript",
+		allzones.text.count("<option") > 300,
+		allzones.text.count("<option"),
+	)
+	R.check(
+		"pa a theme that is not light or dark is never echoed",
+		"evil" not in http_call("GET", f"/book/{slug}?theme=evil%22%3E&lang=en").text
+		and 'data-theme="dark"' in http_call("GET", f"/book/embed/{slug}?theme=dark").text,
+	)
 	# off
 	set_settings(enabled=0)
 	paths = [p for p, _k in routes.values()] + ["/book/embed.js", f"/book/{slug}"]
@@ -557,10 +648,34 @@ def scenario_pc():
 	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
 	start = page_time(6, 13)
 	response, address, _form = book_through_form(slug, start, "pc1", specialist=N["anna"])
+	location = response.headers.get("location", "")
 	R.check(
-		"pc the form POST books: 200, 'check your e-mail', no manage link and no token in the page",
-		response.status == 200 and "data-fb-result" in response.text and "/manage#" not in response.text,
-		response.status,
+		"pc the form POST books and answers with a redirect to a GET address (no token, no personal data in it)",
+		response.status == 303
+		and f"/book/{slug}?" in location
+		and "done=hold." in location
+		and "t=" not in location.split("done=")[0],
+		(response.status, location),
+	)
+	followed = http_call("GET", location)
+	again = http_call("GET", location)
+	R.check(
+		"pc the page behind the redirect says 'check your e-mail', with no manage link, no token and no number; a reload shows it again",
+		followed.status == again.status == 200
+		and "data-fb-result" in followed.text
+		and "/manage#" not in followed.text
+		and "Check your e-mail" in followed.text
+		and followed.headers.get("cache-control") == "no-store"
+		and followed.text
+		== again.text.replace(
+			re.search(r'nonce="([^"]+)"', again.text).group(1),
+			re.search(r'nonce="([^"]+)"', followed.text).group(1),
+		),
+		followed.status,
+	)
+	forged = http_call("GET", location.replace("done=hold.", "done=ok."))
+	R.check(
+		"pc a changed 'done' address shows the plain page, not a result", "data-fb-result" not in forged.text
 	)
 	frappe.db.rollback()
 	booking = frappe.get_all(
@@ -675,7 +790,13 @@ def scenario_pc():
 		400,
 	)
 	try_post("the consent box is not ticked", {"consent": ""}, 400)
-	try_post("the name is empty", {"name": ""}, 400)
+	empty = try_post("the name is empty", {"name": ""}, 400)
+	R.check(
+		"pc the refusal puts its message next to the field (aria-invalid, aria-describedby) and keeps the typed values",
+		'id="fb-err-name"' in empty.text
+		and 'aria-invalid="true" aria-describedby="fb-err-name"' in empty.text
+		and 'value="zz-m4-t@example.com"'.replace("zz-m4-t", f"{PREFIX.lower()}-m4-t") in empty.text,
+	)
 	try_post("the address is not an e-mail address", {"email": "not-an-address"}, 400)
 	try_post("the time is not a time", {"start": "tomorrow"}, 400)
 	try_post("the time is a megabyte of text", {"start": "9" * 100000}, 400)
@@ -687,7 +808,7 @@ def scenario_pc():
 	R.check(
 		"pc refused: the service does not exist (404)", nothing.status == 404 and count("Booking") == before
 	)
-	try_post("a hostile time zone is ignored, not refused", {"tz": "../../etc/passwd"}, 200)
+	try_post("a hostile time zone is ignored, not refused", {"tz": "../../etc/passwd"}, 303)
 	if count("Booking") > before:  # the last one is a legal booking: remove its trace
 		frappe.db.rollback()
 	# hostile values that are legal: stored as text, capped
@@ -718,8 +839,12 @@ def scenario_pc():
 		},
 	)
 	R.check(
-		"pc over the per-address limit of the form: 429 and no booking",
-		limited.status == 429 and "Too many" in limited.text or limited.status == 429,
+		"pc over the per-address limit of the form: 429, 'too many attempts, try again later', the typed values kept, no booking",
+		limited.status == 429
+		and "Too many attempts. Please try again later." in limited.text
+		and 'value="x"' in limited.text
+		and 'value="limit@example.com"' in limited.text
+		and count("Booking", booker_email="limit@example.com") == 0,
 		limited.status,
 	)
 	reset_counters()
@@ -781,6 +906,13 @@ def scenario_pd():
 		and view.headers.get("x-frame-options") == "SAMEORIGIN"
 		and "noindex" in view.headers.get("x-robots-tag", ""),
 	)
+	from foss_booking.notify.content import display_id
+
+	R.check(
+		"pd the booking number is shown in a readable, copy-friendly form (abcd-efgh-ijkl)",
+		display_id(pid) in view.text
+		and re.fullmatch(r"[a-z0-9]{4}(-[a-z0-9]{4}){2}", display_id(pid)) is not None,
+	)
 	# wrong and unknown: the same page
 	wrong = http_call("POST", "/book/manage", {"id": pid, "t": "x" * 43})
 	unknown = http_call("POST", "/book/manage", {"id": "zzzzzzzzzzzz", "t": token})
@@ -834,6 +966,11 @@ def scenario_pd():
 		and frappe.db.count("Booking Slot Cell", {"booking": name}) == 0
 		and "Cancelled" in done.text,
 		done.status,
+	)
+	R.check(
+		"pd the cancelled booking offers 'Book again' (a link to the service)",
+		f"/book/{frappe.db.get_value('Booking Event Type', N['single'], 'slug')}?lang=en" in done.text
+		and "Book again" in done.text,
 	)
 	repeat = http_call("POST", "/book/manage", {"id": pid, "t": token, "do": "cancel_confirm", "lang": "en"})
 	R.check(
@@ -965,6 +1102,8 @@ def scenario_pe():
 	import statistics
 
 	from foss_booking.booking_core import logic as booking_logic
+	from foss_booking.notify.content import display_id
+	from foss_booking.notify.content import normalise_id as content_normalise
 	from foss_booking.pages import service as pages
 
 	made = confirmed_booking("pe1", 9, 15)
@@ -1003,16 +1142,17 @@ def scenario_pe():
 	mails = count("Email Queue")
 	R.check(
 		"pe the job for an unknown id mails nothing",
-		pages.process_link_request("nosuchbooking", digest, "en") is False and count("Email Queue") == mails,
+		pages.process_link_request("nosuchbooking", digest, "en") == 0 and count("Email Queue") == mails,
 	)
 	R.check(
 		"pe the job for another address mails nothing and keeps the token",
-		pages.process_link_request(pid, booking_logic.email_hash("x@y.co", salt), "en") is False
+		pages.process_link_request(pid, booking_logic.email_hash("x@y.co", salt), "en") == 0
 		and count("Email Queue") == mails
 		and http_call("POST", "/book/manage", {"id": pid, "t": token}).status == 200,
 	)
 	R.check(
-		"pe the job for a match queues the new link", pages.process_link_request(pid, digest, "en") is True
+		"pe the job for a match (the number given) queues the new link",
+		pages.process_link_request(pid, digest, "en") == 1,
 	)
 	frappe.db.rollback()
 	new_id, new_token = link_of("\n".join(mails_to(address)[-1:]), "manage")
@@ -1024,6 +1164,47 @@ def scenario_pe():
 		and http_call("POST", "/book/manage", {"id": pid, "t": new_token}).status == 200
 		and http_call("POST", "/book/manage", {"id": pid, "t": token}).status == 404,
 	)
+
+	# D1: the address alone is enough; every open booking gets its own fresh link; the number narrows it down
+	second = confirmed_booking("pe1", 10, 15)
+	frappe.db.commit()
+	before = count("Email Queue")
+	R.check(
+		"pe the job with the address alone renews and mails ONE link for each open booking of the address",
+		pages.process_link_request("", digest, "en") == 2,
+	)
+	frappe.db.rollback()
+	links = [link_of(text, "manage") for text in mails_to(address)[-2:]]
+	R.check(
+		"pe ... two mails, each with its own booking's number and a link that opens it, the older ones dead",
+		count("Email Queue") - before >= 2
+		and {link[0] for link in links} == {pid, second["public_id"]}
+		and all(http_call("POST", "/book/manage", {"id": i, "t": t}).status == 200 for i, t in links)
+		and http_call("POST", "/book/manage", {"id": second["public_id"], "t": second["token"]}).status
+		== 404,
+		links,
+	)
+	R.check(
+		"pe a number typed in the readable form (capitals, hyphens) still finds the booking",
+		pages.process_link_request(content_normalise(display_id(pid).upper()), digest, "en") == 1,
+	)
+	# S2: nothing that does not match counts against the cap or touches a link
+	reset_counters()
+	set_settings(max_mails_per_recipient_per_day=2)
+	token_before = frappe.db.get_value("Booking", name, "token_hash")
+	for guess in range(6):
+		pages.process_link_request(f"guess{guess}", digest, "en")
+		pages.process_link_request(pid, booking_logic.email_hash(f"victim{guess}@x.co", salt), "en")
+	R.check(
+		"pe guessed numbers and addresses use up nobody's cap and change no token",
+		frappe.db.get_value("Booking", name, "token_hash") == token_before,
+	)
+	R.check(
+		"pe ... the owner of the address still gets the link, up to the cap and no more",
+		[pages.process_link_request(pid, digest, "en") for _ in range(3)] == [1, 1, 0],
+	)
+	set_settings(max_mails_per_recipient_per_day=0)
+	reset_counters()
 
 	# the same timing class: the request does the same work for any id
 	def timed(identifier):
@@ -1055,7 +1236,9 @@ def scenario_pe():
 	)
 	reset_counters()
 	set_settings(max_mails_per_recipient_per_day=2)
-	hits = [pages.hit("link", subject="mail:abc", limit=2, seconds=60) for _ in range(4)]
+	hits = [
+		pages.hit("link", subject="mail:abc", limit=2, seconds=60) for _ in range(4)
+	]  # the counter itself
 	R.check(
 		"pe per mail address: the counter stops the work after the daily cap",
 		hits == [True, True, False, False],
@@ -1063,6 +1246,18 @@ def scenario_pe():
 	)
 	set_settings(max_mails_per_recipient_per_day=0)
 	reset_counters()
+	entry = http_call("GET", "/book/manage?lang=en")
+	R.check(
+		"pe the manage page without a link asks for the address (and an optional number), never for an id and a code",
+		'name="email"' in entry.text
+		and "Booking number (optional)" in entry.text
+		and "Code from the e-mail" not in entry.text
+		and 'type="text" maxlength="64"' not in entry.text,
+	)
+	R.check(
+		"pe the new-link page has the same form, the address required and the number optional",
+		'name="email"' in http_call("GET", "/book/new-link?lang=en").text,
+	)
 	R.check(
 		"pe the JSON twin answers the same neutral text",
 		http_call(
@@ -1319,7 +1514,7 @@ def scenario_pg():
 	)
 	R.check(
 		"pg the result page of a form with hostile values has no raw markup",
-		post.status in (200, 400, 409) and not raw_leaks(post.text),
+		post.status in (200, 303, 400, 409) and not raw_leaks(post.text),
 		post.status,
 	)
 	conflict = http_call(
@@ -1581,7 +1776,63 @@ def scenario_pj():
 		and "data-fb-picker" in body.get("html", ""),
 		conflict.status,
 	)
-	freeze = page_time(10, 15)
+	# C3: an expired stamp gets a fresh one in the refusal, and the form can be sent again at once
+	old = pages.logic.sign_stamp(pages.secret(), time.time() - 5 * 3600, slug)
+	stale = http_call(
+		"POST",
+		api + "book",
+		{
+			**form,
+			"ts": old,
+			"name": "ZZ json",
+			"email": "zz-m4-json2@example.com",
+			"consent": "1",
+			"start": page_time(10, 14),
+			"specialist": N["anna"],
+		},
+	)
+	fresh = stale.json().get("ts", "")
+	time.sleep(3.3)
+	retried = http_call(
+		"POST",
+		api + "book",
+		{
+			**form,
+			"ts": fresh,
+			"name": "ZZ json",
+			"email": "zz-m4-json2@example.com",
+			"consent": "1",
+			"start": page_time(10, 14),
+			"specialist": N["anna"],
+		},
+	)
+	R.check(
+		"pj an expired form stamp: 400 'expired' with a fresh stamp in the answer, and sending again with it books",
+		stale.status == 400
+		and stale.json().get("code") == "expired"
+		and fresh
+		and retried.status == 200
+		and retried.json().get("ok") is True,
+		(stale.status, retried.status),
+	)
+	named = http_call(
+		"POST",
+		api + "book",
+		{
+			**form,
+			"name": "",
+			"email": "zz-m4-json3@example.com",
+			"consent": "1",
+			"start": page_time(10, 13),
+			"specialist": N["anna"],
+		},
+	)
+	R.check(
+		"pj a refusal about a field names the field, so the page can mark it",
+		named.status == 400 and named.json().get("field") == "name",
+		named.text[:120],
+	)
+	freeze = page_time(10, 16)
 	ok = http_call(
 		"POST",
 		api + "book",

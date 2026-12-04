@@ -173,7 +173,6 @@ No free slots on this day.,На этот день свободных слото�
 No-show,Не явился
 Nonce hash,Хеш одноразового кода
 None,Нет
-Notes,Заметки
 Notifications,Уведомления
 Notify the specialist,Уведомлять специалиста
 "One option per line, for the answer type Select.","Один вариант на строку, для типа ответа «Выбор»."
@@ -516,7 +515,6 @@ Choose a time,Выбрать время
 Choose a time first.,Сначала выберите время.
 Choose a time on {0},Выберите время: {0}
 Choose another time,Выбрать другое время
-Code from the e-mail,Код из письма
 Comment,Комментарий
 Confirm booking,Подтвердить запись
 Confirm your booking,Подтвердите запись
@@ -525,12 +523,8 @@ Did not come,Не пришёл
 Download,Скачать
 Download my data,Скачать мои данные
 E-mail,Эл. почта
-"Enter the booking number and the e-mail address of the booking. If they match, we send a new link to that address.","Введите номер записи и адрес эл. почты, указанный в записи. Если они совпадают, мы отправим новую ссылку на этот адрес."
-Enter the details from your e-mail,Введите данные из письма
 Get a new link,Получить новую ссылку
 I agree to the processing of my data for this booking.,Я согласен на обработку моих данных для этой записи.
-I lost my link,Я потерял ссылку
-"If these details match a booking, we have sent a new link to its address.","Если данные совпадают с записью, мы отправили новую ссылку на её адрес."
 Keep the booking,Оставить запись
 Leave this field empty,Оставьте это поле пустым
 Loading times...,Загрузка времени…
@@ -572,7 +566,6 @@ This page does not exist.,Этой страницы не существует.
 This page is not available,Эта страница недоступна
 Time in our time zone,Время по нашему поясу
 Times are shown in {0}.,Время показано в поясе {0}.
-Too many requests. Please try again in a while.,Слишком много запросов. Попробуйте чуть позже.
 Waiting for confirmation,Ожидает подтверждения
 Waiting for payment,Ожидает оплаты
 We also sent this link to your e-mail.,Мы также отправили эту ссылку на вашу почту.
@@ -589,3 +582,21 @@ Your request is received,Ваш запрос получен
 Your time zone,Ваш часовой пояс
 {0}: {1} free times,{0}: свободных мест — {1}
 {slug} is used by the booking pages; choose another address part.,{slug} используется страницами записи; выберите другую часть адреса.
+Back to the booking page,Назад на страницу записи
+Book again,Записаться снова
+Booking number (optional),Номер записи (необязательно)
+"Enter the e-mail address of the booking. If it has bookings that are still open, we send a new link for each of them.","Введите адрес эл. почты, указанный в записи. Если по нему есть действующие записи, мы отправим новую ссылку для каждой из них."
+"If this address has bookings that are still open, we have sent a new link for each of them.","Если по этому адресу есть действующие записи, мы отправили новую ссылку для каждой из них."
+"It is in your confirmation e-mail, for example abcd-efgh-ijkl.","Он есть в письме-подтверждении, например abcd-efgh-ijkl."
+More,Подробнее
+Need a new link?,Нужна новая ссылка?
+Next available day: {0},Ближайший свободный день: {0}
+Open the link from your e-mail to confirm the booking.,"Чтобы подтвердить запись, откройте ссылку из письма."
+Open the link from your e-mail to see your booking.,"Чтобы увидеть свою запись, откройте ссылку из письма."
+Other time zone...,Другой часовой пояс…
+Please correct the marked fields.,Исправьте отмеченные поля.
+Please fill in this field.,Заполните это поле.
+There are no free times in this month.,В этом месяце свободного времени нет.
+Too many attempts. Please try again later.,Слишком много попыток. Попробуйте позже.
+We sent the details and the link to manage the booking to your e-mail.,Мы отправили подробности и ссылку для управления записью на вашу почту.
+Notes,Заметки

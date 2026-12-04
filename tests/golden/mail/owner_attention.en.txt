@@ -12,6 +12,7 @@ Specialist: Sam Specialist
 Date and time: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
 Duration: 30 min
 Place: Main street 1
+Booking number: x7k2-m9qa-4wzd
 
 -- 
 hello@example.com

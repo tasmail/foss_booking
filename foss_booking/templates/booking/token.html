@@ -1,26 +1,29 @@
 {% extends "booking/base.html" %}
-{% from "booking/_macros.html" import hidden, notice, summary, credentials %}
+{% from "booking/_macros.html" import hidden, notice, summary, credentials, newlink_form %}
 {% block content %}
 {% if mode == "confirm" %}
 	{% if result %}{% include "booking/_result.html" %}{% else %}
 	<h1>{{ _("Confirm your booking") }}</h1>
-	<p>{{ _("Press the button to confirm your e-mail address and complete the booking.") }}</p>
 	{{ notice(page) }}
-	<form class="fb-form" method="post" action="{{ route }}/confirm" data-fb-token-form>
+	<form class="fb-form" method="post" action="{{ route }}/confirm" data-fb-token-form hidden>
+		<p>{{ _("Press the button to confirm your e-mail address and complete the booking.") }}</p>
 		{{ hidden({"lang": lang}) }}
-		{{ credentials(values) }}
+		{{ credentials() }}
 		<button type="submit" class="fb-btn fb-primary">{{ _("Confirm booking") }}</button>
 	</form>
+	<p class="fb-note" data-fb-nolink>{{ _("Open the link from your e-mail to confirm the booking.") }}</p>
+	{{ newlink_form(route, lang, values) }}
 	{% endif %}
 {% elif mode == "manage" and not view %}
 	<h1>{{ _("Your booking") }}</h1>
 	{{ notice(page) }}
-	<form class="fb-form" method="post" action="{{ route }}/manage" data-fb-token-form data-fb-auto>
+	<form class="fb-form" method="post" action="{{ route }}/manage" data-fb-token-form data-fb-auto hidden>
 		{{ hidden({"lang": lang}) }}
-		{{ credentials(values) }}
+		{{ credentials() }}
 		<button type="submit" class="fb-btn fb-primary">{{ _("Open my booking") }}</button>
 	</form>
-	<p><a href="{{ route }}/new-link?lang={{ lang }}">{{ _("I lost my link") }}</a></p>
+	<p class="fb-note" data-fb-nolink>{{ _("Open the link from your e-mail to see your booking.") }}</p>
+	{{ newlink_form(route, lang, values) }}
 {% elif mode == "manage" %}
 	{% set state = {"id": view.public_id, "t": view.token, "lang": lang} %}
 	<h1>{% if view.status == "Cancelled" %}{{ _("Your booking is cancelled") }}{% else %}{{ _("Your booking") }}{% endif %}</h1>
@@ -54,6 +57,9 @@
 		{% if view.can_calendar %}<form method="post" action="{{ route }}/manage">{{ hidden(state) }}<button class="fb-btn" type="submit" name="do" value="ics">{{ _("Add to calendar") }}</button></form>{% endif %}
 		<button class="fb-btn fb-print" type="button" data-fb-print>{{ _("Print") }}</button>
 	</div>
+	{% if view.status in ("Cancelled", "Expired") %}
+	<p><a class="fb-btn fb-primary" href="{{ route }}/{{ view.slug }}?lang={{ lang }}">{{ _("Book again") }}</a></p>
+	{% endif %}
 	<details class="fb-data">
 		<summary>{{ _("My data") }}</summary>
 		<p>{{ _("You can ask for a copy of your data or ask us to delete it. We will send a message with a link to your e-mail address.") }}</p>
@@ -69,14 +75,7 @@
 	{% if answer %}
 	<p role="status">{{ answer }}</p>
 	{% else %}
-	<p>{{ _("Enter the booking number and the e-mail address of the booking. If they match, we send a new link to that address.") }}</p>
-	{{ notice(page) }}
-	<form class="fb-form" method="post" action="{{ route }}/new-link">
-		{{ hidden({"lang": lang}) }}
-		<div class="fb-field"><label for="fb-pid">{{ _("Booking number") }}</label><input id="fb-pid" name="id" type="text" required maxlength="40" autocomplete="off" value="{{ values.id }}"></div>
-		<div class="fb-field"><label for="fb-mail">{{ _("E-mail") }}</label><input id="fb-mail" name="email" type="email" required maxlength="140" autocomplete="email"></div>
-		<button class="fb-btn fb-primary" type="submit">{{ _("Send a new link") }}</button>
-	</form>
+	{{ newlink_form(route, lang, values, page.error) }}
 	{% endif %}
 {% elif mode == "data" %}
 	{% if answer %}

@@ -184,6 +184,17 @@ def render_mail(rows, kind, chain, values, own_prefix=None):
 # --- links -------------------------------------------------------------------------------------------------------
 
 
+def display_id(public_id):
+	"""The booking number in a readable, copy-friendly form: `abcd-efgh-ijkl` (the stored id has no hyphens)."""
+	text = str(public_id or "")
+	return "-".join(text[i : i + 4] for i in range(0, len(text), 4))
+
+
+def normalise_id(text):
+	"""The stored form of a booking number typed or pasted by a person: lower case, letters and digits only."""
+	return re.sub(r"[^a-z0-9]", "", str(text or "").lower())[:40]
+
+
 def fragment(public_id, token=None, action=""):
 	"""The fragment of a link to a public page: `#id=..&t=..[&do=..]`. A fragment never reaches a server log or a
 	`Referer` header, so the token stays out of every log; the page script moves it into a form (a POST)."""

@@ -18,7 +18,16 @@ from frappe.utils import get_datetime
 
 from foss_booking.booking_core import logic as booking_logic
 from foss_booking.booking_core import service as core
-from foss_booking.booking_core.errors import BookingError, SlotTaken
+from foss_booking.booking_core.errors import (
+	MSG_EMAIL,
+	MSG_NAME,
+	MSG_NO_SPECIALIST,
+	MSG_PHONE,
+	MSG_QUESTION_REQUIRED,
+	MSG_TIME,
+	BookingError,
+	SlotTaken,
+)
 from foss_booking.booking_core.loader import active_rows
 from foss_booking.engine.tokens import issue_token
 from foss_booking.engine.tz import UTC, load_zone
@@ -40,6 +49,14 @@ LIMITS = {  # kind: (requests, seconds) per client address
 	"data": (10, 3600),
 }
 REQUESTABLE = (booking_logic.PENDING_CONFIRMATION, booking_logic.CONFIRMED)
+LINKS_PER_REQUEST = 3  # a new-link request renews and mails at most this many open bookings of an address
+FIELDS = {  # the message of a refused booking -> the form field it is about
+	MSG_NAME: "name",
+	MSG_EMAIL: "email",
+	MSG_PHONE: "phone",
+	MSG_TIME: "start",
+	MSG_NO_SPECIALIST: "specialist",
+}
 
 
 STATUS_TEXT = {  # literal `_()` calls so that the translation test sees them; evaluated when the page is built
@@ -130,7 +147,7 @@ def hit(kind, subject=None, limit=None, seconds=None):
 
 def limited(kind, **kwargs):
 	if not hit(kind, **kwargs):
-		raise PublicError(429, _("Too many requests. Please try again in a while."), "rate_limited")
+		raise PublicError(429, _("Too many attempts. Please try again later."), "rate_limited")
 
 
 def secret():
@@ -220,10 +237,13 @@ def consent(lang):
 	}
 
 
-def zone_choices(zone, instant=None):
+def zone_choices(zone, business, full=False, instant=None):
+	"""The zones of the select: the common ones, the visitor's and the business zone; every zone with `full`."""
 	import zoneinfo
 
-	return logic.zone_options(zoneinfo.available_timezones(), instant or datetime.now(UTC), zone)
+	known = zoneinfo.available_timezones()
+	names = known if full else (set(logic.COMMON_ZONES) | {zone, business}) & known
+	return logic.zone_options(names, instant or datetime.now(UTC), zone)
 
 
 # --- slots ----------------------------------------------------------------------------------------------------------
@@ -300,6 +320,17 @@ def picker(event, specialist, month, day, zone_name, lang, query=None, form="fb-
 			if found:
 				(year, mon), days = ahead, found
 				break
+	next_free = None
+	if not days:  # nothing this month: point at the next month that has a free time
+		for step in range(1, 13):
+			ahead = logic.shift_month(year, mon, step)
+			if ahead > last_month:
+				break
+			found = load(*ahead)
+			if found:
+				first_day = min(found)
+				next_free = (ahead, first_day)
+				break
 	free = {key: len(items) for key, items in days.items()}
 	selected = day if isinstance(day, str) and day in days else (min(days) if days else None)
 	names = logic.MONTH_NAMES[lang]
@@ -333,6 +364,16 @@ def picker(event, specialist, month, day, zone_name, lang, query=None, form="fb-
 		"day_label": layout.format_day(date.fromisoformat(selected), lang) if selected else "",
 		"slots": days.get(selected, []) if selected else [],
 		"has_slots": bool(days),
+		"next_free": (
+			{
+				"label": layout.format_day(date.fromisoformat(next_free[1]), lang),
+				"href": href(logic.month_key(*next_free[0]), next_free[1]),
+				"month": logic.month_key(*next_free[0]),
+				"day": next_free[1],
+			}
+			if next_free
+			else None
+		),
 		"zone": zone_name,
 		"zone_label": layout.zone_label(zone, now),
 		"business_zone_label": "" if same_zone else layout.zone_label(load_zone(business), now),
@@ -354,7 +395,26 @@ def _form_checks(form):
 
 def book(form, embed=False):
 	"""The booking form: honeypot, signed timestamp, limits, consent, then `booking_core.book`. Returns the booking
-	view of the result page (with the token, shown once)."""
+	view of the result page (with the token, shown once). A refusal carries a fresh form stamp in `extra["ts"]`, so a
+	page that was open for hours can send the form again without a reload."""
+	try:
+		return _book(form, embed)
+	except PublicError as error:
+		slug = form.get("slug")
+		if isinstance(slug, str) and slug and frappe.db.exists("Booking Event Type", slug):
+			error.extra.setdefault("ts", form_stamp(slug))
+		raise
+
+
+def _field_of(error, given_questions):
+	"""The form field a refused booking operation is about, for the message next to it."""
+	if error.template == MSG_QUESTION_REQUIRED:
+		label = error.params.get("question")
+		return next((f"q_{q['name']}" for q in given_questions if q["label"] == label), None)
+	return FIELDS.get(error.template)
+
+
+def _book(form, embed):
 	lang = request_language(form.get("lang"), use_cookie=not embed)
 	event = get_event(form.get("slug"))
 	refused = PublicError(
@@ -372,7 +432,7 @@ def book(form, embed=False):
 	info = consent(lang)
 	agreed = str(form.get("consent") or "") in ("1", "on", "true")
 	if info["required"] and not agreed:
-		raise PublicError(400, _("Please agree to the terms to continue."), "consent")
+		raise PublicError(400, _("Please agree to the terms to continue."), "consent", {"field": "consent"})
 	booker = {
 		"name": form.get("name"),
 		"email": form.get("email"),
@@ -382,9 +442,8 @@ def book(form, embed=False):
 		"language": lang,
 		"consent": agreed,
 	}
-	given = logic.answers_from_form(
-		form, [(q["name"], q["type"], q["raw_options"]) for q in questions(event, lang)]
-	)
+	asked = questions(event, lang)
+	given = logic.answers_from_form(form, [(q["name"], q["type"], q["raw_options"]) for q in asked])
 	try:
 		result = core.book(
 			event.name,
@@ -396,10 +455,11 @@ def book(form, embed=False):
 		)
 	except SlotTaken as error:
 		bump_slots(event.name)
-		raise PublicError(409, message_of(error), "slot_taken") from None
+		raise PublicError(409, message_of(error), "slot_taken", {"field": "start"}) from None
 	except RuleError as error:
 		status = getattr(error, "http_status", 400)
-		raise PublicError(status, message_of(error), "refused") from None
+		field = _field_of(error, asked)
+		raise PublicError(status, message_of(error), "refused", {"field": field} if field else {}) from None
 	return booking_view(frappe.get_doc("Booking", result["name"]), lang, token=result["token"])
 
 
@@ -450,6 +510,8 @@ def booking_view(doc, lang, token=None):
 	)
 	return {
 		"public_id": doc.public_id,
+		"number": content.display_id(doc.public_id),
+		"start_epoch": int(start.timestamp()),
 		"token": token,
 		"status": status,
 		"status_text": STATUS_TEXT[status](),
@@ -550,25 +612,27 @@ def reschedule(public_id, token, start, lang):
 
 
 def request_new_link(public_id, email, lang):
-	"""`send me a new link`: the SAME answer and the same work whether or not the id and the address match a booking.
-	The request only checks the format, counts and queues a job; the job finds the booking and mails the link."""
+	"""`send me a new link`: the SAME answer and the same work whatever the address and the number are. The request only
+	checks the format, counts and queues a job; the job finds the open bookings of the address (the number is
+	optional and narrows them to one) and mails a new link for each, up to `LINKS_PER_REQUEST`."""
 	limited("link")
 	try:
 		digest = booking_logic.email_hash(email, secret_salt())
 	except BookingError:
-		raise PublicError(400, _("Enter a valid e-mail address."), "email") from None
-	cap = settings().max_mails_per_recipient_per_day or 6
-	pid = str(public_id or "").strip()[:40]
-	if hit("link", subject=f"mail:{digest}", limit=cap, seconds=24 * 3600):
-		frappe.enqueue(
-			"foss_booking.pages.service.process_link_request",
-			queue="short",
-			public_id=pid,
-			email_hash=digest,
-			language=lang,
-			enqueue_after_commit=False,
+		raise PublicError(400, _("Enter a valid e-mail address."), "email", {"field": "email"}) from None
+	frappe.enqueue(
+		"foss_booking.pages.service.process_link_request",
+		queue="short",
+		public_id=content.normalise_id(public_id),
+		email_hash=digest,
+		language=lang,
+		enqueue_after_commit=False,
+	)
+	return {
+		"message": _(
+			"If this address has bookings that are still open, we have sent a new link for each of them."
 		)
-	return {"message": _("If these details match a booking, we have sent a new link to its address.")}
+	}
 
 
 def secret_salt():
@@ -578,27 +642,38 @@ def secret_salt():
 
 
 def process_link_request(public_id, email_hash, language=None):
-	"""The job of `request_new_link`: when the id and the address belong to a booking that is still open, replace its
-	token (the old link dies) and mail the new link; otherwise nothing happens. Returns whether a mail was queued."""
-	row = frappe.db.get_value(
+	"""The job of `request_new_link`. For the open future bookings of the address (all, or the one numbered) it replaces
+	the token (the old link dies) and mails the new link. Nothing is counted or changed when nothing matches, so
+	guessing numbers or addresses can neither use up the daily cap of someone else nor kill a link. Returns the
+	number of bookings that got a link."""
+	filters = {"booker_email_hash": email_hash, "status": ["in", REQUESTABLE]}
+	if public_id:
+		filters["public_id"] = public_id
+	rows = frappe.get_all(
 		"Booking",
-		{"public_id": public_id},
-		["name", "booker_email_hash", "status", "hold_expires_at", "end_utc", "erasure_status"],
-		as_dict=True,
+		filters=filters,
+		fields=["name", "status", "hold_expires_at", "end_utc", "erasure_status"],
+		order_by="start_utc",
 	)
-	if (
-		not row
-		or row.booker_email_hash != email_hash
-		or row.status not in REQUESTABLE
-		or get_datetime(row.end_utc) <= _now_db()
-		or row.erasure_status in ("Erased", "Erasing")
-	):
-		return False
-	issued = issue_token()
-	frappe.db.set_value("Booking", row.name, "token_hash", issued.token_hash, update_modified=False)
-	frappe.db.commit()
-	hold = row.status == booking_logic.PENDING_CONFIRMATION and row.hold_expires_at is not None
-	return bool(send.notify(row.name, "hold" if hold else "manage", issued.token))
+	now = _now_db()
+	rows = [
+		row
+		for row in rows
+		if get_datetime(row.end_utc) > now and row.erasure_status not in ("Erased", "Erasing")
+	][:LINKS_PER_REQUEST]
+	if not rows:
+		return 0
+	cap = settings().max_mails_per_recipient_per_day or 6
+	if not hit("link", subject=f"mail:{email_hash}", limit=cap, seconds=24 * 3600):
+		return 0
+	sent = 0
+	for row in rows:
+		issued = issue_token()
+		frappe.db.set_value("Booking", row.name, "token_hash", issued.token_hash, update_modified=False)
+		frappe.db.commit()
+		hold = row.status == booking_logic.PENDING_CONFIRMATION and row.hold_expires_at is not None
+		sent += 1 if send.notify(row.name, "hold" if hold else "manage", issued.token) else 0
+	return sent
 
 
 # --- data rights -----------------------------------------------------------------------------------------------------

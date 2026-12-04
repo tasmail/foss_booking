@@ -11,6 +11,7 @@ import functools
 import hashlib
 import json
 import secrets
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -21,7 +22,8 @@ from jinja2 import Environment, FileSystemLoader
 from werkzeug.wrappers import Response
 
 from foss_booking.design import tokens as design
-from foss_booking.notify import content
+from foss_booking.engine.tz import UTC
+from foss_booking.notify import content, layout
 from foss_booking.pages import logic, service
 from foss_booking.pages.service import PublicError
 from foss_booking.privacy import logic as privacy_logic
@@ -57,6 +59,11 @@ def js_strings():
 		"no_choice": _("Choose a time first."),
 		"blocked": _("The booking form could not be loaded here. Open the page in a new window."),
 		"open_page": _("Open the booking page"),
+		"v_required": _("Please fill in this field."),
+		"v_email": _("Enter a valid e-mail address."),
+		"v_slot": _("Choose a time first."),
+		"v_consent": _("Please agree to the terms to continue."),
+		"v_errors": _("Please correct the marked fields."),
 	}
 
 
@@ -173,10 +180,10 @@ def _finish(page, chrome):
 # --- routes ----------------------------------------------------------------------------------------------------------
 
 
-def _service_context(event, lang, embed, params, values=None, error="", status=200, result=None):
+def _service_context(event, lang, embed, params, values=None, error="", errors=None, result=None):
 	"""The context of a service page; the picker is for the visitor's zone, the month and the day asked."""
 	s = service.settings()
-	query = {"lang": lang, "theme": params.get("theme", "")}
+	query = {"lang": lang, "theme": logic.clean_theme(params.get("theme"))}
 	specialists = service.specialists(event, lang)
 	choose = event.assignment == "Customer chooses" and len(specialists) > 1
 	chosen = (
@@ -197,6 +204,10 @@ def _service_context(event, lang, embed, params, values=None, error="", status=2
 		query={k: v for k, v in query.items() if v},
 	)
 	path = f"/{service.route()}/{'embed/' if embed else ''}{event.name}"
+	full = params.get("zones") == "all"
+	desc_head, desc_rest = logic.split_text(
+		service.translated("Booking Event Type", event.name, "description", lang)
+	)
 	return {
 		"p": picker,
 		"result": result,
@@ -212,17 +223,25 @@ def _service_context(event, lang, embed, params, values=None, error="", status=2
 			"team": ", ".join(x["title"] for x in specialists)
 			if event.assignment != "Customer chooses"
 			else "",
-			"zones": service.zone_choices(zone_name),
+			"zones": service.zone_choices(zone_name, service.settings().business_time_zone, full),
+			"zones_all": full,
+			"zones_href": "?"
+			+ urlencode({**{k: v for k, v in query.items() if v}, "tz": zone_name, "zones": "all"}),
+			"desc_head": desc_head,
+			"desc_rest": desc_rest,
+			"errors": errors or {},
 			"questions": service.questions(event, lang),
 			"consent": service.consent(lang),
 			"form": values or {},
-			"filter_state": {k: v for k, v in {"lang": lang, "theme": params.get("theme", "")}.items() if v},
+			"filter_state": {k: v for k, v in {"lang": lang, "theme": query["theme"]}.items() if v},
 			"post_state": {
 				"slug": event.name,
 				"lang": lang,
 				"ts": service.form_stamp(event.name),
+				"month": picker["month"],
+				"day": picker["day"],
 				**({"specialist": chosen} if chosen else {}),
-				**({"theme": params["theme"]} if params.get("theme") in ("light", "dark") else {}),
+				**({"theme": query["theme"]} if query["theme"] else {}),
 			},
 		},
 		"page": {"error": error},
@@ -246,20 +265,69 @@ def route_list(params, lang):
 	return page, chrome
 
 
+def _done_view(event, lang, kind, epoch, params):
+	"""The result page of a redirect after the form POST: the summary without a token, from the signed address."""
+	s = service.settings()
+	business = s.business_time_zone
+	zone = logic.visitor_zone(params.get("tz"), business)
+	start = datetime.fromtimestamp(epoch, UTC)
+	return {
+		"public_id": "",
+		"number": "",
+		"token": None,
+		"status": "",
+		"status_text": {
+			"hold": _("Waiting for confirmation"),
+			"waiting": _("Waiting for confirmation"),
+			"ok": _("Confirmed"),
+		}[kind],
+		"badge": "ok" if kind == "ok" else "neutral",
+		"confirmed": kind == "ok",
+		"hold": kind == "hold",
+		"waiting": kind == "waiting",
+		"hold_minutes": s.email_confirmation_hold_minutes or 15,
+		"service": service.translated("Booking Event Type", event.name, "title", lang),
+		"specialist_names": [],
+		"when": layout.format_when(start, zone, business or "UTC", lang),
+		"when_business": "",
+		"duration": logic.duration_text(event.duration_minutes, lang),
+		"place": "",
+		"can_calendar": False,
+		"sent": kind == "ok",
+	}
+
+
 def route_service(slug, params, lang, embed, post):
 	event = service.get_event(slug)
-	values, error, status, result = None, "", 200, None
+	values, error, errors, status, result = None, "", {}, 200, None
+	path = f"/{service.route()}/{'embed/' if embed else ''}{slug}"
 	if post:
 		form = {**params, "slug": slug}
 		try:
-			result = service.book(form, embed=embed)
+			view = service.book(form, embed=embed)
 		except PublicError as err:
-			if err.status in (429, 404):
+			if err.status == 404:
 				raise
-			error, status = err.message, err.status
-			values = {k: v for k, v in params.items() if k not in ("ts", "company_url", "start", "consent")}
-			if err.code == "expired":
-				params = {k: v for k, v in params.items() if k not in ("ts",)}
+			status = err.status
+			if err.extra.get("field"):
+				errors = {err.extra["field"]: err.message}
+			else:
+				error = err.message
+			values = {k: v for k, v in params.items() if k not in ("company_url", "start", "consent")}
+			values.pop("ts", None)
+		else:  # post, redirect, get: a reload shows the page again and sends nothing
+			kind = "ok" if view["confirmed"] else "hold" if view["hold"] else "waiting"
+			start = view["start_epoch"]
+			query = {"lang": lang, "done": logic.sign_done(service.secret(), slug, kind, start)}
+			if params.get("tz"):
+				query["tz"] = params["tz"]
+			if logic.clean_theme(params.get("theme")):
+				query["theme"] = params["theme"]
+			return Response(status=303, headers={"Location": f"{path}?{urlencode(query)}"}), None
+	elif params.get("done"):
+		checked = logic.check_done(service.secret(), params.get("done"), slug)
+		if checked:
+			result = _done_view(event, lang, *checked, params)
 	context, path = _service_context(
 		event,
 		lang,
@@ -267,30 +335,29 @@ def route_service(slug, params, lang, embed, post):
 		{**params, "month": params.get("month"), "day": params.get("day")},
 		values,
 		error,
-		status,
+		errors,
 		result,
 	)
 	kind = logic.EMBED if embed else logic.PAGE
 	title = context["s"]["title"]
+	index = bool(service.settings().allow_indexing) and not embed and not post and not result
 	chrome = _chrome(
 		lang,
 		kind,
 		embed,
 		title,
 		description=content.clean_line(context["s"]["description"], 300),
-		indexable=bool(service.settings().allow_indexing) and not embed and not post,
+		indexable=index,
 		path=path,
 		query={**params, "lang": lang},
 	)
 	page = Page(
 		"booking/service.html",
-		status=status if error else 200,
-		kind=kind,
-		indexable=bool(service.settings().allow_indexing) and not embed and not post,
+		status=status,
+		kind=logic.TOKEN if result and not embed else kind,
+		indexable=index,
 		**context,
 	)
-	if result and result.get("token"):
-		page.kind = logic.TOKEN if not embed else logic.EMBED  # the result holds the token: never stored
 	return page, chrome
 
 
@@ -439,7 +506,7 @@ def route_link(params, lang, post):
 		mode="link",
 		answer=answer,
 		lang=lang,
-		values={"id": (params.get("id") or "")[:40]},
+		values={"id": (params.get("id") or "")[:40], "email": (params.get("email") or "")[:140]},
 		page={"error": error},
 	)
 	return page, chrome
@@ -494,8 +561,8 @@ def _error_page(lang, status, message, back="", label=""):
 		kind=logic.TOKEN,
 		heading=_("Something went wrong") if status >= 500 else _("This page is not available"),
 		message=message,
-		back=back,
-		back_label=label,
+		back=back or f"/{service.route()}?lang={lang}",
+		back_label=label or _("Back to the booking page"),
 	)
 	return page, chrome
 
@@ -505,6 +572,7 @@ def embed_script():
 	response = Response(body, mimetype="text/javascript")
 	for key, value in logic.response_headers(logic.SCRIPT).items():
 		response.headers[key] = value
+	frappe.local.cookie_manager.cookies.clear()  # a response that may be cached sets no cookie
 	return response
 
 
@@ -524,6 +592,7 @@ def dispatch(path):
 	post = method == "POST"
 	params = _params()
 	embed = name == "embed"
+	params["theme"] = logic.clean_theme(params.get("theme"))
 	lang = service.request_language(params.get("lang"), use_cookie=not embed)
 	if name == "list":
 		return route_list(params, lang)
@@ -581,4 +650,5 @@ class BookingPageRenderer(BaseRenderer):
 		for key, value in logic.response_headers(logic.DATA).items():
 			response.headers.setdefault(key, value)
 		response.headers["X-Robots-Tag"] = "noindex, nofollow"
+		frappe.local.cookie_manager.cookies.clear()
 		return response

@@ -30,6 +30,7 @@
 	<div><dt>{{ _("Date and time") }}</dt><dd>{{ view.when }}</dd></div>
 	{% if view.when_business %}<div><dt>{{ _("Time in our time zone") }}</dt><dd>{{ view.when_business }}</dd></div>{% endif %}
 	<div><dt>{{ _("Duration") }}</dt><dd>{{ view.duration }}</dd></div>
+	{% if view.number %}<div><dt>{{ _("Booking number") }}</dt><dd class="fb-number">{{ view.number }}</dd></div>{% endif %}
 	{% if view.place %}<div><dt>{{ _("Place") }}</dt><dd>{{ view.place }}</dd></div>{% endif %}
 	<div><dt>{{ _("Status") }}</dt><dd><span class="fb-badge fb-{{ view.badge }}">{{ view.status_text }}</span></dd></div>
 </dl>
@@ -42,11 +43,22 @@
 {% if page.error %}<div class="fb-alert" role="alert"><p>{{ page.error }}</p></div>{% endif %}
 {% endmacro %}
 
-{% macro credentials(values) %}
-<fieldset class="fb-manual">
-	<legend>{{ _("Enter the details from your e-mail") }}</legend>
-	<div class="fb-field"><label for="fb-id">{{ _("Booking number") }}</label><input id="fb-id" name="id" type="text" maxlength="64" autocomplete="off" data-fb-id value="{{ values.id }}"></div>
-	<div class="fb-field"><label for="fb-t">{{ _("Code from the e-mail") }}</label><input id="fb-t" name="t" type="text" maxlength="64" autocomplete="off" data-fb-token></div>
-</fieldset>
+{% macro credentials() %}
+<input type="hidden" name="id" value="" data-fb-id>
+<input type="hidden" name="t" value="" data-fb-token>
 <input type="hidden" name="do" value="" data-fb-do>
+{% endmacro %}
+
+{% macro newlink_form(route, lang, values, error="") %}
+<section class="fb-nolink" data-fb-nolink aria-labelledby="fb-nl-h">
+	<h2 id="fb-nl-h">{{ _("Need a new link?") }}</h2>
+	<p>{{ _("Enter the e-mail address of the booking. If it has bookings that are still open, we send a new link for each of them.") }}</p>
+	{% if error %}<div class="fb-alert" role="alert"><p>{{ error }}</p></div>{% endif %}
+	<form class="fb-form" method="post" action="{{ route }}/new-link" novalidate>
+		{{ hidden({"lang": lang}) }}
+		<div class="fb-field"><label for="fb-mail">{{ _("E-mail") }}</label><input id="fb-mail" name="email" type="email" required maxlength="140" autocomplete="email" value="{{ values.email }}"></div>
+		<div class="fb-field"><label for="fb-pid">{{ _("Booking number (optional)") }}</label><input id="fb-pid" name="id" type="text" maxlength="40" autocomplete="off" value="{{ values.id }}" data-fb-newlink-id><p class="fb-help">{{ _("It is in your confirmation e-mail, for example abcd-efgh-ijkl.") }}</p></div>
+		<button class="fb-btn fb-primary" type="submit">{{ _("Send a new link") }}</button>
+	</form>
+</section>
 {% endmacro %}
