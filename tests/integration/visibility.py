@@ -46,7 +46,13 @@ def _fixtures():
 		}
 	).insert(ignore_permissions=True)
 	customer = frappe.get_doc(
-		{"doctype": "Customer", "customer_name": f"{PREFIX} Vis Customer", "customer_type": "Company"}
+		{
+			"doctype": "Customer",
+			"customer_name": f"{PREFIX} Vis Customer",
+			"customer_type": "Company",
+			"customer_group": frappe.db.get_value("Customer Group", {"is_group": 0}, "name"),
+			"territory": frappe.db.get_value("Territory", {"is_group": 0}, "name"),
+		}
 	).insert(ignore_permissions=True)
 	unit = insert(
 		"Booking Resource",
@@ -272,14 +278,15 @@ def scenario_vr():
 		and frappe.db.count("Booking Offer") == count,
 		message,
 	)
-	message = _refused(
-		lambda: insert(
-			"Booking Offer",
-			title=f"{PREFIX} vis rental without item",
-			booking_mode="Rental",
-			item="",
-			resources=[{"resource": unit.name}],
-		)
+	message = _refused(  # not `insert`: that helper gives a rental offer of a scenario an Item
+		lambda: frappe.get_doc(
+			{
+				"doctype": "Booking Offer",
+				"title": f"{PREFIX} vis rental without item",
+				"booking_mode": "Rental",
+				"resources": [{"resource": unit.name}],
+			}
+		).insert(ignore_permissions=True)
 	)
 	R.check("vr a rental offer without an Item is refused", message and "needs an Item" in message, message)
 	stock = frappe.get_doc(
