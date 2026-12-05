@@ -62,7 +62,11 @@ def indicator(kind):
 def _button(variable, label, primary, address=""):
 	"""A button; under the main one its address as text: Frappe's text part keeps the words of a link, not its address."""
 	klass = "btn btn-primary" if primary else "btn"
-	shown = f'<p class="text-muted">{escape(address)} {{{{ {variable} }}}}</p>' if address else ""
+	shown = (  # a long address breaks anywhere, so a phone shows no sideways scroll
+		f'<p class="text-muted" style="overflow-wrap:anywhere;word-break:break-word">{escape(address)} {{{{ {variable} }}}}</p>'
+		if address
+		else ""
+	)
 	return (
 		f'{{% if {variable} %}}<p><a class="{klass}" href="{{{{ {variable} }}}}">{escape(label)}</a></p>{shown}'
 		"{% endif %}\n"
