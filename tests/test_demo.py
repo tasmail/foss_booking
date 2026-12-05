@@ -291,4 +291,4 @@ def test_the_rental_demo_is_skipped_without_erpnext_and_webshop_and_says_so():
 	frappe.apps = ["erpnext", "webshop"]
 	assert demo.rentals_available() is True
 	source = (__import__("pathlib").Path(demo.__file__)).read_text()
-	assert "\"rentals_skipped\": not rentals" in source and "if rplan:" in source
+	assert '"rentals_skipped": not rentals' in source and "if rplan:" in source
