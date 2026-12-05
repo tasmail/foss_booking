@@ -566,7 +566,7 @@ def _book(form, embed):
 			event.name,
 			start,
 			booker,
-			resource=form.get("resource") or None,
+			resource=logic.resource_param(form),
 			answers=given,
 			source="Embed" if embed else "Page",
 			end=end,

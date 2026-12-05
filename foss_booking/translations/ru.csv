@@ -734,7 +734,7 @@ Demo data created. The rental products were skipped: they need ERPNext and Websh
 Offer,Услуга
 this offer,эта услуга
 Choose the offer or the item group in every row of Applies to.,Выберите услугу или группу товаров в каждой строке «Применяется к».
-The item {item} already has the booking offer {offer}.,Для товара {item} уже есть предложение записи {offer}.
+The item {item} already has the booking offer {offer}.,У товара {item} уже есть услуга записи {offer}.
 One Item belongs to one Offer only.,Один товар относится только к одной услуге.
 Reply address,Адрес для ответов
 "Replies to the mails of this offer go here. Empty: the contact address of Booking Settings, then the sender address of the site.","Сюда приходят ответы на письма этой услуги. Пусто: контактный адрес из настроек записи, затем адрес отправителя сайта."

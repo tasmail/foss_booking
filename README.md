@@ -53,8 +53,8 @@ For staff:
 
 ## Requirements
 
-Frappe v15. ERPNext is optional (a lead, a customer link and a calendar entry are made when it is installed). No other
-app is needed. Install it from the Apps tab of your site (or `bench get-app` and `bench install-app` on your own
+Frappe v15 and ERPNext v15 (required: the Item of an Offer is an ERPNext Item; installing the app installs ERPNext on the
+site when it is missing). Webshop is optional. Install it from the Apps tab of your site (or `bench get-app` and `bench install-app` on your own
 bench), then open Booking Settings, choose the business time zone and switch Public booking on. Nothing is public
 while that switch is off. "Create demo data" in Booking Settings (a button for a System Manager or a Booking Manager)
 makes a small sample business (it sends no mail); "Remove demo data" deletes it again, and refuses while a real

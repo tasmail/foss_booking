@@ -307,12 +307,8 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 	)
 	mail = content.build_mail(rows, kind, language, values, context)
 	ics = _calendar_file(doc, settings, kind, audience, people, values, mail.body, lang, links, start, end)
-	reply_to = (
-		content.reply_address(
-			frappe.get_cached_doc("Booking Offer", doc.offer).contact_email, settings.contact_email
-		)
-		if audience == content.BOOKER
-		else None
+	reply_to = content.mail_reply_to(
+		audience, frappe.get_cached_doc("Booking Offer", doc.offer).contact_email, settings.contact_email
 	)
 	queued = []
 	for recipient in recipients:

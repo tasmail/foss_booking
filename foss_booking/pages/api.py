@@ -117,7 +117,7 @@ def book():
 		lang = frappe.local.lang
 		picker = service.picker(
 			event,
-			form.get("resource") or None,
+			logic.resource_param(form),
 			form.get("month"),
 			None,
 			form.get("tz"),

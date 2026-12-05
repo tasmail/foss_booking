@@ -162,6 +162,11 @@ def reply_address(offer_address, settings_address):
 	return clean_line(offer_address) or clean_line(settings_address)
 
 
+def mail_reply_to(audience, offer_address, settings_address):
+	"""The Reply-To of a mail: the booker's mails use the reply address chain, the staff mails have none."""
+	return reply_address(offer_address, settings_address) if audience == BOOKER else None
+
+
 def text_values(
 	booker_name,
 	event_title,

@@ -33,6 +33,12 @@ COLUMNS = (
 	("Booking Slot Cell", "specialist", "resource"),
 	("Booking Schedule Scope", "product", "offer"),
 )
+# renamed fields that hold no column of their own (a table field, a field of a Single)
+FIELDS = (
+	("Booking Offer", "specialists", "resources"),
+	("Booking", "specialist_rows", "resource_rows"),
+	("Booking Settings", "notify_specialist", "notify_resource"),
+)
 # (child table, old parentfield, new parentfield)
 PARENTFIELDS = (
 	("Booking Offer Resource", "specialists", "resources"),
@@ -72,38 +78,40 @@ def _no_developer_mode():
 
 
 def _rename(doctype, old, new):
+	"""Rename one record. A DocType whose new name exists already cannot be merged: stop with a clear message (the
+	database is a half-migrated copy; restore the backup). Other records (role, report, chart) are merged."""
 	from frappe.model.rename_doc import rename_doc
 
-	if frappe.db.exists(doctype, old):
-		if frappe.db.exists(doctype, new):  # both exist (a half-made site): the new one is the target
-			rename_doc(
-				doctype,
-				old,
-				new,
-				merge=doctype != "DocType",
-				force=True,
-				show_alert=False,
-				rebuild_search=False,
+	if not frappe.db.exists(doctype, old):
+		return
+	if frappe.db.exists(doctype, new):
+		if doctype == "DocType":
+			frappe.throw(
+				f"Both {old} and {new} exist as DocTypes. Restore the backup made before the update."
 			)
-		else:
-			rename_doc(doctype, old, new, force=True, show_alert=False, rebuild_search=False)
+		rename_doc(doctype, old, new, merge=True, force=True, show_alert=False, rebuild_search=False)
+	else:
+		rename_doc(doctype, old, new, force=True, show_alert=False, rebuild_search=False)
 
 
 def _check_items():
-	"""One Item, one Offer: refuse to go on while two Offers share an Item (the unique key would fail later)."""
+	"""One Item, one Offer: refuse to go on while two Offers share an Item (the unique key would fail later). This
+	runs before anything is written, so a refusal leaves the database as it was."""
 	if not frappe.db.table_exists("Booking Event Type"):
 		return
-	frappe.db.sql("update `tabBooking Event Type` set item = null where item = ''")
 	twice = frappe.db.sql(
 		"""select item, group_concat(name order by name separator ', ') from `tabBooking Event Type`
-		where item is not null group by item having count(*) > 1""",
+		where item is not null and item != '' group by item having count(*) > 1""",
 	)
 	if twice:
 		lines = "; ".join(f"{item}: {names}" for item, names in twice)
 		frappe.throw(
-			"One Item may have only one booking offer. Clear the Item of all but one of these services "
-			f"(Booking Event Type), then run the migration again. {lines}"
+			"One Item may have only one booking offer, but these services (Booking Event Type) share an Item. "
+			"Nothing was changed. Clear the Item of all but one of them in the previous version of the app, "
+			"before updating (this form no longer opens after the update), or in the database "
+			f"(update `tabBooking Event Type` set item = null where name = ...), then migrate again. {lines}"
 		)
+	frappe.db.sql("update `tabBooking Event Type` set item = null where item = ''")
 
 
 def _rename_columns():
@@ -135,9 +143,29 @@ def _rewrite_stored_names():
 		"update tabSingles set field = 'notify_resource' where doctype = 'Booking Settings' and field = 'notify_specialist'"
 	)
 	frappe.db.sql(
-		"update `tabProperty Setter` set field_name = 'resource' where field_name = 'specialist' "
-		"and doc_type like 'Booking%'"
+		"update `tabBooking Calendar Connection` set fail_policy = 'Hide the resource' "
+		"where fail_policy = 'Hide the specialist'"
 	)
+
+
+def _follow_field_renames():
+	"""What `rename_field` does besides the column: saved list filters, columns and sorting of the users, Report
+	Builder reports, Property Setters and `insert_after` of Custom Fields. The settings of the renamed DocTypes move
+	to the new DocType name first."""
+	from frappe.model.utils.rename_field import (
+		update_property_setters,
+		update_reports,
+		update_user_settings,
+		update_users_report_view_settings,
+	)
+
+	for old, new in DOCTYPES:
+		frappe.db.sql("update ignore `__UserSettings` set doctype = %s where doctype = %s", (new, old))
+	for doctype, old, new in (*COLUMNS, *FIELDS):
+		update_reports(doctype, old, new)
+		update_users_report_view_settings(doctype, old, new)
+		update_property_setters(doctype, old, new)
+		update_user_settings(doctype, old, new)
 
 
 def _rewrite_registry():
@@ -154,8 +182,9 @@ def _rewrite_registry():
 
 
 def _rewrite_mail_texts():
-	"""A text of the Booking Settings that still holds the default label line gets the new wording; any other text
-	of the owner is left as it is (`{{ specialist }}` still works there)."""
+	"""In every stored mail text (the owner's edited ones too) the label line `Specialist: {{ specialist }}` of the
+	default texts, in the three languages, becomes `Resource: {{ resource }}` in that language's word. Any other
+	use of `{{ specialist }}` is left as it is (the alias still fills it)."""
 	if not frappe.db.table_exists("Booking Email Text"):
 		return
 	for name, subject, body in frappe.db.sql("select name, subject, body from `tabBooking Email Text`"):
@@ -180,6 +209,7 @@ def execute():
 			_rename(doctype, old, new)
 	_rename_columns()
 	_rewrite_stored_names()
+	_follow_field_renames()
 	_rewrite_registry()
 	_rewrite_mail_texts()
 	frappe.clear_cache()

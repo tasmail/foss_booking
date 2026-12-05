@@ -174,7 +174,7 @@ def unit(kind="Resource", schedule=None):
 
 
 def event(mode="Rental", name="loader", item="L-1"):
-	return types.SimpleNamespace(booking_mode=mode, name=name, item_doctype="Item", item=item)
+	return types.SimpleNamespace(booking_mode=mode, name=name, item=item)
 
 
 def test_only_a_resource_of_a_rental_without_its_own_schedule_asks_the_database(frappe, monkeypatch):

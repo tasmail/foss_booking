@@ -194,7 +194,11 @@ def _service_context(event, lang, embed, params, values=None, error="", errors=N
 	query = {"lang": lang, "theme": logic.clean_theme(params.get("theme"))}
 	resources = service.resources(event, lang)
 	choose = event.assignment == "Customer chooses" and len(resources) > 1
-	chosen = params.get("resource") if params.get("resource") in [x["slug"] for x in resources] else None
+	chosen = (
+		logic.resource_param(params)
+		if logic.resource_param(params) in [x["slug"] for x in resources]
+		else None
+	)
 	if event.assignment == "Customer chooses" and not chosen and resources:
 		chosen = resources[0]["slug"]
 	if event.assignment != "Customer chooses":
@@ -261,7 +265,11 @@ def _rental_context(event, lang, embed, params, values=None, error="", errors=No
 	query = {"lang": lang, "theme": logic.clean_theme(params.get("theme"))}
 	resources = service.resources(event, lang)
 	choose = event.assignment == "Customer chooses" and len(resources) > 1
-	chosen = params.get("resource") if params.get("resource") in [x["slug"] for x in resources] else None
+	chosen = (
+		logic.resource_param(params)
+		if logic.resource_param(params) in [x["slug"] for x in resources]
+		else None
+	)
 	if choose and not chosen:
 		chosen = resources[0]["slug"]
 	path = f"/{service.route()}/{'embed/' if embed else ''}{event.name}"

@@ -3,6 +3,7 @@ the old placeholder of the mail texts still works and the reply address has its 
 
 import json
 import re
+import types
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,7 @@ PATCH = "patches/rename_to_offer_and_resource.py"
 ALLOWED = {
 	"rules.py": ('PLACEHOLDER_ALIASES = {"specialist": "resource"}',),
 	"booking_core/erp.py": ('"event_type": "Public",',),
+	"pages/logic.py": ('OLD_RESOURCE_PARAM = "specialist"', "the old `specialist`", "OLD_RESOURCE_PARAM"),
 }
 
 
@@ -166,3 +168,198 @@ def test_the_offer_has_the_reply_address_field_and_a_unique_item_link():
 		encoding="utf-8"
 	)
 	assert "self.check_item_unique()" in source
+
+
+# --- the patch body, with a fake database -------------------------------------------------------------------
+
+
+class FakeDb:
+	def __init__(self, tables=(), columns=(), indexes=(), existing=(), duplicates=()):
+		self.tables, self.columns, self.indexes = set(tables), set(columns), set(indexes)
+		self.existing, self.duplicates = set(existing), list(duplicates)
+		self.sqls, self.ddl, self.globals = [], [], {}
+
+	def table_exists(self, doctype):
+		return doctype in self.tables
+
+	def has_column(self, doctype, column):
+		return (doctype, column) in self.columns
+
+	def exists(self, doctype, name):
+		return (doctype, name) in self.existing
+
+	def sql(self, query, values=None):
+		self.sqls.append((" ".join(query.split()), values))
+		if "group by item having" in query:
+			return self.duplicates
+		if "information_schema.statistics" in query:
+			return [(1,)] if values[1] in self.indexes else []
+		return []
+
+	def sql_ddl(self, query):
+		self.ddl.append(query)
+
+	def commit(self):
+		pass
+
+	def get_value(self, *args, **kwargs):
+		return None
+
+	def set_global(self, key, value):
+		self.globals[key] = value
+
+
+@pytest.fixture
+def fake(frappe, monkeypatch):
+	db = FakeDb()
+	monkeypatch.setattr(frappe, "db", db)
+	monkeypatch.setattr(frappe, "conf", types.SimpleNamespace(get=lambda key: None), raising=False)
+	monkeypatch.setattr(frappe, "clear_cache", lambda *a, **k: None, raising=False)
+	monkeypatch.setattr(
+		frappe,
+		"throw",
+		lambda message, exc=None: (_ for _ in ()).throw((exc or frappe.ValidationError)(message)),
+	)
+	return db
+
+
+def writes(db):
+	return [q for q, _ in db.sqls if q.startswith(("update", "delete", "insert"))]
+
+
+def test_two_offers_with_one_item_stop_the_patch_before_anything_is_written(fake, frappe, monkeypatch):
+	fake.tables = {"Booking Event Type"}
+	fake.duplicates = [("CRANE", "crane-a, crane-b")]
+	renamed = []
+	monkeypatch.setattr(patch, "_rename", lambda *args: renamed.append(args))
+	with pytest.raises(frappe.ValidationError) as caught:
+		patch.execute()
+	assert "crane-a, crane-b" in str(caught.value) and "Nothing was changed" in str(caught.value)
+	assert "previous version" in str(caught.value) and "in the database" in str(caught.value)
+	assert renamed == [] and writes(fake) == []
+	fake.duplicates = []
+	patch._check_items()
+	assert any("set item = null where item = ''" in q for q in writes(fake))
+	fake.tables = set()
+	fake.sqls.clear()
+	patch._check_items()
+	assert fake.sqls == []  # a site that never had the old table
+
+
+def test_the_patch_renames_the_doctypes_first_then_the_records_then_the_columns(fake, monkeypatch):
+	order = []
+	monkeypatch.setattr(patch, "_check_items", lambda: order.append("check"))
+	monkeypatch.setattr(patch, "_rename", lambda doctype, old, new: order.append((doctype, new)))
+	for name in ("_rename_columns", "_rewrite_stored_names", "_follow_field_renames", "_rewrite_registry"):
+		monkeypatch.setattr(patch, name, lambda name=name: order.append(name))
+	monkeypatch.setattr(patch, "_rewrite_mail_texts", lambda: order.append("_rewrite_mail_texts"))
+	patch.execute()
+	assert order[0] == "check"
+	assert [x for x in order if isinstance(x, tuple)][:6] == [("DocType", new) for _o, new in patch.DOCTYPES]
+	assert order.index(("Role", "Booking Resource")) < order.index("_rename_columns")
+	assert order[-4:] == [
+		"_rewrite_stored_names",
+		"_follow_field_renames",
+		"_rewrite_registry",
+		"_rewrite_mail_texts",
+	]
+
+
+def test_the_stored_names_are_rewritten_in_the_right_direction(fake):
+	patch._rewrite_stored_names()
+	text = " ".join(q for q, _ in fake.sqls)
+	assert "set scope_type = 'Offer' where scope_type = 'Product'" in text
+	assert "set fail_policy = 'Hide the resource' where fail_policy = 'Hide the specialist'" in text
+	assert "set field = 'notify_resource'" in text and "field = 'notify_specialist'" in text
+	pairs = [v for q, v in fake.sqls if "set parentfield" in q]
+	assert pairs == [("resources", "specialists"), ("resource_rows", "specialist_rows")]
+
+
+def test_a_column_is_renamed_only_when_the_old_one_is_there_and_the_new_one_is_not(fake):
+	fake.tables = {"Booking", "Booking Slot Cell"}
+	fake.columns = {("Booking", "event_type"), ("Booking", "specialist"), ("Booking Slot Cell", "specialist")}
+	fake.columns.add(("Booking Slot Cell", "resource"))  # done before
+	fake.indexes = {"event_type_start_utc_index"}
+	patch._rename_columns()
+	assert fake.ddl == [
+		"alter table `tabBooking` rename column `event_type` to `offer`",
+		"alter table `tabBooking` rename column `specialist` to `resource`",
+		"alter table `tabBooking` drop index `event_type_start_utc_index`",
+	]
+
+
+def test_a_doctype_that_exists_under_both_names_is_refused_and_a_record_is_merged(fake, frappe, monkeypatch):
+	calls = []
+	module = types.ModuleType("frappe.model.rename_doc")
+	module.rename_doc = lambda *args, **kwargs: calls.append((args, kwargs))
+	monkeypatch.setitem(__import__("sys").modules, "frappe.model.rename_doc", module)
+	fake.existing = {
+		("DocType", "Booking Event Type"),
+		("DocType", "Booking Offer"),
+		("Role", "A"),
+		("Role", "B"),
+	}
+	with pytest.raises(frappe.ValidationError):
+		patch._rename("DocType", "Booking Event Type", "Booking Offer")
+	patch._rename("Role", "A", "B")
+	assert calls[0][1]["merge"] is True
+	fake.existing = {("Role", "A")}
+	patch._rename("Role", "A", "B")
+	assert "merge" not in calls[1][1]
+	patch._rename("Role", "Gone", "B")
+	assert len(calls) == 2
+
+
+def test_the_user_settings_reports_and_property_setters_follow_every_renamed_field(fake, monkeypatch):
+	import sys
+
+	seen = []
+	module = types.ModuleType("frappe.model.utils.rename_field")
+	for name in (
+		"update_reports",
+		"update_users_report_view_settings",
+		"update_property_setters",
+		"update_user_settings",
+	):
+		setattr(module, name, lambda d, o, n, name=name: seen.append((name, d, o, n)))
+	monkeypatch.setitem(sys.modules, "frappe.model.utils.rename_field", module)
+	patch._follow_field_renames()
+	pairs = {(d, o, n) for _name, d, o, n in seen}
+	assert pairs == set(patch.COLUMNS) | set(patch.FIELDS)
+	assert {name for name, *_ in seen} == {
+		"update_reports",
+		"update_users_report_view_settings",
+		"update_property_setters",
+		"update_user_settings",
+	}
+	moved = [v for q, v in fake.sqls if "update ignore `__UserSettings`" in q]
+	assert moved[0] == ("Booking Offer Resource", "Booking Event Type Specialist")
+
+
+def test_the_mail_label_rewrite_and_the_demo_registry(fake, monkeypatch):
+	fake.tables = {"Booking Email Text"}
+	rows = [("a", "S", "x\nSpecialist: {{ specialist }}."), ("b", "S", "own {{ specialist }}")]
+	monkeypatch.setattr(fake, "sql", lambda query, values=None: rows)
+	saved = {}
+	monkeypatch.setattr(
+		patch.frappe.db, "set_value", lambda *a, **k: saved.update({a[1]: a[2]}), raising=False
+	)
+	patch._rewrite_mail_texts()
+	assert saved == {"a": {"body": "x\nResource: {{ resource }}."}}
+
+
+def test_the_booker_mail_replies_to_the_offer_address_first(frappe):
+	assert content.mail_reply_to(content.BOOKER, "o@example.com", "s@example.com") == "o@example.com"
+	assert content.mail_reply_to(content.BOOKER, "", "s@example.com") == "s@example.com"
+	assert content.mail_reply_to(content.STAFF, "o@example.com", "s@example.com") is None
+	source = (PACKAGE / "notify/send.py").read_text(encoding="utf-8")
+	assert 'frappe.get_cached_doc("Booking Offer", doc.offer).contact_email, settings.contact_email' in source
+	assert "reply_to = content.mail_reply_to(" in source
+
+
+def test_an_old_link_or_form_with_the_old_resource_name_still_preselects(frappe):
+	from foss_booking.pages import logic
+
+	assert logic.resource_param({"resource": "a", "specialist": "b"}) == "a"
+	assert logic.resource_param({"specialist": "b"}) == "b"
+	assert logic.resource_param({}) is None
