@@ -16,9 +16,7 @@ from frappe import _
 LANGUAGES = ("uk", "ru", "en")
 MSG_EXISTS = "A service, a resource or a schedule named {name} already exists. The demo data was not created."
 MSG_IN_USE = "Real bookings or orders use the demo services, resources or rental products. The demo data was not removed."
-MSG_NO_ZONE = (
-	"Choose the business time zone in Booking Settings first."  # the demo never sets it (the owner's choice)
-)
+MSG_NO_ZONE = "Choose the business time zone in Booking Settings first."  # the demo never sets it
 MSG_NO_RENTALS = "Demo data created. The rental products were not created: they need the Webshop app, which is not installed on this site."
 MARK = "[foss_booking:demo]"  # the staff note of every demo booking
 REGISTRY = "foss_booking_demo"
@@ -885,10 +883,8 @@ def _delete_unless_used(doctype, name):
 	size = len(log)
 	try:
 		frappe.delete_doc(doctype, name, ignore_permissions=True, delete_permanently=True)
-	except frappe.LinkExistsError:
-		del log[
-			size:
-		]  # the refusal is the expected answer, not a message for the person who removes the demo
+	except frappe.LinkExistsError:  # the expected answer, not a message for the person who removes the demo
+		del log[size:]
 
 
 def _forget(reg, bookings):
