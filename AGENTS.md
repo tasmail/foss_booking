@@ -87,9 +87,14 @@ merge of that head only, and a deploy only on the owner's explicit command. Each
 - Every customer-visible string is a translatable string with an entry in `foss_booking/translations/uk.csv` and `foss_booking/translations/ru.csv`
   (a test checks the coverage). Customer texts carry no technical details.
 - No time estimates in any document. No AI attribution or session links anywhere.
-- Never override core DocTypes or whitelisted methods; never store local wall-clock time without its zone (see the plan,
-  section 2.2); no secret in logs. Target state (PR6): the one exception is the guard of the Webshop `place_order` and `request_for_quotation` (and the
-  `templates/includes/cart/place_order.html` override), so that a rental cart cannot skip the owner's approval.
+- Never override core DocTypes or whitelisted methods, with one required exception (PR6): `hooks.py` `override_whitelisted_methods` maps
+  Webshop's `webshop.webshop.shopping_cart.cart.place_order` and `webshop.webshop.shopping_cart.cart.request_for_quotation` to guards in
+  `foss_booking/shop.py`. Without the guard a direct `place_order` with a rental cart creates and submits a Sales Order and confirms the
+  Booking with no owner approval (prototype P12). Each guard is itself decorated `@frappe.whitelist()` (otherwise Frappe answers 403 "not
+  whitelisted"), refuses a cart with rental lines (`place_order`) or turns it into the rental request (`request_for_quotation`), calls the
+  original for any other cart, and has an integration test of the direct POST. The `templates/includes/cart/place_order.html` override goes
+  with it.
+- Never store local wall-clock time without its zone (see the plan, section 2.2); no secret in logs.
 - Unit tests of pure logic run without Frappe (the stub in `tests/conftest.py`); integration checks run on a site of the dev
   bench of `tasmail/erpnext-infra`.
 
