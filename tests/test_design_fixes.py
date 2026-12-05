@@ -87,18 +87,11 @@ def test_the_load_report_opens_on_the_last_two_weeks():
 	assert "add_days(frappe.datetime.get_today(), -13)" in js
 
 
-def test_the_demo_confirmation_says_what_a_live_site_loses():
+def test_the_demo_confirmation_says_what_a_live_site_gets_and_that_its_look_stays():
 	js = (PACKAGE / "online_booking/doctype/booking_settings/booking_settings.js").read_text()
-	for word in (
-		"business name",
-		"brand colour",
-		"consent text",
-		"footer",
-		"contact e-mail",
-		"default language",
-	):
-		assert word in js
-	assert "three bookable services" in js
+	assert "three bookable services" in js and "pictures and prices" in js
+	assert "The name, look, language and contacts of the site are not changed" in js
+	assert "overwrites" not in js
 
 
 def test_the_force_argument_never_raises():
