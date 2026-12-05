@@ -345,9 +345,10 @@ def _rental_checks(R, demo, service):
 	)
 	_picture_checks(R, demo, web, "da")
 	units = frappe.get_all("Item", filters={"item_code": ["like", "D-DEMO-%"]}, pluck="stock_uom")
+	hour = "Hour" if frappe.db.exists("UOM", "Hour") else "Nos"  # a site without ERPNext's setup has no Hour
 	R.check(
-		"da on an English site the cranes count in the existing Hour unit, which the demo does not register",
-		units == ["Hour"] * 3 and "UOM" not in names,
+		"da on an English site the cranes count in the existing Hour unit (else Nos), which the demo does not register",
+		units == [hour] * 3 and "UOM" not in names,
 		(units, names.get("UOM")),
 	)
 	units = frappe.db.count("Booking Resource", {"slug": ["like", "d-crane-%"], "kind": "Resource"})
@@ -498,7 +499,11 @@ def _rental_language(R, demo):
 		"dr the cranes count in Година; the demo made it (with 1 Година = 1 Hour) only when the site lacked it",
 		{i.stock_uom for i in items} == {unit}
 		and (("UOM" in names) == (not had_unit))
-		and (had_unit or [(c.to_uom, c.value) for c in conversion] == [("Hour", 1)]),
+		and (
+			had_unit
+			or not (frappe.db.exists("UOM", "Hour") and frappe.db.exists("UOM Category", "Time"))
+			or [(c.to_uom, c.value) for c in conversion] == [("Hour", 1)]
+		),
 		(items, names.get("UOM"), conversion),
 	)
 	_picture_checks(R, demo, web, "dr")
