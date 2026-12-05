@@ -719,7 +719,6 @@ A rental request whose e-mail is confirmed and that waits for the owner: the mom
 Waiting for your decision until {0},Ожидает вашего решения до {0}
 Decide by ({0}),Решение до ({0})
 This request has expired: the time to decide on it is over.,Этот запрос утратил силу: время на решение истекло.
-Request this machine,Подать запрос на эту технику
 "Demo data created. The rental products were not created: they need the Webshop app, which is not installed on this site.","Демо-данные созданы. Товары для аренды не созданы: нужно приложение Webshop, которое не установлено на этом сайте."
 Offer,Услуга
 this offer,эта услуга
@@ -760,3 +759,13 @@ The booking offer {0} was made.,Услуга записи {0} создана.
 From quotation,Из коммерческого предложения
 Order line,Строка заказа
 Row {row}: {item} is rented for a period: choose the period on the product page.,Строка {row}: {item} арендуется на период: выберите период на странице товара.
+A rental cannot be ordered directly: send the rental request.,Аренду нельзя заказать напрямую: отправьте запрос на аренду.
+This product cannot be rented online.,Этот товар нельзя арендовать онлайн.
+Row {row}: the period of {item} is no longer available. Choose another period on the product page.,Строка {row}: период для {item} уже недоступен. Выберите другой период на странице товара.
+This period is not available. Please choose another period.,Этот период недоступен. Выберите другой период.
+Row {row}: the rental request has expired and the customer was told; it cannot be approved any more. Make a new quotation.,"Строка {row}: срок запроса на аренду истёк, клиент уведомлён; его уже нельзя подтвердить. Создайте новое коммерческое предложение."
+Log in to send a rental request.,"Войдите, чтобы отправить запрос на аренду."
+Add the period to the cart,Добавить период в корзину
+Request expired,Срок запроса истёк
+Send rental request,Отправить запрос на аренду
+This period is no longer held for you.,Этот период больше не удерживается для вас.

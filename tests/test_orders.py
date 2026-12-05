@@ -116,18 +116,22 @@ def test_the_booking_keeps_the_links_of_its_order_line():
 
 
 def test_the_hooks_of_quotation_and_sales_order():
+	from foss_booking import hooks as app_hooks
+
 	hooks = read("hooks.py")
-	for event, target in (
-		("before_validate", "orders.before_validate"),
-		("before_save", "orders.hold_lines"),
-		("before_submit", "orders.hold_lines"),
-		("on_submit", "orders.on_submit"),
-		("on_cancel", "orders.release_all"),
-		("on_trash", "orders.release_all"),
-		("on_update_after_submit", "orders.after_submit_change"),
-	):
-		assert f'"{event}": "foss_booking.{target}"' in hooks
-	assert 'for doctype in ("Quotation", "Sales Order")' in hooks
+	for doctype in ("Quotation", "Sales Order"):
+		events = app_hooks.doc_events[doctype]
+		for event, target in (
+			("before_validate", "orders.before_validate"),
+			("before_save", "orders.hold_lines"),
+			("before_submit", "orders.hold_lines"),
+			("on_submit", "orders.on_submit"),
+			("on_cancel", "orders.release_all"),
+			("on_trash", "orders.release_all"),
+			("on_update_after_submit", "orders.after_submit_change"),
+		):
+			found = events[event] if isinstance(events[event], list) else [events[event]]
+			assert found[0] == f"foss_booking.{target}", (doctype, event)  # the shop's hooks run after these
 	assert "ignore_links_on_delete" not in hooks  # Frappe keeps protecting everything a Booking links to
 	assert '"foss_booking.orders.clear_item_offers"' in hooks
 	assert (

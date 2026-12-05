@@ -1,0 +1,1144 @@
+"""PR6: the rental through the Webshop cart, sent as a request (`foss_booking/shop.py`), on a site with Webshop.
+
+ka the product page: the period picker in place of "Add to Cart" (the page contract of `qa_verify`), not on a plain product;
+kb the quote of a period (guest), a refused period, a product that is not rented;
+kc add to cart: the line with its period, the hours as quantity, the hold; the cart page; a guest is refused;
+kd a second period replaces the line (K13); the grid "Add to Cart" of a rental Item is refused; qty and notes changes;
+ke the request: a mixed cart (K10) is ONE submitted Quotation also with "save as draft", valid for the decision time,
+	the holds wait for the owner, the customer and the owner are mailed; no deadline when the time is 0 (K16);
+kf the owner approves (Sales Order submit confirms, the customer is mailed); a request that expired is told and cannot
+	be approved;
+kg the owner declines (Set as Lost); the customer cancels a waiting request from the manage link of the mail;
+kh an emptied cart is deleted and releases its hold; a removed line releases its hold;
+ki the direct POST of Webshop's place_order is refused (403) with checkout off and on, no Sales Order, the cart intact;
+	request_for_quotation over HTTP; a plain cart reaches Webshop's own methods; a taken period is HTTP 409;
+kj two customers race for the same period: one wins, the other gets 409;
+kk a hold that ran out in the cart: the cart says so; the request holds it again, or refuses when it is taken.
+Everything is named `ZZ ...`, the settings are put back and the data removed at the end. Needs ERPNext and Webshop.
+"""
+
+import multiprocessing
+import re
+import secrets
+import time
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import frappe
+from common import connect, local_slot
+
+R = N = SITE = SITES = None
+ZONE = ZoneInfo("Europe/Kyiv")
+CRANE, HALL, NUT = "ZZ-SHOP-CRANE", "ZZ-SHOP-HALL", "ZZ-SHOP-NUT"
+ITEMS = (CRANE, HALL, NUT)
+USERS = ("zz-shop-a@example.com", "zz-shop-b@example.com")
+OWNER = "zz-shop-owner@example.com"
+PRICES = "ZZ Shop Prices"
+GATEWAY = "ZZ Shop Gateway"
+PASSWORDS = {}
+BOOKING_SETTINGS = {
+	"enabled": 1,
+	"business_time_zone": "Europe/Kyiv",
+	"hold_minutes_unpaid": 15,
+	"owner_decision_hours": 48,
+	"contact_email": OWNER,
+	"rental_open_requests_per_product": 0,
+	"max_mails_per_recipient_per_day": 0,
+}
+SHOP_SETTINGS = (
+	"enabled",
+	"company",
+	"price_list",
+	"default_customer_group",
+	"show_price",
+	"show_price_in_quotation",
+	"hide_price_for_guest",
+	"enable_checkout",
+	"save_quotations_as_draft",
+	"payment_gateway_account",
+)
+SAVED = {}
+
+
+def bind(report, names, site, sites_path):
+	global R, N, SITE, SITES
+	R, N, SITE, SITES = report, names, site, sites_path
+
+
+# --- fixtures ----------------------------------------------------------------------------------------------------
+
+
+def _single(doctype, values):
+	for key, value in values.items():
+		frappe.db.set_single_value(doctype, key, value)
+	frappe.db.commit()
+	frappe.clear_cache(doctype=doctype)
+
+
+def shop(**values):
+	_single("Webshop Settings", values)
+
+
+def booking_settings(**values):
+	_single("Booking Settings", values)
+
+
+def _user(email, title):
+	if not frappe.db.exists("User", email):
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": title,
+				"user_type": "Website User",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Customer"}],
+			}
+		).insert(ignore_permissions=True)
+	PASSWORDS[email] = secrets.token_urlsafe(18)  # throw-away, only in this process
+	from frappe.utils.password import update_password
+
+	update_password(email, PASSWORDS[email])
+
+
+def fixtures():
+	"""The settings of the test (the old values are kept and put back), a price list, a crane (two units, round robin)
+	and a hall (one unit) rented by the hour, a plain product, their Website Items and two shop customers."""
+	from webshop.webshop.doctype.website_item.website_item import make_website_item
+
+	frappe.set_user("Administrator")
+	settings = frappe.get_doc("Booking Settings")
+	SAVED["booking"] = {key: settings.get(key) for key in BOOKING_SETTINGS}
+	cart = frappe.get_doc("Webshop Settings")
+	SAVED["shop"] = {key: cart.get(key) for key in SHOP_SETTINGS}
+	company = frappe.defaults.get_global_default("company")
+	currency = frappe.db.get_value("Company", company, "default_currency")
+	if not frappe.db.exists("Price List", PRICES):
+		frappe.get_doc(
+			{
+				"doctype": "Price List",
+				"price_list_name": PRICES,
+				"currency": currency,
+				"selling": 1,
+				"enabled": 1,
+			}
+		).insert(ignore_permissions=True)
+	booking_settings(**BOOKING_SETTINGS)
+	shop(
+		enabled=1,
+		company=company,
+		price_list=PRICES,
+		default_customer_group=frappe.get_all(
+			"Customer Group", filters={"is_group": 0}, pluck="name", limit=1
+		)[0],
+		show_price=1,
+		show_price_in_quotation=1,
+		hide_price_for_guest=0,
+		enable_checkout=0,
+		save_quotations_as_draft=0,
+		payment_gateway_account="",
+	)
+	for code, rate, uom in ((CRANE, 100, "Hour"), (HALL, 50, "Hour"), (NUT, 7, "Nos")):
+		if not frappe.db.exists("Item", code):
+			item = frappe.get_doc(
+				{
+					"doctype": "Item",
+					"item_code": code,
+					"item_name": code.replace("-", " ").title(),
+					"item_group": "Services",
+					"stock_uom": uom,
+					"is_stock_item": 0,
+					"description": f"<div>{code} for the shop test</div>",
+				}
+			).insert(ignore_permissions=True)
+			frappe.get_doc(
+				{"doctype": "Item Price", "item_code": code, "price_list": PRICES, "price_list_rate": rate}
+			).insert(ignore_permissions=True)
+			web = make_website_item(item, save=False)
+			web.update({"published": 1, "web_item_name": item.item_name, "website_warehouse": None})
+			web.insert(ignore_permissions=True)
+	units = {}
+	for title in ("ZZ Shop Crane 1", "ZZ Shop Crane 2", "ZZ Shop Hall"):
+		units[title] = frappe.db.get_value("Booking Resource", {"title": title}) or (
+			frappe.get_doc({"doctype": "Booking Resource", "title": title, "kind": "Resource", "capacity": 1})
+			.insert(ignore_permissions=True)
+			.name
+		)
+	offers = {}
+	for title, item, people, mode in (
+		("ZZ Shop Crane", CRANE, ["ZZ Shop Crane 1", "ZZ Shop Crane 2"], "Round robin"),
+		("ZZ Shop Hall", HALL, ["ZZ Shop Hall"], "Customer chooses"),
+	):
+		offers[item] = frappe.db.get_value("Booking Offer", {"title": title}) or (
+			frappe.get_doc(
+				{
+					"doctype": "Booking Offer",
+					"title": title,
+					"is_published": 1,
+					"booking_mode": "Rental",
+					"assignment": mode,
+					"slot_step_minutes": 60,
+					"rental_min_hours": 2,
+					"min_notice_minutes": 0,
+					"horizon_days": 700,
+					"item": item,
+					"resources": [{"resource": units[p]} for p in people],
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+	for email, title in zip(USERS, ("ZZ Shop A", "ZZ Shop B"), strict=True):
+		_user(email, title)
+	frappe.db.commit()
+	frappe.cache().delete_value("foss_booking:item_offers")
+	from frappe.website.utils import clear_website_cache
+
+	clear_website_cache()
+	return units, offers
+
+
+def _gateway():
+	"""A test Payment Gateway Account (Webshop checkout needs one, or every login breaks)."""
+	if not frappe.db.exists("Payment Gateway", GATEWAY):
+		frappe.get_doc({"doctype": "Payment Gateway", "gateway": GATEWAY}).insert(ignore_permissions=True)
+	name = frappe.db.get_value("Payment Gateway Account", {"payment_gateway": GATEWAY})
+	if not name:
+		company = frappe.defaults.get_global_default("company")
+		account = frappe.get_all(
+			"Account",
+			filters={"company": company, "account_type": "Cash", "is_group": 0},
+			pluck="name",
+			limit=1,
+		)[0]
+		name = (
+			frappe.get_doc(
+				{
+					"doctype": "Payment Gateway Account",
+					"payment_gateway": GATEWAY,
+					"payment_account": account,
+					"currency": frappe.db.get_value("Account", account, "account_currency"),
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+	frappe.db.commit()
+	return name
+
+
+def teardown():
+	from foss_booking.booking_core import cells
+
+	frappe.db.rollback()
+	frappe.set_user("Administrator")
+	customers = set(frappe.get_all("Portal User", filters={"user": ["in", USERS]}, pluck="parent"))
+	quotations = set(frappe.get_all("Quotation Item", filters={"item_code": ["in", ITEMS]}, pluck="parent"))
+	quotations |= set(
+		frappe.get_all("Quotation", filters={"party_name": ["in", list(customers) or [""]]}, pluck="name")
+	)
+	orders = set(frappe.get_all("Sales Order Item", filters={"item_code": ["in", ITEMS]}, pluck="parent"))
+	for doctype, names in (("Sales Order", orders), ("Quotation", quotations)):
+		for name in sorted(names, reverse=True):
+			doc = frappe.get_doc(doctype, name)
+			if doc.docstatus == 1:
+				doc.cancel()
+			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
+	offers = frappe.get_all("Booking Offer", filters={"title": ["like", "ZZ Shop%"]}, pluck="name")
+	bookings = frappe.get_all("Booking", filters={"offer": ["in", offers or [""]]}, pluck="name")
+	for name in bookings:
+		cells.delete_cells([name])
+		frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
+	for queue in frappe.get_all(
+		"Email Queue",
+		filters={"reference_doctype": "Booking", "reference_name": ["in", bookings or [""]]},
+		pluck="name",
+	):
+		frappe.delete_doc("Email Queue", queue, force=True, ignore_permissions=True)
+	for name in offers:
+		frappe.delete_doc("Booking Offer", name, force=True, ignore_permissions=True)
+	for name in frappe.get_all("Booking Resource", filters={"title": ["like", "ZZ Shop%"]}, pluck="name"):
+		frappe.delete_doc("Booking Resource", name, force=True, ignore_permissions=True)
+	for code in ITEMS:
+		for doctype in ("Website Item", "Item Price"):
+			for row in frappe.get_all(doctype, filters={"item_code": code}, pluck="name"):
+				frappe.delete_doc(doctype, row, force=True, ignore_permissions=True)
+		if frappe.db.exists("Item", code):
+			frappe.delete_doc("Item", code, force=True, ignore_permissions=True)
+	for customer in customers:
+		for link in frappe.get_all(
+			"Dynamic Link",
+			filters={"link_doctype": "Customer", "link_name": customer},
+			fields=["parenttype", "parent"],
+		):
+			if link.parenttype in ("Contact", "Address") and frappe.db.exists(link.parenttype, link.parent):
+				frappe.delete_doc(link.parenttype, link.parent, force=True, ignore_permissions=True)
+		frappe.delete_doc("Customer", customer, force=True, ignore_permissions=True)
+	for email in USERS:
+		for contact in frappe.get_all("Contact", filters={"email_id": email}, pluck="name"):
+			frappe.delete_doc("Contact", contact, force=True, ignore_permissions=True)
+		if frappe.db.exists("User", email):
+			frappe.delete_doc("User", email, force=True, ignore_permissions=True)
+	if "shop" in SAVED:
+		shop(**SAVED.pop("shop"))
+	if "booking" in SAVED:
+		booking_settings(**SAVED.pop("booking"))
+	for name in frappe.get_all("Payment Gateway Account", filters={"payment_gateway": GATEWAY}, pluck="name"):
+		frappe.delete_doc("Payment Gateway Account", name, force=True, ignore_permissions=True)
+	if frappe.db.exists("Payment Gateway", GATEWAY):
+		frappe.delete_doc("Payment Gateway", GATEWAY, force=True, ignore_permissions=True)
+	if frappe.db.exists("Price List", PRICES):
+		frappe.delete_doc("Price List", PRICES, force=True, ignore_permissions=True)
+	frappe.db.commit()
+	frappe.cache().delete_value("foss_booking:item_offers")
+	frappe.clear_cache()
+
+
+def guarded(function):
+	def run():
+		if not {"erpnext", "webshop"} <= set(frappe.get_installed_apps()):
+			R.check(f"{function.__name__}: needs ERPNext and Webshop", True, "skipped")
+			return
+		teardown()
+		try:
+			function()
+		finally:
+			teardown()
+
+	run.__name__ = function.__name__
+	return run
+
+
+# --- helpers -----------------------------------------------------------------------------------------------------
+
+
+def period(start, end):
+	"""The four picker fields of `[start, end)` (aware instants), in the business zone."""
+	s, e = start.astimezone(ZONE), end.astimezone(ZONE)
+	return {
+		"start_date": s.date().isoformat(),
+		"start_time": f"{s:%H:%M}",
+		"end_date": e.date().isoformat(),
+		"end_time": f"{e:%H:%M}",
+	}
+
+
+def as_user(user, function, *args, **kwargs):
+	"""Call as the shop customer `user` (English answers), then back to the Administrator."""
+	frappe.set_user(user)
+	frappe.local.lang = "en"
+	try:
+		return function(*args, **kwargs)
+	finally:
+		frappe.set_user("Administrator")
+
+
+def add(user, item, start, end):
+	from foss_booking import shop as app
+
+	result = as_user(user, app.add_to_cart, item, **period(start, end))
+	frappe.db.commit()
+	return result
+
+
+def refusal(call):
+	try:
+		call()
+	except Exception as error:  # noqa: BLE001 - the kind is what is checked
+		frappe.db.rollback()
+		frappe.clear_messages()
+		return type(error).__name__, getattr(error, "http_status_code", 0), str(error)
+	return None
+
+
+def cart_of(user):
+	rows = frappe.get_all(
+		"Quotation",
+		filters={"contact_email": user, "order_type": "Shopping Cart", "docstatus": 0},
+		pluck="name",
+	)
+	return frappe.get_doc("Quotation", rows[0]) if rows else None
+
+
+def booking(name):
+	return frappe.db.get_value("Booking", name, ["*"], as_dict=True) if name else None
+
+
+def cells(name):
+	return frappe.db.count("Booking Slot Cell", {"booking": name})
+
+
+def line(doc, item):
+	return next((row for row in doc.items if row.item_code == item), None)
+
+
+def mails(address, bookings):
+	"""The subjects of the Email Queue rows to `address` about these Bookings."""
+	import email
+	from email import policy
+
+	rows = frappe.db.sql(
+		"""select q.message from `tabEmail Queue` q join `tabEmail Queue Recipient` r on r.parent = q.name
+		where r.recipient = %s and q.reference_doctype = 'Booking' and q.reference_name in %s order by q.creation""",
+		(address, tuple(bookings) or ("",)),
+	)
+	return [str(email.message_from_string(message, policy=policy.SMTP)["Subject"]) for (message,) in rows]
+
+
+def mail_text(address, booking_name):
+	import email
+	from email import policy
+
+	rows = frappe.db.sql(
+		"""select q.message from `tabEmail Queue` q join `tabEmail Queue Recipient` r on r.parent = q.name
+		where r.recipient = %s and q.reference_name = %s order by q.creation desc limit 1""",
+		(address, booking_name),
+	)
+	if not rows:
+		return ""
+	msg = email.message_from_string(rows[0][0], policy=policy.SMTP)
+	return msg.get_body(("plain",)).get_content()
+
+
+def send_request(user):
+	"""The cart page's "Send rental request": Webshop's `request_for_quotation`, answered by the guard."""
+	from foss_booking import shop as app
+
+	name = as_user(user, app.request_for_quotation)
+	frappe.db.commit()
+	return frappe.get_doc("Quotation", name)
+
+
+def now_db():
+	return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+# --- ka: the product page ----------------------------------------------------------------------------------------
+
+
+def _inner(body, attribute):
+	start = re.search(
+		rf"<([a-z][a-z0-9-]*)\b[^>]*\s{re.escape(attribute)}(?=[\s=/>])[^>]*>", body, re.IGNORECASE
+	)
+	if not start:
+		return None
+	depth = 1
+	for tag in re.finditer(rf"<(/?){start.group(1)}\b[^>]*>", body[start.end() :], re.IGNORECASE):
+		depth += -1 if tag.group(1) else 1
+		if depth == 0:
+			return body[start.end() : start.end() + tag.start()]
+	return None
+
+
+MONEY = re.compile(r"[$€£₴₽]\s?\d|\d[\d\s.,  ]*\s?(?:[$€£₴₽]|\b(?:UAH|USD|EUR)\b)")
+
+
+@guarded
+def scenario_ka():
+	import m4
+
+	fixtures()
+	m4.start_server()
+	route = frappe.db.get_value("Website Item", {"item_code": CRANE}, "route")
+	page = m4.http_call("GET", f"/{route}")
+	body = page.text
+	picker = _inner(body, "data-fb-rental-picker")
+	quote = _inner(picker or "", "data-fb-quote")
+	R.check(
+		"ka the rental product page has the period picker with an empty quote and no price of its own",
+		page.status == 200
+		and picker is not None
+		and quote == ""
+		and not MONEY.search(re.sub(r"<[^>]+>", " ", picker.replace(quote, "", 1))),
+		(page.status, picker is not None, quote),
+	)
+	R.check(
+		"ka ... start and end with date and time, the button, no frame, no old widget, the shop's price once",
+		all(f'name="{n}"' in picker for n in ("start_date", "start_time", "end_date", "end_time"))
+		and "data-fb-add" in picker
+		and "<iframe" not in body
+		and "data-foss-rental" not in body
+		and len(re.findall(r'\bclass="product-price"', body)) == 1
+		and ".btn-add-to-cart{display:none" in body
+		and "/assets/foss_booking/js/rental_picker.js" in body,
+		len(re.findall(r'\bclass="product-price"', body)),
+	)
+	R.check(
+		"ka the picker stands right under the shop's price, before the description",
+		body.index('class="product-price"')
+		< body.index("data-fb-rental-picker")
+		< body.index(f"{CRANE} for the shop test", body.index("data-fb-rental-picker"))
+		and body.index('class="product-description"') < body.index("data-fb-rental-picker"),
+	)
+	plain = m4.http_call("GET", f"/{frappe.db.get_value('Website Item', {'item_code': NUT}, 'route')}")
+	R.check(
+		"ka a plain product keeps Webshop's own Add to Cart and gets no picker",
+		plain.status == 200 and "data-fb-rental-picker" not in plain.text and "btn-add-to-cart" in plain.text,
+	)
+	booking_settings(enabled=0)
+	from frappe.website.utils import clear_website_cache
+
+	clear_website_cache()
+	off = m4.http_call("GET", f"/{route}")
+	R.check(
+		"ka while the booking is off the rental product has no picker",
+		"data-fb-rental-picker" not in off.text,
+	)
+	booking_settings(enabled=1)
+	clear_website_cache()
+
+
+# --- kb: the quote -----------------------------------------------------------------------------------------------
+
+
+@guarded
+def scenario_kb():
+	import m4
+
+	from foss_booking import shop as app
+
+	fixtures()
+	m4.start_server()
+	m4.reset_counters()
+	start, end = local_slot(70, 9), local_slot(70, 12)
+	answer = m4.http_call(
+		"POST", "/api/method/foss_booking.shop.quote", form={"item_code": CRANE, **period(start, end)}
+	)
+	lines = answer.json().get("lines") if answer.status == 200 else None
+	R.check(
+		"kb a guest gets the quote: the time, the hours at the shop's price, the minimum, a free unit",
+		answer.status == 200
+		and lines
+		and any("3 h" in text for text in lines)
+		and any(re.search(r"3 h at .*100.* per hour = .*300", text) for text in lines)
+		and any("minimum is 2 h" in text for text in lines)
+		and answer.json().get("free") is True,
+		lines,
+	)
+	short = refusal(lambda: as_user(USERS[0], app.quote, CRANE, **period(start, start + timedelta(hours=1))))
+	R.check(
+		"kb a period below the minimum of the Offer is refused with the rule's message",
+		short and short[1] == 417 and "minimum of 2 h" in short[2],
+		short,
+	)
+	bad = m4.http_call(
+		"POST",
+		"/api/method/foss_booking.shop.quote",
+		form={"item_code": CRANE, **period(start, start), "end_time": "07:30"},
+	)
+	R.check(
+		"kb a period that is not on the grid or ends before it starts is refused",
+		bad.status == 417,
+		bad.status,
+	)
+	plain = m4.http_call(
+		"POST", "/api/method/foss_booking.shop.quote", form={"item_code": NUT, **period(start, end)}
+	)
+	R.check(
+		"kb a product that is not rented gets no quote",
+		plain.status == 417 and "cannot be rented" in plain.text,
+	)
+	get = m4.http_call("GET", "/api/method/foss_booking.shop.quote?item_code=" + CRANE)
+	R.check("kb the quote answers POST only", get.status in (403, 405), get.status)
+
+
+# --- kc: add to cart ---------------------------------------------------------------------------------------------
+
+
+@guarded
+def scenario_kc():
+	import m4
+
+	units, _offers = fixtures()
+	start, end = (
+		local_slot(71, 9),
+		local_slot(72, 11, weekday=1),
+	)  # Monday 09:00 to Tuesday a week later 11:00
+	hours = int((end - start).total_seconds() // 3600)
+	add(USERS[0], CRANE, start, end)
+	cart = cart_of(USERS[0])
+	row = line(cart, CRANE)
+	held = booking(row.booking)
+	expected_expiry = now_db() + timedelta(minutes=15)
+	R.check(
+		"kc the cart line carries the period, the hours as quantity, the unit and its Booking",
+		row
+		and row.qty == hours
+		and row.amount == 100 * hours
+		and row.is_bookable == 1
+		and row.booking_resource in (units["ZZ Shop Crane 1"], units["ZZ Shop Crane 2"])
+		and held
+		and (held.start_utc, held.end_utc)
+		== (
+			start.astimezone(timezone.utc).replace(tzinfo=None),
+			end.astimezone(timezone.utc).replace(tzinfo=None),
+		),
+		(row and row.qty, row and row.amount, held and held.start_utc),
+	)
+	R.check(
+		"kc the period is held for the cart (hold_minutes_unpaid), linked both ways, with the customer's address",
+		held.status == "Pending confirmation"
+		and held.hold_expires_at
+		and abs((held.hold_expires_at - expected_expiry).total_seconds()) < 120
+		and not held.owner_pending_since
+		and (held.quotation, held.quotation_item) == (cart.name, row.name)
+		and held.booker_email == USERS[0]
+		and held.customer == cart.party_name
+		and cells(held.name) > 0,
+		(held.status, held.hold_expires_at, held.quotation, held.booker_email),
+	)
+	R.check(
+		"kc the line description starts with the period (the portal pages show it), times of the business zone",
+		row.description.startswith("<p>Rental period: ")
+		and f"{start.astimezone(ZONE):%H:%M}" in row.description.split("</p>")[0],
+		row.description[:120],
+	)
+	from webshop.webshop.shopping_cart.cart import get_cart_quotation
+
+	context = as_user(USERS[0], get_cart_quotation)
+	items_html = frappe.render_template("templates/includes/cart/cart_items.html", context)
+	order_html = frappe.render_template("templates/includes/cart/place_order.html", context)
+	R.check(
+		"kc the cart page shows the period on the rental line, no +/- buttons, the quantity kept hidden",
+		"data-fb-period" in items_html
+		and "Rental period:" in items_html
+		and 'type="hidden" class="cart-qty"' in items_html
+		and "number-spinner" not in items_html
+		and "remove-cart-item" in items_html,
+		items_html[:300],
+	)
+	R.check(
+		'kc the cart button is "Send rental request" (Webshop\'s request button class)',
+		"Send rental request" in order_html
+		and "btn-request-for-quotation" in order_html
+		and "btn-place-order" not in order_html,
+	)
+	m4.start_server()
+	guest = m4.http_call(
+		"POST", "/api/method/foss_booking.shop.add_to_cart", form={"item_code": CRANE, **period(start, end)}
+	)
+	R.check("kc a guest cannot put a rental into a cart (log in first)", guest.status == 403, guest.status)
+
+
+# --- kd: K13, the grid, qty and notes ----------------------------------------------------------------------------
+
+
+@guarded
+def scenario_kd():
+	from webshop.webshop.shopping_cart import cart as webshop_cart
+
+	fixtures()
+	first = (local_slot(73, 9), local_slot(73, 12))
+	add(USERS[0], HALL, *first)
+	old = line(cart_of(USERS[0]), HALL).booking
+	second = (local_slot(73, 10), local_slot(73, 14))  # overlaps the first on the same (only) hall
+	add(USERS[0], HALL, *second)
+	cart = cart_of(USERS[0])
+	rows = [row for row in cart.items if row.item_code == HALL]
+	new = booking(rows[0].booking)
+	R.check(
+		"kd a second period of the same Item replaces the line and releases the old hold (K13)",
+		len(rows) == 1
+		and rows[0].booking != old
+		and booking(old).status == "Cancelled"
+		and cells(old) == 0
+		and rows[0].qty == 4
+		and new.status == "Pending confirmation",
+		(len(rows), booking(old).status, rows[0].qty),
+	)
+	before = [(row.item_code, row.qty) for row in cart.items]
+	grid = refusal(lambda: as_user(USERS[0], webshop_cart.update_cart, CRANE, 1))
+	R.check(
+		'kd the grid/list "Add to Cart" of a rental Item is refused: choose the period on the product page',
+		grid and grid[1] == 417 and "choose the period on the product page" in grid[2],
+		grid,
+	)
+	R.check(
+		"kd ... the cart is unchanged",
+		[(row.item_code, row.qty) for row in cart_of(USERS[0]).items] == before,
+	)
+	as_user(USERS[0], webshop_cart.update_cart, HALL, 1, additional_notes="Gate 3")
+	frappe.db.commit()
+	row = line(cart_of(USERS[0]), HALL)
+	R.check(
+		"kd a quantity sent by the cart page does not change the hours; the notes are kept with the hold",
+		row.qty == 4
+		and row.additional_notes == "Gate 3"
+		and row.booking == new.name
+		and new.status != "Cancelled",
+		(row.qty, row.additional_notes),
+	)
+
+
+# --- ke: the request ---------------------------------------------------------------------------------------------
+
+
+@guarded
+def scenario_ke():
+	from webshop.webshop.shopping_cart import cart as webshop_cart
+
+	fixtures()
+	shop(save_quotations_as_draft=1)  # the request is submitted anyway
+	start, end = local_slot(74, 9), local_slot(74, 13)
+	add(USERS[0], CRANE, start, end)
+	as_user(USERS[0], webshop_cart.update_cart, NUT, 5)
+	frappe.db.commit()
+	add(USERS[0], HALL, start, end)
+	before = cart_of(USERS[0])
+	old_hashes = {row.booking: booking(row.booking).token_hash for row in before.items if row.booking}
+	request = send_request(USERS[0])
+	names = [row.booking for row in request.items if row.booking]
+	held = [booking(name) for name in names]
+	R.check(
+		"ke a mixed cart (two rentals and a plain product) is ONE submitted Quotation, also with save-as-draft (K10)",
+		request.name == before.name
+		and request.docstatus == 1
+		and request.status == "Open"
+		and sorted(row.item_code for row in request.items) == sorted(ITEMS)
+		and line(request, NUT).qty == 5,
+		(request.docstatus, request.status, [row.item_code for row in request.items]),
+	)
+	R.check(
+		"ke the request is valid for the owner's decision time in whole days (48 h: 2 days)",
+		str(request.valid_till) == frappe.utils.add_days(frappe.utils.nowdate(), 2),
+		request.valid_till,
+	)
+	deadline = now_db() + timedelta(hours=48)
+	R.check(
+		"ke the holds wait for the owner until the deadline, with a new token for the customer's manage link",
+		len(held) == 2
+		and all(
+			b.status == "Pending confirmation"
+			and b.owner_pending_since
+			and abs((b.hold_expires_at - deadline).total_seconds()) < 120
+			and b.token_hash != old_hashes[b.name]
+			and cells(b.name) > 0
+			for b in held
+		),
+		[(b.status, b.hold_expires_at) for b in held],
+	)
+	to_customer, to_owner = mails(USERS[0], names), mails(OWNER, names)
+	R.check(
+		'ke the customer gets "request received" for each rental line, the owner "new rental request"',
+		len(to_customer) == 2
+		and all("rental request is received" in subject for subject in to_customer)
+		and len(to_owner) == 2,
+		(to_customer, to_owner),
+	)
+	R.check("ke the cart is empty after the request (a new cart starts)", cart_of(USERS[0]) is None)
+
+	# a Desk quotation of the same Items mails nobody
+	from foss_booking import orders
+
+	desk = frappe.get_doc(
+		{
+			"doctype": "Quotation",
+			"quotation_to": "Customer",
+			"party_name": request.party_name,
+			"order_type": "Sales",
+			"company": request.company,
+			"items": [
+				{
+					"item_code": HALL,
+					"qty": 1,
+					"rental_start": local_slot(75, 9).astimezone(orders._system_zone()).replace(tzinfo=None),
+					"rental_end": local_slot(75, 11).astimezone(orders._system_zone()).replace(tzinfo=None),
+				}
+			],
+		}
+	).insert()
+	desk.submit()
+	frappe.db.commit()
+	desk_booking = desk.items[0].booking
+	R.check(
+		"ke a Desk quotation sends no request mail (only the Webshop cart does)",
+		desk_booking and not mails(USERS[0], [desk_booking]) and not mails(OWNER, [desk_booking]),
+	)
+
+	# K16: no deadline
+	booking_settings(owner_decision_hours=0)
+	add(USERS[1], CRANE, local_slot(76, 9), local_slot(76, 11))
+	waiting = send_request(USERS[1])
+	b = booking(waiting.items[0].booking)
+	R.check(
+		"ke owner_decision_hours 0: no deadline, no validity date; the request waits for the owner (K16)",
+		not waiting.valid_till
+		and b.status == "Pending confirmation"
+		and b.hold_expires_at is None
+		and b.owner_pending_since,
+		(waiting.valid_till, b.hold_expires_at),
+	)
+	from foss_booking.booking_core import jobs
+
+	jobs.expire_holds(datetime.now(timezone.utc) + timedelta(days=30))
+	R.check("ke ... the expiry job leaves it waiting", booking(b.name).status == "Pending confirmation")
+
+
+# --- kf: approve, expiry -----------------------------------------------------------------------------------------
+
+
+@guarded
+def scenario_kf():
+	from erpnext.selling.doctype.quotation.quotation import make_sales_order
+
+	fixtures()
+	add(USERS[0], CRANE, local_slot(77, 9), local_slot(77, 12))
+	request = send_request(USERS[0])
+	name = request.items[0].booking
+	so = make_sales_order(request.name)
+	so.delivery_date = so.delivery_date or frappe.utils.nowdate()
+	so.insert()
+	so.submit()
+	frappe.db.commit()
+	b = booking(name)
+	R.check(
+		"kf the owner approves with Create > Sales Order + Submit: the Booking is Confirmed and linked to the order",
+		b.status == "Confirmed"
+		and b.sales_order == so.name
+		and b.sales_order_item == so.items[0].name
+		and b.hold_expires_at is None
+		and not b.owner_pending_since
+		and so.items[0].booking == name
+		and so.items[0].qty == 3,
+		(b.status, b.sales_order, so.items[0].booking),
+	)
+	R.check(
+		"kf the customer is mailed the confirmation",
+		any("rental request is received" not in s for s in mails(USERS[0], [name]))
+		and len(mails(USERS[0], [name])) == 2,
+		mails(USERS[0], [name]),
+	)
+
+	# the owner did not decide in time
+	from foss_booking.booking_core import jobs
+
+	add(USERS[1], HALL, local_slot(78, 9), local_slot(78, 12))
+	late = send_request(USERS[1])
+	gone = late.items[0].booking
+	jobs.expire_holds(datetime.now(timezone.utc) + timedelta(hours=49))
+	frappe.db.commit()
+	R.check(
+		"kf after the deadline the request's hold expires, its cells are free and the customer is told",
+		booking(gone).status == "Expired"
+		and cells(gone) == 0
+		and any("expired" in s for s in mails(USERS[1], [gone])),
+		(booking(gone).status, mails(USERS[1], [gone])),
+	)
+	refused = refusal(lambda: make_sales_order(late.name).insert())
+	R.check(
+		"kf the expired request cannot be approved any more (the customer was told)",
+		refused
+		and "has expired" in refused[2]
+		and not frappe.get_all("Sales Order Item", filters={"prevdoc_docname": late.name}),
+		refused,
+	)
+
+
+# --- kg: decline, customer cancel --------------------------------------------------------------------------------
+
+
+@guarded
+def scenario_kg():
+	fixtures()
+	add(USERS[0], CRANE, local_slot(79, 9), local_slot(79, 12))
+	request = send_request(USERS[0])
+	name = request.items[0].booking
+	request.reload()
+	request.declare_enquiry_lost([{"lost_reason": "Declined"}], [], detailed_reason="Fully booked")
+	frappe.db.commit()
+	R.check(
+		'kg "Set as Lost" declines: the hold is cancelled, the cells free, the customer told',
+		frappe.db.get_value("Quotation", request.name, "status") == "Lost"
+		and booking(name).status == "Cancelled"
+		and cells(name) == 0
+		and any("declined" in s for s in mails(USERS[0], [name])),
+		(booking(name).status, mails(USERS[0], [name])),
+	)
+
+	# the customer cancels from the manage link of the "request received" mail (a guest page, token checked)
+	from foss_booking.pages import service
+
+	add(USERS[1], CRANE, local_slot(80, 9), local_slot(80, 12))
+	add(USERS[1], HALL, local_slot(80, 9), local_slot(80, 12))
+	pending = send_request(USERS[1])
+	first, other = (row.booking for row in pending.items if row.booking)
+	text = mail_text(USERS[1], first)
+	found = re.search(r"#id=([\w-]+)&t=([\w-]+)", text)
+	R.check("kg the request-received mail carries a working manage link", bool(found), text[-300:])
+	frappe.set_user("Guest")
+	try:
+		service.cancel(found.group(1), found.group(2), "en")
+		frappe.db.commit()
+	finally:
+		frappe.set_user("Administrator")
+	doc = frappe.get_doc("Quotation", pending.name)
+	R.check(
+		'kg the customer\'s cancel sets the whole request Lost "Cancelled by customer" and frees every line',
+		doc.status == "Lost"
+		and [row.lost_reason for row in doc.lost_reasons] == ["Cancelled by customer"]
+		and booking(first).status == booking(other).status == "Cancelled"
+		and cells(first) == cells(other) == 0,
+		(doc.status, [row.lost_reason for row in doc.lost_reasons], booking(other).status),
+	)
+	R.check(
+		"kg ... and gets no declined mail",
+		not any("declined" in s for s in mails(USERS[1], [first, other])),
+		mails(USERS[1], [first, other]),
+	)
+
+
+# --- kh: empty cart, removed line --------------------------------------------------------------------------------
+
+
+@guarded
+def scenario_kh():
+	from webshop.webshop.shopping_cart import cart as webshop_cart
+
+	fixtures()
+	add(USERS[0], CRANE, local_slot(81, 9), local_slot(81, 12))
+	cart = cart_of(USERS[0])
+	name = line(cart, CRANE).booking
+	answer = as_user(USERS[0], webshop_cart.update_cart, CRANE, 0, with_items=1)
+	frappe.db.commit()
+	R.check(
+		"kh emptying the cart deletes it (not blocked by the link), releases the hold and clears the link",
+		not frappe.db.exists("Quotation", cart.name)
+		and booking(name).status == "Cancelled"
+		and cells(name) == 0
+		and not booking(name).quotation
+		and "items" in answer,
+		(booking(name).status, booking(name).quotation),
+	)
+	add(USERS[0], CRANE, local_slot(81, 13), local_slot(81, 15))
+	as_user(USERS[0], webshop_cart.update_cart, NUT, 2)
+	frappe.db.commit()
+	name = line(cart_of(USERS[0]), CRANE).booking
+	as_user(USERS[0], webshop_cart.update_cart, CRANE, 0)
+	frappe.db.commit()
+	R.check(
+		"kh removing the rental line of a cart releases its hold; the plain line stays",
+		booking(name).status == "Cancelled"
+		and cells(name) == 0
+		and [row.item_code for row in cart_of(USERS[0]).items] == [NUT],
+	)
+
+
+# --- ki: the direct POSTs ----------------------------------------------------------------------------------------
+
+
+def _session(user):
+	"""`(cookie, csrf)` of a logged-in shop customer of the test server."""
+	import m4
+
+	login = m4.http_call("POST", "/api/method/login", form={"usr": user, "pwd": PASSWORDS[user]})
+	sid = next(c.split(";", 1)[0] for c in login.cookies if c.startswith("sid="))
+	page = m4.http_call("GET", "/cart", headers={"Cookie": sid})
+	found = re.search(r'csrf_token\s*=\s*"([^"]+)"', page.text)
+	return sid, found.group(1) if found else ""
+
+
+def _post(session, method, form=None):
+	import m4
+
+	return m4.http_call(
+		"POST",
+		f"/api/method/{method}",
+		form=form or {},
+		headers={"Cookie": session[0], "X-Frappe-CSRF-Token": session[1]},
+	)
+
+
+@guarded
+def scenario_ki():
+	import m4
+
+	fixtures()
+	m4.start_server()
+	start, end = local_slot(82, 9), local_slot(82, 12)
+	session = _session(USERS[0])
+	added = _post(session, "foss_booking.shop.add_to_cart", {"item_code": CRANE, **period(start, end)})
+	R.check("ki the customer adds the period over HTTP", added.status == 200, added.text[:200])
+	frappe.db.rollback()
+	cart = cart_of(USERS[0])
+	held = line(cart, CRANE).booking
+	for checkout in (0, 1):
+		shop(enable_checkout=checkout, payment_gateway_account=_gateway() if checkout else "")
+		orders = frappe.db.count("Sales Order")
+		direct = _post(session, "webshop.webshop.shopping_cart.cart.place_order")
+		frappe.db.rollback()
+		now_cart = cart_of(USERS[0])
+		R.check(
+			f"ki checkout {'on' if checkout else 'off'}: the direct POST of place_order is refused (403), no Sales "
+			"Order, the cart and its hold intact",
+			direct.status == 403
+			and "cannot be ordered directly" in direct.text
+			and frappe.db.count("Sales Order") == orders
+			and now_cart
+			and now_cart.name == cart.name
+			and now_cart.docstatus == 0
+			and booking(held).status == "Pending confirmation"
+			and cells(held) > 0,
+			(direct.status, direct.text[:160]),
+		)
+	page = m4.http_call("GET", "/cart", headers={"Cookie": session[0]})
+	R.check(
+		"ki with checkout on the cart page still offers only the rental request",
+		page.status == 200
+		and "Send rental request" in page.text
+		and not re.search(r"<button[^>]*btn-place-order", page.text),
+		(page.status, re.findall(r".{80}btn-place-order.{80}", page.text)[:2]),
+	)
+	sent = _post(session, "webshop.webshop.shopping_cart.cart.request_for_quotation")
+	frappe.db.rollback()
+	R.check(
+		"ki request_for_quotation over HTTP sends the rental request (submitted, the guard is whitelisted)",
+		sent.status == 200 and frappe.db.get_value("Quotation", sent.json(), "docstatus") == 1,
+		(sent.status, sent.text[:160]),
+	)
+	shop(enable_checkout=0, payment_gateway_account="")
+	plain = _session(USERS[1])
+	_post(plain, "webshop.webshop.shopping_cart.cart.update_cart", {"item_code": NUT, "qty": 2})
+	other = _post(plain, "webshop.webshop.shopping_cart.cart.place_order")
+	frappe.db.rollback()
+	R.check(
+		"ki a cart without a rental reaches Webshop's own place_order (its own refusal, not ours)",
+		other.status != 403 and "cannot be ordered directly" not in other.text and "Address" in other.text,
+		(other.status, other.text[:200]),
+	)
+	plain_request = _post(plain, "webshop.webshop.shopping_cart.cart.request_for_quotation")
+	frappe.db.rollback()
+	R.check(
+		"ki ... and Webshop's own request_for_quotation",
+		plain_request.status == 200
+		and frappe.db.get_value("Quotation", plain_request.json(), "docstatus") == 1,
+		plain_request.text[:160],
+	)
+	taken = _post(plain, "foss_booking.shop.add_to_cart", {"item_code": HALL, **period(start, end)})
+	again = _post(session, "foss_booking.shop.add_to_cart", {"item_code": HALL, **period(start, end)})
+	frappe.db.rollback()
+	R.check(
+		"ki a taken period is HTTP 409 with a neutral message",
+		taken.status == 200 and again.status == 409 and "This period is not available" in again.text,
+		(taken.status, again.status, again.text[:200]),
+	)
+
+
+# --- kj: two customers race --------------------------------------------------------------------------------------
+
+
+def _racer(index, site, sites_path, barrier, jobs, queue):
+	connect(site, sites_path)
+	from foss_booking import shop as app
+
+	user = USERS[index]
+	for job in jobs:
+		frappe.set_user(user)
+		frappe.local.lang = "en"
+		barrier.wait(timeout=120)
+		try:
+			app.add_to_cart(HALL, **job["period"])
+			frappe.db.commit()
+			outcome = {"ok": True}
+		except Exception as error:  # noqa: BLE001 - reported to the parent
+			frappe.db.rollback()
+			outcome = {
+				"ok": False,
+				"kind": type(error).__name__,
+				"status": getattr(error, "http_status_code", 0),
+			}
+		queue.put((index, job["id"], outcome))
+	frappe.destroy()
+
+
+@guarded
+def scenario_kj():
+	from webshop.webshop.shopping_cart import cart as webshop_cart
+
+	fixtures()
+	for user in USERS:  # each customer has a cart already: the two adds meet only at the cell table
+		as_user(user, webshop_cart.update_cart, NUT, 1)
+	frappe.db.commit()
+	rounds = 5
+	jobs = [{"id": r, "period": period(local_slot(84 + r, 9), local_slot(84 + r, 12))} for r in range(rounds)]
+	ctx = multiprocessing.get_context("spawn")
+	barrier, queue = ctx.Barrier(2), ctx.Queue()
+	workers = [ctx.Process(target=_racer, args=(i, SITE, SITES, barrier, jobs, queue)) for i in range(2)]
+	started = time.time()
+	for process in workers:
+		process.start()
+	results = {}
+	for _ in range(2 * rounds):
+		_index, job, outcome = queue.get(timeout=300)
+		results.setdefault(job, []).append(outcome)
+	for process in workers:
+		process.join(timeout=60)
+	frappe.db.rollback()
+	for r in range(rounds):
+		wins = [o for o in results[r] if o["ok"]]
+		losses = [o for o in results[r] if not o["ok"]]
+		R.check(
+			f"kj round {r}: two customers, one hall, the same period at the same moment: one wins, the other 409",
+			len(wins) == 1 and len(losses) == 1 and losses[0]["status"] == 409,
+			results[r],
+		)
+	held = frappe.db.sql(
+		"""select b.name, (select count(*) from `tabBooking Slot Cell` c where c.booking = b.name)
+		from `tabBooking` b join `tabBooking Offer` o on o.name = b.offer
+		where o.title = 'ZZ Shop Hall' and b.status = 'Pending confirmation'"""
+	)
+	lines = {
+		line(cart_of(user), HALL).booking for user in USERS if cart_of(user) and line(cart_of(user), HALL)
+	}
+	R.check(
+		"kj no stray hold: every active hold has its cells and is the hall line of a cart (a later win replaced it)",
+		held and all(count for _name, count in held) and {name for name, _count in held} == lines,
+		(held, lines),
+	)
+	print(f"TIMING kj {time.time() - started:.1f}s")
+
+
+# --- kk: a hold that ran out in the cart --------------------------------------------------------------------------
+
+
+@guarded
+def scenario_kk():
+	from webshop.webshop.shopping_cart.cart import get_cart_quotation
+
+	fixtures()
+	start, end = local_slot(90, 9), local_slot(90, 12)
+	add(USERS[0], HALL, start, end)
+	old = line(cart_of(USERS[0]), HALL).booking
+	frappe.db.set_value("Booking", old, "hold_expires_at", now_db() - timedelta(minutes=1))
+	frappe.db.commit()
+	html = frappe.render_template(
+		"templates/includes/cart/cart_items.html", as_user(USERS[0], get_cart_quotation)
+	)
+	R.check("kk the cart says that the period is no longer held", "data-fb-lapsed" in html)
+	request = send_request(USERS[0])
+	new = line(request, HALL).booking
+	R.check(
+		"kk the request holds the free period again (a new Booking) and goes out",
+		request.docstatus == 1
+		and new != old
+		and booking(new).owner_pending_since
+		and cells(new) > 0
+		and cells(old) == 0,
+		(request.docstatus, new, old),
+	)
+	add(USERS[1], HALL, local_slot(91, 9), local_slot(91, 12))
+	lapsed = line(cart_of(USERS[1]), HALL).booking
+	from foss_booking.booking_core import jobs
+
+	frappe.db.set_value("Booking", lapsed, "hold_expires_at", now_db() - timedelta(minutes=1))
+	frappe.db.commit()
+	jobs.expire_holds()
+	add(USERS[0], HALL, local_slot(91, 10), local_slot(91, 13))  # another customer takes the time meanwhile
+	refused = refusal(lambda: send_request(USERS[1]))
+	R.check(
+		"kk when the time was taken meanwhile the request is refused (409): choose another period",
+		refused
+		and refused[1] == 409
+		and "no longer available" in refused[2]
+		and cart_of(USERS[1]).docstatus == 0,
+		refused,
+	)

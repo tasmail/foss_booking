@@ -719,7 +719,6 @@ A rental request whose e-mail is confirmed and that waits for the owner: the mom
 Waiting for your decision until {0},Очікує вашого рішення до {0}
 Decide by ({0}),Рішення до ({0})
 This request has expired: the time to decide on it is over.,Цей запит втратив чинність: час на рішення минув.
-Request this machine,Подати запит на цю техніку
 "Demo data created. The rental products were not created: they need the Webshop app, which is not installed on this site.","Демо-дані створено. Товари для оренди не створено: потрібен застосунок Webshop, який не встановлено на цьому сайті."
 Offer,Послуга
 this offer,ця послуга
@@ -760,3 +759,13 @@ The booking offer {0} was made.,Послугу запису {0} створено
 From quotation,З комерційної пропозиції
 Order line,Рядок замовлення
 Row {row}: {item} is rented for a period: choose the period on the product page.,Рядок {row}: {item} орендується на період: виберіть період на сторінці товару.
+A rental cannot be ordered directly: send the rental request.,Оренду не можна замовити напряму: надішліть запит на оренду.
+This product cannot be rented online.,Цей товар не можна орендувати онлайн.
+Row {row}: the period of {item} is no longer available. Choose another period on the product page.,Рядок {row}: період для {item} уже недоступний. Оберіть інший період на сторінці товару.
+This period is not available. Please choose another period.,Цей період недоступний. Оберіть інший період.
+Row {row}: the rental request has expired and the customer was told; it cannot be approved any more. Make a new quotation.,"Рядок {row}: запит на оренду прострочено, клієнта повідомлено; його вже не можна підтвердити. Створіть нову комерційну пропозицію."
+Log in to send a rental request.,"Увійдіть, щоб надіслати запит на оренду."
+Add the period to the cart,Додати період у кошик
+Request expired,Запит прострочено
+Send rental request,Надіслати запит на оренду
+This period is no longer held for you.,Цей період більше не утримується для вас.
