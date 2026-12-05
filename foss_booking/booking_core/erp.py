@@ -150,8 +150,8 @@ def _link(name):
 
 
 def finalize_confirmation(name):
-	"""After the commit that made the booking Confirmed: customer, contact, Lead and the Event mirror. (The draft Sales
-	Order of a rental is made only when the owner approves, in `service.approve_booking`.)"""
+	"""After the commit that made the booking Confirmed: customer, contact, Lead and the Event mirror. (No Sales Order
+	is made here: an order is the manager's Quotation or Sales Order, `orders.py`.)"""
 	_guarded(name, _link)
 
 

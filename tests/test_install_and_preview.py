@@ -13,6 +13,9 @@ def schema_calls(monkeypatch):
 	"""The database schema step (the cell constraint) needs a site; here it is only counted."""
 	calls = []
 	monkeypatch.setattr(install, "ensure_schema", lambda: calls.append(1))
+	# the Custom Fields and the Lost Reasons need ERPNext on a site: counted apart (tests/test_orders.py)
+	monkeypatch.setattr(install, "ensure_order_fields", lambda: None)
+	monkeypatch.setattr(install, "ensure_lost_reasons", lambda: None)
 	return calls
 
 

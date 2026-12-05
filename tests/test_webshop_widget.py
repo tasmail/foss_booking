@@ -135,8 +135,8 @@ def test_a_saved_or_deleted_rental_service_makes_the_cached_pages_again(monkeypa
 	assert len(calls) == 2
 	hooks = read("hooks.py")
 	events = hooks[hooks.index('"Booking Offer": {') :]
-	assert '"on_update": "foss_booking.webshop.clear_product_pages"' in events
-	assert '"on_trash": "foss_booking.webshop.clear_product_pages"' in events
+	assert '"on_update": ["foss_booking.webshop.clear_product_pages"' in events
+	assert '"on_trash": ["foss_booking.webshop.clear_product_pages"' in events
 
 
 def test_our_assets_are_not_loaded_on_every_page():
