@@ -630,14 +630,14 @@ def scenario_sr():
 
 
 def scenario_ik():
-	"""The kit hooks: the colour default (explicit wins, kit fills an empty one, a broken kit changes nothing), the
-	menu entry for the kit, and the website cache that is cleared when the link changes."""
+	"""The kit hooks: the colour default of the mails (explicit wins, kit fills an empty one, a broken kit changes
+	nothing; the pages take the site theme since PR2), the entry for the kit's sitemap, and the website cache that is
+	cleared when the link changes."""
 	from common import set_settings
 
 	from foss_booking import integration
 	from foss_booking.design import tokens
 	from foss_booking.notify import send
-	from foss_booking.pages import render
 
 	frappe.set_user("Administrator")
 	keep = frappe.db.get_single_value("Booking Settings", "brand_colour")
@@ -683,9 +683,6 @@ def scenario_ik():
 		set_settings(brand_colour="")
 		with_kit(None, broken=True)
 		R.check("ik a broken kit changes nothing", brand() == (tokens.default_tokens()["light"]["band"],) * 2)
-		with_kit("#0a7d5a")
-		chrome = render._chrome("en", "page", False, "T")
-		R.check("ik the public page chrome carries the kit colour", "#0a7d5a" in str(chrome), None)
 	finally:
 		frappe.get_hooks, frappe.get_attr = real_hooks, real_attr
 		set_settings(brand_colour=keep or "")
@@ -695,11 +692,11 @@ def scenario_ik():
 	set_settings(enabled=1, public_route="book", allow_indexing=1)
 	entry = integration.kit_contribution("uk")
 	R.check(
-		"ik the menu entry: label, route path, indexable, embed",
+		"ik the entry for the kit: label, route path, indexable (no embed: the kit page with a frame is gone)",
 		entry
 		and entry["path"] == "/book"
 		and entry["indexable"] is True
-		and entry["embed"] == "/book/embed.js"
+		and "embed" not in entry
 		and entry["label"] == "Запис онлайн",
 		entry,
 	)

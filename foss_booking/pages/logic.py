@@ -15,7 +15,6 @@ from foss_booking.notify.layout import zone_label
 from foss_booking.notify.layout_texts import STRINGS
 from foss_booking.rules import LANGUAGES, RESERVED_SLUGS, port_ok
 
-COOKIE = "fb_lang"
 MIN_FILL_SECONDS = 3  # a form posted sooner than this was not filled by a person
 MAX_FORM_AGE_SECONDS = 4 * 3600  # an older form is asked to be reloaded
 MAX_CREDENTIAL = 64
@@ -101,11 +100,12 @@ def parse_accept_language(header):
 	return [tag for _w, _i, tag in sorted(found)]
 
 
-def negotiate_language(query, cookie, accept, offered, default):
-	"""`?lang=`, then the cookie, then the browser's languages, each only when it is offered; else the default of the
-	settings (when it is offered), else the first offered language, else English."""
+def negotiate_language(query, site, accept, offered, default):
+	"""`?lang=` (or `?_lang=`), then the language the site keeps for the visitor (its language cookie or the user's
+	language), then the browser's languages, each only when it is offered; else the default of the settings (when it
+	is offered), else the first offered language, else English."""
 	offered = [code for code in (offered or ()) if code in LANGUAGES] or list(LANGUAGES)
-	for value in (query, cookie, *parse_accept_language(accept)):
+	for value in (query, site, *parse_accept_language(accept)):
 		if value in offered:
 			return value
 	return default if default in offered else offered[0]
@@ -329,18 +329,16 @@ def clean_origins(origins):
 	return found
 
 
-def csp(kind, nonce="", origins=(), image_origin=""):
-	"""The Content-Security-Policy of a page: no inline script (the page script is a file of this site), inline style
-	only with the nonce of the response, forms and requests to this site only, and the ancestors that may frame it:
-	this site, or for the embed the configured origins (never `*`)."""
-	ancestors = ["'self'"] + (clean_origins(origins) if kind == EMBED else [])
-	images = " ".join(["'self'", "data:", *([image_origin] if image_origin else [])])
+def csp(origins=()):
+	"""The Content-Security-Policy of the embed (the one standalone page): no inline script or style, everything from
+	this site only, and the ancestors that may frame it: this site and the configured origins (never `*`)."""
+	ancestors = ["'self'", *clean_origins(origins)]
 	return "; ".join(
 		[
 			"default-src 'none'",
 			"script-src 'self'",
-			f"style-src 'self' 'nonce-{nonce}'" if nonce else "style-src 'self'",
-			f"img-src {images}",
+			"style-src 'self'",
+			"img-src 'self' data:",
 			"connect-src 'self'",
 			"form-action 'self'",
 			"base-uri 'none'",
@@ -349,10 +347,13 @@ def csp(kind, nonce="", origins=(), image_origin=""):
 	)
 
 
-def response_headers(kind, nonce="", origins=(), image_origin="", indexable=False):
+def response_headers(kind, origins=(), indexable=False):
 	"""The headers of a response of the public pages, by kind: `page` (list and service pages), `token` (confirm,
-	manage, new link, data rights: never stored, never indexed), `embed` (the frame variant: no `X-Frame-Options`,
-	because it cannot name several origins), `script` (the embed loader) and `data` (JSON answers)."""
+	manage, new link, data rights, every error page: never stored, never indexed), `embed` (the frame variant: no
+	`X-Frame-Options`, because it cannot name several origins), `script` (the embed loader) and `data` (JSON answers).
+	A full page sits on the site shell (the site's header, footer, theme and scripts), so it sends no Content-Security-
+	Policy of its own; only the embed keeps one, for its `frame-ancestors`. The `Referrer-Policy` header can be
+	replaced by a proxy, so the token pages also carry the meta tag (`render.py`)."""
 	headers = {
 		"X-Content-Type-Options": "nosniff",
 		"Referrer-Policy": "no-referrer",
@@ -363,8 +364,9 @@ def response_headers(kind, nonce="", origins=(), image_origin="", indexable=Fals
 		return headers
 	if kind == DATA:
 		return headers
-	headers["Content-Security-Policy"] = csp(kind, nonce, origins, image_origin)
-	if kind != EMBED:
+	if kind == EMBED:
+		headers["Content-Security-Policy"] = csp(origins)
+	else:
 		headers["X-Frame-Options"] = "SAMEORIGIN"
 	if not (kind == PAGE and indexable):
 		headers["X-Robots-Tag"] = "noindex, nofollow"

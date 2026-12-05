@@ -1,26 +1,3 @@
-{% macro switcher(page) %}
-{% if page.languages|length > 1 %}
-{% if page.state is none %}
-<nav class="fb-lang" aria-label="{{ _('Language') }}">
-	<ul>
-	{% for item in page.languages %}
-		<li>{% if item.current %}<span aria-current="true" lang="{{ item.code }}">{{ item.name }}</span>{% else %}<a href="{{ item.href }}" lang="{{ item.code }}" hreflang="{{ item.code }}" rel="nofollow">{{ item.name }}</a>{% endif %}</li>
-	{% endfor %}
-	</ul>
-</nav>
-{% else %}
-<form class="fb-lang" method="post" action="{{ page.action }}" aria-label="{{ _('Language') }}">
-	{% for key, value in page.state.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
-	<ul>
-	{% for item in page.languages %}
-		<li>{% if item.current %}<span aria-current="true" lang="{{ item.code }}">{{ item.name }}</span>{% else %}<button type="submit" name="lang" value="{{ item.code }}" lang="{{ item.code }}" class="fb-link">{{ item.name }}</button>{% endif %}</li>
-	{% endfor %}
-	</ul>
-</form>
-{% endif %}
-{% endif %}
-{% endmacro %}
-
 {% macro summary(view, page) %}
 <dl class="fb-facts">
 	<div><dt>{{ _("Service") }}</dt><dd>{{ view.service }}</dd></div>

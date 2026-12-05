@@ -106,19 +106,8 @@ def test_the_logo_address_is_inline_safe_or_dropped(value, expected):
 	assert design.safe_image_url(value) == expected
 
 
-def test_css_variables_have_light_dark_and_forced_dark_and_no_external_resource():
-	css = design.css_variables(design.default_tokens())
-	assert css.count("--fb-brand:") == 3 and ":root {" in css
-	assert "prefers-color-scheme: dark" in css and ':root[data-theme="dark"]' in css
-	assert ':root:not([data-theme="light"])' in css
-	assert "--fb-radius-md: 8px;" in css and "--fb-space-4: 16px;" in css and "--fb-font-sans:" in css
-	assert "url(" not in css and "http" not in css and "@import" not in css
-
-
-def test_css_variables_take_a_selector_and_the_brand():
-	tokens = design.apply_brand(design.default_tokens(), "#2563eb")
-	css = design.css_variables(tokens, ".booking")
-	assert css.startswith(".booking {") and "--fb-brand: #2563eb;" in css
+def test_the_pages_get_no_css_from_the_tokens_any_more():
+	assert not hasattr(design, "css_variables")  # the pages take their colours from the site theme (redo PR2)
 
 
 def test_the_font_stacks_name_no_external_font():

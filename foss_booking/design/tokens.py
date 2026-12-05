@@ -1,11 +1,12 @@
-"""Design tokens of the app (plan 0b): one set of values for the e-mails, the reports' print formats and, from M4, the
-public pages and the embed. Pure: standard library only, no Frappe, no dependency on `website_kit` (a site that has
-the kit may feed its own colours through `apply_brand`).
+"""Design tokens of the app (plan 0b): the values of the e-mails and the reports' print formats. The public pages take
+their colours from the site theme since the redo PR2 (`public/css/booking.css` maps them; the embed uses the light
+fallback values written there), so nothing here is written into a page any more; the rest goes with the mail layout and
+the print formats in PR3. Pure: standard library only, no Frappe, no dependency on `website_kit`.
 
 A token set is `{"light": {...}, "dark": {...}, "radius": {...}, "space": {...}, "font": {...}}`. Colours are
 `#rrggbb`. Every text colour is checked against the surfaces it is used on (`TEXT_PAIRS`): WCAG 2.x AA, a ratio of at
 least 4.5. The owner's brand colour (`apply_brand`) is validated, then darkened (light) or lightened (dark) until the
-button text and the brand text keep that ratio, so no setting can make a page or a mail unreadable.
+button text and the brand text keep that ratio, so no setting can make a mail unreadable.
 """
 
 import re
@@ -235,28 +236,6 @@ def apply_brand(tokens, brand_colour=None, logo=None, business_name=None, base="
 
 
 # --- output --------------------------------------------------------------------------------------------------------
-
-
-def _declarations(values, indent):
-	return "".join(f"{indent}--fb-{name.replace('_', '-')}: {value};\n" for name, value in values.items())
-
-
-def css_variables(tokens, selector=":root"):
-	"""CSS custom properties for the pages (M4): the light values on `selector`, the dark ones under
-	`prefers-color-scheme: dark` (unless the page forces `data-theme="light"`) and under `data-theme="dark"`. Names
-	are `--fb-<token>`, `--fb-radius-<size>`, `--fb-space-<n>`, `--fb-font-<name>`."""
-	shared = {}
-	shared.update({f"radius_{k}": v for k, v in tokens["radius"].items()})
-	shared.update({f"space_{k}": v for k, v in tokens["space"].items()})
-	shared.update({f"font_{k}": v for k, v in tokens["font"].items()})
-	light = _declarations({**tokens["light"], **shared}, "\t")
-	dark = _declarations(tokens["dark"], "\t\t")
-	forced = _declarations(tokens["dark"], "\t")
-	return (
-		f"{selector} {{\n\tcolor-scheme: light dark;\n{light}}}\n"
-		f'@media (prefers-color-scheme: dark) {{\n\t{selector}:not([data-theme="light"]) {{\n{dark}\t}}\n}}\n'
-		f'{selector}[data-theme="dark"] {{\n{forced}}}\n'
-	)
 
 
 def email_palette(tokens):

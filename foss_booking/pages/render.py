@@ -1,29 +1,33 @@
-"""The public pages (milestone M4): a Frappe page renderer (`page_renderer` hook) that answers every path under the
-public route of Booking Settings, with its own Jinja templates, headers and 404. Needs a site: covered by
-`tests/integration`.
+"""The public pages (milestone M4, on the site shell since the redo PR2): a Frappe page renderer (`page_renderer` hook)
+that answers every path under the public route of Booking Settings. Needs a site: covered by `tests/integration`.
 
 Why a renderer and not `www` pages: the route is a setting (`public_route`), a `www` folder name is fixed, and a page
-renderer lets this app set the response headers itself (CSP, frame rules, cache) without an `after_request` hook or
-any change of the core. While `enabled` is off every path of the route is a plain 404.
+renderer lets this app set the response headers itself (frame rules, cache) without an `after_request` hook or any
+change of the core. While `enabled` is off every path of the route is a plain 404.
+
+How a page is made: the body is rendered as a fragment by the app's OWN Jinja environment (autoescape on, a missing
+value prints nothing: Frappe's web environment escapes nothing and prints `{{ no such element ... }}` for a
+missing key) from `templates/booking/`, then
+placed into `templates/booking_shell.html`, a small child of Frappe's `templates/web.html`, so the header, footer, menu,
+theme and scripts are the site's own (Website Settings, Website Theme, the Website Kit when installed). The embed for
+other sites is the one standalone document (`booking/embed.html`: no header or footer, its own small stylesheet).
 """
 
 import functools
 import hashlib
 import json
-import secrets
 from datetime import datetime
+from html import escape
 from pathlib import Path
 from urllib.parse import urlencode
 
 import frappe
 from frappe import _
-from frappe.website.page_renderers.base_renderer import BaseRenderer
+from frappe.website.page_renderers.base_template_page import BaseTemplatePage
 from jinja2 import Environment, FileSystemLoader
 from werkzeug.wrappers import Response
 
-from foss_booking.design import tokens as design
 from foss_booking.engine.tz import UTC, load_zone
-from foss_booking.integration import effective_colour
 from foss_booking.notify import content, layout
 from foss_booking.pages import logic, service
 from foss_booking.pages.service import PublicError
@@ -31,7 +35,7 @@ from foss_booking.privacy import logic as privacy_logic
 
 APP = Path(__file__).resolve().parent.parent
 TEMPLATES = APP / "templates"
-KEEP = ("theme", "month", "day", "resource", "tz")  # the parameters a language link keeps
+SHELL = "templates/booking_shell.html"  # Frappe's environment: a child of templates/web.html
 
 
 @functools.lru_cache(maxsize=1)
@@ -98,91 +102,44 @@ def _params():
 	return {**_request().args.to_dict(), **_request().form.to_dict()}
 
 
-def _chrome(
-	lang, kind, embed, title, description="", state=None, action="", indexable=False, path="", query=None
-):
-	"""The context every template shares: the design tokens, the brand, the language links, the headers inputs."""
-	s = service.settings()
-	base = frappe.utils.get_url()
-	tokens = design.apply_brand(
-		design.default_tokens(), effective_colour(s.brand_colour), s.logo, s.business_name, base
-	)
+def _chrome(lang, kind, embed, title, description="", indexable=False, path=""):
+	"""The context every template shares: the head tags, the asset addresses, what the page script needs."""
+	base = frappe.utils.get_url().rstrip("/")
 	prefix = "/" + service.route()
-	origins = logic.clean_origins([row.origin for row in s.embed_allowed_origins])
-	query = {key: value for key, value in (query or {}).items() if key in KEEP and value}
-	offered = service.offered_languages()
-	languages = [
-		{
-			"code": code,
-			"name": logic.LANGUAGE_NAMES[code],
-			"current": code == lang,
-			"href": f"{path}?{urlencode({**query, 'lang': code})}",
-		}
-		for code in offered
-	]
-	theme = query.get("theme") if query.get("theme") in ("light", "dark") else ""
-	if embed:
-		theme = theme or ""
-	texts = {code: s.get(f"footer_text_{code}") for code in logic.LANGUAGE_NAMES}
 	return {
 		"lang": lang,
-		"title": f"{title} - {s.business_name}"
-		if s.business_name and title
-		else (title or s.business_name or ""),
+		"title": title,
 		"description": description,
 		"robots": "index, follow" if indexable else "noindex, nofollow",
-		"canonical": f"{base.rstrip('/')}{path}" if indexable else "",
-		"alternates": [(code, f"{base.rstrip('/')}{path}?lang={code}") for code in offered]
+		"canonical": f"{base}{path}" if indexable else "",
+		"alternates": [(code, f"{base}{path}?lang={code}") for code in service.offered_languages()]
 		if kind == logic.PAGE
 		else [],
-		"nonce": secrets.token_urlsafe(16),
-		"css_vars": design.css_variables(tokens),
-		"css_url": f"/assets/foss_booking/css/booking.css?v={asset_version('css/booking.css')}",
-		"js_url": f"/assets/foss_booking/js/booking.js?v={asset_version('js/booking.js')}",
-		"logo": tokens.get("logo", ""),
-		"business_name": s.business_name or "",
-		"contact_email": content.clean_line(s.contact_email),
-		"footer_text": content.pick_footer(texts, lang, s.default_language),
-		"terms": logic.safe_url(s.terms_url),
-		"privacy": logic.safe_url(s.privacy_url),
+		"no_referrer": kind == logic.TOKEN,  # the header can be replaced by a proxy; the meta tag cannot
+		"css_url": asset_url("css/booking.css"),
+		"embed_css_url": asset_url("css/embed.css"),
+		"js_url": asset_url("js/booking.js"),
 		"embed": embed,
-		"theme": theme,
 		"route": prefix,
-		"home": prefix,
-		"origins": origins,
+		"origins": logic.clean_origins([row.origin for row in service.settings().embed_allowed_origins]),
 		"i18n_json": json.dumps(js_strings(), ensure_ascii=False).replace("<", "\\u003c"),
-		"page": {
-			"languages": languages,
-			"state": state,
-			"action": action,
-			"route": prefix,
-			"lang": lang,
-			"embed": embed,
-			"notice": "",
-			"error": "",
-		},
+		"page": {"route": prefix, "lang": lang, "embed": embed, "notice": "", "error": ""},
 	}
 
 
-def _image_origin(url):
-	if url.startswith("https://"):
-		return "https://" + url[8:].split("/", 1)[0]
-	return ""
+def asset_url(name):
+	return f"/assets/foss_booking/{name}?v={asset_version(name)}"
 
 
-def _finish(page, chrome):
-	"""The response of a page: the HTML and the headers of its kind."""
+def render_page(page, chrome):
+	"""`(body, head)`: the HTML of the page body (the fragment inside `.fb-shell`) and of its head tags, both made by
+	the app's own environment."""
 	context = {**chrome, **page.context}
 	context["page"] = {**chrome["page"], **page.context.get("page", {})}
-	html = jinja().get_template(page.template).render(**context)
-	headers = logic.response_headers(
-		page.kind,
-		nonce=chrome["nonce"],
-		origins=chrome["origins"],
-		image_origin=_image_origin(chrome["logo"]),
-		indexable=page.indexable,
+	env = jinja()
+	return env.get_template(page.template).render(**context), env.get_template("booking/_head.html").render(
+		**context
 	)
-	return html, headers
 
 
 # --- routes ----------------------------------------------------------------------------------------------------------
@@ -332,7 +289,6 @@ def route_list(params, lang, embed=False):
 		_("Book an appointment"),
 		indexable=indexable,
 		path=prefix,
-		query=params,
 	)
 	page = Page(
 		"booking/list.html",
@@ -445,7 +401,6 @@ def route_service(slug, params, lang, embed, post):
 		description=content.clean_line(context["s"]["description"], 300),
 		indexable=index,
 		path=path,
-		query={**params, "lang": lang},
 	)
 	page = Page(
 		"booking/rental.html" if rental else "booking/service.html",
@@ -457,12 +412,8 @@ def route_service(slug, params, lang, embed, post):
 	return page, chrome
 
 
-def _token_chrome(lang, embed, title, state=None, action="", path=""):
-	return _chrome(lang, logic.TOKEN, embed, title, state=state, action=action, path=path)
-
-
-def _booking_state(view, lang):
-	return {"id": view["public_id"], "t": view["token"], "lang": lang}
+def _token_chrome(lang, title, path=""):
+	return _chrome(lang, logic.TOKEN, False, title, path=path)
 
 
 def route_confirm(params, lang, post):
@@ -485,7 +436,7 @@ def route_confirm(params, lang, post):
 					label=_("Choose another time"),
 				)
 			raise
-	chrome = _token_chrome(lang, False, _("Confirm your booking"), state=None, action=path, path=path)
+	chrome = _token_chrome(lang, _("Confirm your booking"), path=path)
 	page = Page(
 		"booking/token.html",
 		kind=logic.TOKEN,
@@ -499,8 +450,7 @@ def route_confirm(params, lang, post):
 
 def _manage_page(lang, view, notice="", error="", action="", status=200, picker=None):
 	path = f"/{service.route()}/manage"
-	state = _booking_state(view, lang) if view else None
-	chrome = _token_chrome(lang, False, _("Your booking"), state=state, action=path, path=path)
+	chrome = _token_chrome(lang, _("Your booking"), path=path)
 	page = Page(
 		"booking/token.html",
 		status=status,
@@ -595,7 +545,7 @@ def route_link(params, lang, post):
 			if err.status == 429:
 				raise
 			error, status = err.message, err.status
-	chrome = _token_chrome(lang, False, _("Get a new link"), path=path, action=path)
+	chrome = _token_chrome(lang, _("Get a new link"), path=path)
 	page = Page(
 		"booking/token.html",
 		status=status,
@@ -614,7 +564,7 @@ def route_bookings(nonce, params, lang, post):
 	up, renews the links of the open bookings and shows each of them once, with buttons that need no script."""
 	path = f"/{service.route()}/my-bookings/{nonce}"
 	views = service.my_bookings(nonce, lang) if post else None
-	chrome = _token_chrome(lang, False, _("Your bookings"), path=path, action=path)
+	chrome = _token_chrome(lang, _("Your bookings"), path=path)
 	page = Page(
 		"booking/token.html", kind=logic.TOKEN, mode="bookings", lang=lang, views=views, action_url=path
 	)
@@ -639,7 +589,7 @@ def route_data(step, nonce, params, lang, post):
 
 def _data_page(lang, path, step, answer=""):
 	download = step == "download"
-	chrome = _token_chrome(lang, False, _("My data"), path=path, action=path)
+	chrome = _token_chrome(lang, _("My data"), path=path)
 	heading = _("Download my data") if download else _("Delete my data")
 	page = Page(
 		"booking/token.html",
@@ -694,6 +644,12 @@ def embed_script():
 # --- the renderer ----------------------------------------------------------------------------------------------------
 
 
+def explicit_language(params):
+	"""The language the address asks for: `?lang=` (the links of the app) or `?_lang=` (Frappe's own parameter, used
+	by the language switch of the site header)."""
+	return params.get("lang") or params.get("_lang")
+
+
 def dispatch(path):
 	"""`(Page or Response, chrome)` of a path below the public route, or raises `PublicError`."""
 	method = _request().method
@@ -708,7 +664,7 @@ def dispatch(path):
 	params = _params()
 	embed = name in ("embed", "embed_list")
 	params["theme"] = logic.clean_theme(params.get("theme"))
-	lang = service.request_language(params.get("lang"), use_cookie=not embed)
+	lang = service.request_language(explicit_language(params), use_site=not embed)
 	if name in ("list", "embed_list"):
 		return route_list(params, lang, embed)
 	if name in ("service", "embed"):
@@ -724,7 +680,7 @@ def dispatch(path):
 	return route_data(name.split("_")[1], arg, params, lang, post)
 
 
-class BookingPageRenderer(BaseRenderer):
+class BookingPageRenderer(BaseTemplatePage):
 	"""Answers the public route of Booking Settings. Off => no path is rendered here (plain 404)."""
 
 	def can_render(self):
@@ -744,25 +700,40 @@ class BookingPageRenderer(BaseRenderer):
 			frappe.log_error(title="Booking: public page failed")
 			frappe.db.commit()
 			failure = (500, _("The booking system could not answer. Please try again in a moment."), "")
-		return self._respond(*_error_page(service.request_language(_params().get("lang")), *failure))
+		return self._respond(*_error_page(service.request_language(explicit_language(_params())), *failure))
 
 	def _respond(self, result, chrome):
 		if isinstance(result, Response):
 			return self._seal(result)
-		html, headers = _finish(result, chrome)
-		response = self.build_response(html, result.status, headers)
-		frappe.local.cookie_manager.cookies.clear()  # the pages need no cookie: not even the guest session
-		explicit = _params().get("lang")
-		if explicit in logic.LANGUAGE_NAMES and not chrome["embed"] and result.kind != logic.TOKEN:
-			response.set_cookie(
-				logic.COOKIE,
-				chrome["lang"],
-				max_age=365 * 24 * 3600,
-				httponly=True,
-				samesite="Lax",
-				secure=_request().is_secure,
-			)
-		return response
+		body, head = render_page(result, chrome)
+		headers = logic.response_headers(result.kind, chrome["origins"], result.indexable)
+		if chrome["embed"]:
+			html = jinja().get_template("booking/embed.html").render(**chrome, fb_html=body)
+			response = self.build_response(html, result.status, headers)
+			frappe.local.cookie_manager.cookies.clear()  # a page framed by another site needs no cookie
+			return response
+		return self.build_response(self._shell(chrome, body, head), result.status, headers)
+
+	def _shell(self, chrome, body, head):
+		"""The page on the site shell: Frappe's web context (Website Settings, theme, the `update_website_context`
+		hooks of the installed apps), then `templates/booking_shell.html`."""
+		self.init_context()
+		self.context.update(
+			{
+				"title": chrome["title"],
+				"description": chrome["description"],
+				"no_cache": 1,
+				"fb_html": body,
+				"fb_head": head,
+				"fb_css_url": chrome["css_url"],
+				"fb_js_url": chrome["js_url"],
+			}
+		)
+		self.template_path = SHELL
+		self.post_process_context()
+		self.context.fb_title = escape(self.context.title or "")
+		html = frappe.get_template(self.template_path).render(self.context)
+		return self.add_csrf_token(html)
 
 	@staticmethod
 	def _seal(response):
