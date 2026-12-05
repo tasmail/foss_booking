@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" role="img" aria-label="Mobile crane">
+<rect width="800" height="480" fill="#eceff1"/>
+<rect y="400" width="800" height="80" fill="#cfd8dc"/>
+<rect x="90" y="304" width="330" height="60" rx="6" fill="#f9a825"/>
+<rect x="420" y="318" width="90" height="46" rx="10" fill="#fbc02d"/>
+<rect x="450" y="326" width="46" height="26" rx="4" fill="#90a4ae"/>
+<rect x="290" y="260" width="120" height="30" rx="6" fill="#455a64"/>
+<circle cx="150" cy="372" r="28" fill="#37474f"/><circle cx="150" cy="372" r="11" fill="#b0bec5"/><circle cx="290" cy="372" r="28" fill="#37474f"/><circle cx="290" cy="372" r="11" fill="#b0bec5"/><circle cx="430" cy="372" r="28" fill="#37474f"/><circle cx="430" cy="372" r="11" fill="#b0bec5"/>
+<line x1="350" y1="270" x2="645" y2="100" stroke="#455a64" stroke-width="22" stroke-linecap="round"/>
+<line x1="350" y1="270" x2="645" y2="100" stroke="#f9a825" stroke-width="12" stroke-linecap="round"/>
+<circle cx="350" cy="270" r="16" fill="#263238"/>
+<line x1="645" y1="100" x2="645" y2="190" stroke="#263238" stroke-width="4"/>
+<rect x="633" y="190" width="24" height="22" rx="4" fill="#263238"/>
+</svg>

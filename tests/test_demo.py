@@ -155,7 +155,7 @@ def test_the_services_and_people_are_what_the_brief_says_and_valid():
 		and demo.SERVICES["haircut"][0] == 45
 		and demo.SERVICES["workshop"][0] == 60
 	)
-	assert data["texts"]["business"] == "Studio Lumina"
+	assert data["texts"]["place"] == "Our studio"
 
 
 @pytest.mark.parametrize("language", demo.LANGUAGES)
@@ -165,7 +165,8 @@ def test_the_texts_are_plain_complete_and_free_of_test_strings(language):
 	blob = " ".join(str(v) for v in texts.values())
 	for bad in ("ZZ", "<", ">", "&lt;", "Europe/", "Asia/", "lorem", "test"):
 		assert bad.lower() not in blob.lower(), bad
-	assert texts["q_discuss"].endswith("?") and "Lumina" in texts["business"]
+	assert texts["q_discuss"].endswith("?")
+	assert not {"business", "footer", "consent"} & set(texts) and "Lumina" not in blob  # no second brand
 	for key in demo.SERVICES:
 		title, description = texts[key]
 		assert title and len(description) > 60
@@ -174,7 +175,7 @@ def test_the_texts_are_plain_complete_and_free_of_test_strings(language):
 
 def test_the_other_two_languages_come_as_translations_and_the_language_follows_the_site():
 	data = plan("uk")
-	assert set(data["translations"]) == {"ru", "en"} and data["texts"]["business"].startswith("Студія")
+	assert set(data["translations"]) == {"ru", "en"} and data["texts"]["place"] == "Наша студія"
 	assert [demo.site_language(v) for v in ("uk", "ru-RU", "EN_us", "de", "", None, "uk-UA")] == [
 		"uk",
 		"ru",
@@ -292,3 +293,312 @@ def test_the_rental_demo_is_skipped_without_erpnext_and_webshop_and_says_so():
 	assert demo.rentals_available() is True
 	source = (__import__("pathlib").Path(demo.__file__)).read_text()
 	assert '"rentals_skipped": not rentals' in source and "if rplan:" in source
+
+
+def _calls(module, name):
+	import ast
+	import inspect
+
+	tree = ast.parse(inspect.getsource(module))
+	return [
+		node
+		for node in ast.walk(tree)
+		if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == name
+	]
+
+
+def test_the_demo_writes_no_look_of_the_site_only_an_empty_rental_price_list():
+	"""No business name, colour, footer, contact address, consent, language, time zone or offered languages: the site and
+	the kit own them. The one setting the demo may fill is an EMPTY rental price list, and the removal puts it back."""
+	import inspect
+
+	from foss_booking import demo_rentals
+
+	for module in (demo, demo_rentals):
+		for call in _calls(module, "set_single_value"):
+			field = call.args[1]
+			assert getattr(call.args[0], "value", None) == "Booking Settings"
+			assert getattr(field, "value", None) == "rental_price_list" or getattr(field, "id", None) == "key"
+		for call in _calls(module, "set_value"):
+			assert getattr(call.args[0], "value", None) in ("Booking", "File"), ast_dump(
+				call
+			)  # File: detach only
+		source = inspect.getsource(module).replace(
+			inspect.getsource(demo._restore), ""
+		)  # it puts old values back
+		for field in (
+			"business_name",
+			"brand_colour",
+			"footer_text",
+			"contact_email",
+			"consent_text",
+			"default_language",
+			'business_time_zone"] =',
+			'languages_offered",',
+			"owner_decision_hours",
+		):
+			assert field not in source, (module.__name__, field)
+	assert not hasattr(demo, "_settings")
+	saves = [c for c in _calls(demo, "save") if getattr(c.func.value, "id", None) == "settings"]
+	assert len(saves) == 1 and "settings.save" in inspect.getsource(demo._restore)
+	restore = inspect.getsource(demo._restore)  # the `key` above: only the keys of the registry's "before"
+	assert 'for key, value in reg.get("before", {}).items():' in restore
+	assert not [c for c in _calls(demo_rentals, "save")]
+
+
+def ast_dump(node):
+	import ast
+
+	return ast.dump(node)[:120]
+
+
+class _Settings:
+	def __init__(self, **values):
+		self.__dict__.update(values)
+
+	def get(self, name, default=None):
+		return self.__dict__.get(name, default)
+
+	def set(self, name, value):
+		self.__dict__[name] = value
+
+	def save(self, ignore_permissions=False):
+		import frappe
+
+		frappe.saved.append(self)
+
+
+def _settings_doc(frappe):
+	doc = _Settings(
+		translations=[{"language": "uk", "field": "consent_text", "text": "own"}],
+		languages_offered=[{"language": "uk"}],
+		rental_price_list="Demo rental",
+	)
+	frappe.docs[("Booking Settings", "Booking Settings")] = doc
+	return doc
+
+
+def test_the_removal_puts_back_only_what_this_demo_changed(frappe, monkeypatch):
+	doc = _settings_doc(frappe)
+	monkeypatch.setattr(frappe, "clear_cache", lambda **kwargs: None, raising=False)
+	demo._restore({"names": {}, "before": {"rental_price_list": ""}})
+	assert frappe.values[("Booking Settings", "Booking Settings", "rental_price_list")] == ""
+	assert doc.translations == [{"language": "uk", "field": "consent_text", "text": "own"}]
+	assert doc.languages_offered == [{"language": "uk"}]
+	assert frappe.saved == []  # not the whole form: one that does not validate yet must not stop the removal
+
+
+def test_the_removal_of_a_demo_made_by_an_earlier_version_still_puts_its_settings_back(frappe):
+	doc = _settings_doc(frappe)
+	demo._restore(
+		{
+			"before": {"business_name": "Own", "brand_colour": None},
+			"before_translations": [],
+			"before_offered": [],
+		}
+	)
+	assert doc.business_name == "Own" and doc.brand_colour is None
+	assert doc.translations == [] and doc.languages_offered == []
+
+
+def test_the_time_unit_of_the_cranes_is_in_the_site_language():
+	assert [demo.rental_plan(code)["texts"]["uom"] for code in ("uk", "ru", "en", "de")] == [
+		"Година",
+		"Час",
+		"Hour",
+		"Hour",
+	]
+
+
+def _unit(frappe, monkeypatch, existing, name):
+	from foss_booking import demo_rentals
+
+	made = []
+	monkeypatch.setattr(
+		frappe.db, "exists", lambda doctype, key=None: (doctype, key) in existing, raising=False
+	)
+	monkeypatch.setattr(demo, "_insert", lambda reg, doctype, **values: made.append((doctype, values)))
+	return demo_rentals.hour_unit({"names": {}}, name), made
+
+
+def test_a_missing_time_unit_is_made_with_its_conversion_to_hour_and_registered(frappe, monkeypatch):
+	unit, made = _unit(frappe, monkeypatch, {("UOM", "Hour"), ("UOM Category", "Time")}, "Година")
+	assert unit == "Година"
+	assert made == [
+		("UOM", {"uom_name": "Година", "must_be_whole_number": 0, "enabled": 1}),
+		("UOM Conversion Factor", {"category": "Time", "from_uom": "Година", "to_uom": "Hour", "value": 1}),
+	]
+
+
+def test_an_existing_time_unit_is_used_as_it_is_and_never_registered(frappe, monkeypatch):
+	unit, made = _unit(frappe, monkeypatch, {("UOM", "Година"), ("UOM", "Hour")}, "Година")
+	assert unit == "Година" and made == []
+	unit, made = _unit(frappe, monkeypatch, {("UOM", "Hour")}, "Hour")
+	assert unit == "Hour" and made == []
+	unit, made = _unit(frappe, monkeypatch, set(), "Hour")
+	assert unit == "Nos" and made == []  # an English site without ERPNext's units
+
+
+def test_the_removal_detaches_real_files_before_it_deletes_the_items_and_the_unit_last():
+	import inspect
+
+	source = inspect.getsource(demo._remove)
+	assert source.index("_detach_real_files(reg)") < source.index('"Website Item",') < source.index('"File",')
+	assert source.index('"File",') < source.index("_remove_unit(reg)")
+
+
+class _UnitDb:
+	"""Just enough of `frappe.db` for the unit removal: rows by doctype, a savepoint that can be rolled back."""
+
+	def __init__(self, rows):
+		self.rows, self.saved, self.log = rows, None, []
+
+	def exists(self, doctype, name=None):
+		return name in self.rows.get(doctype, set())
+
+	def savepoint(self, name):
+		self.saved = (name, {k: set(v) for k, v in self.rows.items()})
+
+	def rollback(self, save_point=None):
+		assert save_point == self.saved[0]
+		self.rows = self.saved[1]
+		self.log.append("rollback")
+
+
+def _unit_removal(frappe, monkeypatch, used):
+	db = _UnitDb({"UOM": {"Година"}, "UOM Conversion Factor": {"MAT-UOM-CNV-1"}})
+	monkeypatch.setattr(frappe, "db", db)
+	monkeypatch.setattr(frappe, "LinkExistsError", type("LinkExistsError", (Exception,), {}), raising=False)
+	monkeypatch.setattr(frappe, "local", type("Local", (), {"message_log": []})())
+
+	def delete_doc(doctype, name, **kwargs):
+		if doctype == "UOM" and used:
+			frappe.local.message_log.append("linked")
+			raise frappe.LinkExistsError(name)
+		assert doctype == "UOM Conversion Factor" or kwargs.get("force") is not True  # the unit: never forced
+		db.rows[doctype].discard(name)
+
+	monkeypatch.setattr(frappe, "delete_doc", delete_doc, raising=False)
+	demo._remove_unit({"names": {"UOM": ["Година"], "UOM Conversion Factor": ["MAT-UOM-CNV-1"]}})
+	return db
+
+
+def test_an_unused_unit_the_demo_made_goes_with_its_conversion(frappe, monkeypatch):
+	db = _unit_removal(frappe, monkeypatch, used=False)
+	assert db.rows == {"UOM": set(), "UOM Conversion Factor": set()} and db.log == []
+
+
+def test_a_unit_a_real_record_uses_stays_with_its_conversion_and_without_a_message(frappe, monkeypatch):
+	db = _unit_removal(frappe, monkeypatch, used=True)
+	assert db.rows == {"UOM": {"Година"}, "UOM Conversion Factor": {"MAT-UOM-CNV-1"}} and db.log == [
+		"rollback"
+	]
+	assert frappe.local.message_log == []
+
+
+def test_a_real_file_attached_to_a_demo_item_is_detached_before_the_item_goes(frappe, monkeypatch):
+	calls = []
+
+	class Db:
+		def set_value(self, doctype, filters, values, update_modified=True):
+			calls.append((doctype, filters, values, update_modified))
+
+	monkeypatch.setattr(frappe, "db", Db())
+	reg = {
+		"started": "2026-12-05 10:00:00",
+		"names": {"Item": ["DEMO-CRANE-50"], "Website Item": ["WEB-ITM-1"]},
+	}
+	demo._detach_real_files(reg)
+	empty = {"attached_to_doctype": None, "attached_to_name": None, "attached_to_field": None}
+	assert calls == [
+		(
+			"File",
+			{
+				"attached_to_doctype": d,
+				"attached_to_name": ["in", [n]],
+				"creation": ["<", "2026-12-05 10:00:00"],
+			},
+			empty,
+			False,
+		)
+		for d, n in (("Item", "DEMO-CRANE-50"), ("Website Item", "WEB-ITM-1"))
+	]
+	calls.clear()
+	demo._detach_real_files({"names": {"Item": ["X"]}})  # no start time (nothing made): nothing touched
+	assert calls == []
+
+
+def test_every_crane_has_its_own_flat_picture_and_a_bigger_crane_has_a_longer_boom():
+	import math
+	import xml.etree.ElementTree as ET
+	from pathlib import Path
+
+	images = Path(demo.__file__).parent / "public" / "images" / "demo"
+	booms = []
+	for key, *_rest in demo.RENTALS:
+		root = ET.parse(images / f"{key}.svg").getroot()
+		tags = {element.tag.split("}")[-1] for element in root.iter()}
+		assert not tags & {
+			"text",
+			"image",
+			"script",
+			"style",
+			"a",
+			"foreignObject",
+		}  # no text, photo, script, link
+		line = next(e for e in root.iter() if e.tag.endswith("line"))  # the first line is the boom
+		booms.append(
+			math.dist(
+				(float(line.get("x1")), float(line.get("y1"))), (float(line.get("x2")), float(line.get("y2")))
+			)
+		)
+	assert booms == sorted(booms) and len(set(booms)) == 3
+	for key, *_rest in demo.RENTALS:  # the picture the demo uses is the PNG drawn from the SVG, 800 x 480
+		head = (images / f"{key}.png").read_bytes()[:24]
+		assert head[:8] == b"\x89PNG\r\n\x1a\n" and head[16:24] == (800).to_bytes(4, "big") + (480).to_bytes(
+			4, "big"
+		)
+
+
+def test_each_crane_item_gets_its_picture_as_a_registered_public_file(frappe, monkeypatch, tmp_path):
+	from foss_booking import demo_rentals
+
+	(tmp_path / "crane-25.png").write_bytes(b"PNG")
+	monkeypatch.setattr(frappe, "get_app_path", lambda app, *parts: str(tmp_path / parts[-1]), raising=False)
+	made = []
+
+	def insert(reg, doctype, **values):
+		made.append((doctype, values))
+		return type("File", (), {"file_url": "/files/" + values["file_name"]})()
+
+	monkeypatch.setattr(demo, "_insert", insert)
+	assert demo_rentals.picture({"names": {}}, "crane-25") == "/files/crane-25.png"
+	assert made == [("File", {"file_name": "crane-25.png", "content": b"PNG", "is_private": 0})]
+	assert 'image=picture(reg, crane["key"])' in __import__("inspect").getsource(demo_rentals.make)
+
+
+def test_a_site_without_webshop_gets_a_plain_message_that_the_rentals_were_not_made():
+	import inspect
+
+	source = inspect.getsource(demo.create_demo)
+	assert 'answer["message"] = _(MSG_NO_RENTALS)' in source and "if not rentals:" in source
+	assert "Webshop" in demo.MSG_NO_RENTALS and "ERPNext" not in demo.MSG_NO_RENTALS
+
+
+def test_a_site_without_a_business_time_zone_is_refused_before_anything_is_made(frappe, monkeypatch):
+	"""The demo never sets the time zone (the owner's choice): without it the answer says what to do, nothing is made."""
+	frappe.roles.append("Booking Manager")
+	monkeypatch.setattr(demo, "registry", lambda: None)
+	monkeypatch.setattr(demo, "_save", lambda reg: pytest.fail("nothing may be written"))
+	answer = demo.create_demo(force=True)
+	assert answer == {"status": "refused", "reason": "zone", "message": demo.MSG_NO_ZONE}
+	frappe.values[("Booking Settings", "Booking Settings", "business_time_zone")] = "Europe/Kyiv"
+	monkeypatch.setattr(demo, "real_bookings", lambda: 1)
+	assert demo.create_demo()["reason"] == "bookings"  # with a zone the next guard answers
+
+
+def test_the_demo_bookers_live_in_the_business_zone_not_a_fixed_one():
+	import inspect
+
+	source = inspect.getsource(demo._bookings)
+	assert '"time_zone": zone,' in source and "Europe/" not in inspect.getsource(demo)

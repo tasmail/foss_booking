@@ -76,7 +76,7 @@ function show_slots(result) {
 function create_demo(force) {
 	const ask = force
 		? __(
-				"This site already has real bookings. Creating the demo data on a live site overwrites the public settings (business name, brand colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until you remove it. When ERPNext and Webshop are installed, it also publishes three rental services and three shop products with prices. The real bookings stay as they are. Create it anyway?"
+				"This site already has real bookings. Creating the demo data on a live site publishes three bookable services until you remove it. When Webshop is installed, it also publishes three rental services and three shop products with pictures and prices. The name, look, language and contacts of the site are not changed, and the real bookings stay as they are. Create it anyway?"
 		  )
 		: __("Create a small demo business with services, resources and sample bookings? It sends no mail.");
 	frappe.confirm(ask, () => {
@@ -92,13 +92,10 @@ function create_demo(force) {
 					frappe.msgprint(result.message);
 				} else if (result.status === "exists") {
 					frappe.msgprint(__("The demo data already exists."));
+				} else if (result.message) {
+					frappe.msgprint(result.message);
 				} else {
-					frappe.show_alert({
-						message: result.rentals_skipped
-							? __("Demo data created. The rental products were skipped: they need ERPNext and Webshop.")
-							: __("Demo data created."),
-						indicator: "green",
-					});
+					frappe.show_alert({ message: __("Demo data created."), indicator: "green" });
 				}
 			},
 		});
@@ -107,7 +104,7 @@ function create_demo(force) {
 
 function remove_demo() {
 	frappe.confirm(
-		__("Delete all demo data? The demo bookings, services, resources and rental products are removed and the settings are put back. It is refused while a real booking or order uses them."),
+		__("Delete all demo data? The demo bookings, services, resources and rental products are removed. It is refused while a real booking or order uses them."),
 		() => {
 			frappe.call({
 				method: "foss_booking.demo.remove_demo_data",

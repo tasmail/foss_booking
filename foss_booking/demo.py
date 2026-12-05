@@ -16,9 +16,10 @@ from frappe import _
 LANGUAGES = ("uk", "ru", "en")
 MSG_EXISTS = "A service, a resource or a schedule named {name} already exists. The demo data was not created."
 MSG_IN_USE = "Real bookings or orders use the demo services, resources or rental products. The demo data was not removed."
+MSG_NO_ZONE = "Choose the business time zone in Booking Settings first."  # the demo never sets it
+MSG_NO_RENTALS = "Demo data created. The rental products were not created: they need the Webshop app, which is not installed on this site."
 MARK = "[foss_booking:demo]"  # the staff note of every demo booking
 REGISTRY = "foss_booking_demo"
-ZONE = "Europe/Kyiv"
 MANAGERS = frozenset({"System Manager", "Booking Manager"})
 RESOURCES = (
 	("olena-kovalenko", "Olena Kovalenko"),
@@ -100,10 +101,7 @@ LEAD_DAYS = (1, 3, 6, 2, 9, 4, 12, 5)  # how long before the start a booking was
 
 TEXTS = {
 	"en": {
-		"business": "Studio Lumina",
-		"place": "Studio Lumina",
-		"footer": "1 Sample St, Kyiv - Monday to Friday, 09:00 to 18:00",
-		"consent": "I agree that Studio Lumina keeps my name and contact details to arrange this booking.",
+		"place": "Our studio",
 		"holiday": "Public holiday",
 		"time_off": "Training",
 		"week": "Standard week",
@@ -144,10 +142,7 @@ TEXTS = {
 		"a_style": ("A soft bob, a little shorter at the back.", "Just a tidy-up, keep the length.", ""),
 	},
 	"uk": {
-		"business": "Студія Lumina",
-		"place": "Studio Lumina",
-		"footer": "вул. Прикладна, 1, Київ - з понеділка по п'ятницю, 09:00-18:00",
-		"consent": "Погоджуюсь, що Студія Lumina зберігає моє ім'я та контакти для організації цього запису.",
+		"place": "Наша студія",
 		"holiday": "Святковий день",
 		"time_off": "Навчання",
 		"week": "Звичайний тиждень",
@@ -188,10 +183,7 @@ TEXTS = {
 		"a_style": ("М'яке каре, ззаду трохи коротше.", "Просто підрівняти, довжину залишити.", ""),
 	},
 	"ru": {
-		"business": "Студия Lumina",
-		"place": "Studio Lumina",
-		"footer": "ул. Примерная, 1, Киев - с понедельника по пятницу, 09:00-18:00",
-		"consent": "Соглашаюсь, что Студия Lumina хранит моё имя и контакты для организации этой записи.",
+		"place": "Наша студия",
 		"holiday": "Праздничный день",
 		"time_off": "Обучение",
 		"week": "Обычная неделя",
@@ -273,6 +265,7 @@ RENTAL_TEXTS = {
 		"list": "Demo rental",
 		"schedule": "Demo working hours",
 		"site": "Rental yard",
+		"uom": "Hour",
 	},
 	"uk": {
 		"names": {"crane-25": "Автокран 25 т", "crane-50": "Автокран 50 т", "crane-100": "Автокран 100 т"},
@@ -284,6 +277,7 @@ RENTAL_TEXTS = {
 		"list": "Демо оренда",
 		"schedule": "Демо робочі години",
 		"site": "Майданчик оренди",
+		"uom": "Година",
 	},
 	"ru": {
 		"names": {"crane-25": "Автокран 25 т", "crane-50": "Автокран 50 т", "crane-100": "Автокран 100 т"},
@@ -295,6 +289,7 @@ RENTAL_TEXTS = {
 		"list": "Демо аренда",
 		"schedule": "Демо рабочие часы",
 		"site": "Площадка аренды",
+		"uom": "Час",
 	},
 }
 RENTAL_MAX_HOURS = 72
@@ -592,6 +587,8 @@ def create_demo(prefix="", force=False, language=None, today=None, now=None):
 	_check_manager()
 	if registry():
 		return {"status": "exists"}
+	if not frappe.db.get_single_value("Booking Settings", "business_time_zone"):
+		return {"status": "refused", "reason": "zone", "message": _(MSG_NO_ZONE)}
 	count = real_bookings()
 	if count and not force:
 		return {"status": "refused", "reason": "bookings", "bookings": count}
@@ -629,17 +626,19 @@ def create_demo(prefix="", force=False, language=None, today=None, now=None):
 		raise
 	finally:
 		frappe.flags.foss_booking_no_mail = False
-	return {
+	answer = {
 		"status": "created",
 		"bookings": len(reg["names"].get("Booking", [])),
 		"rentals": len(rplan["cranes"]) if rplan else 0,
 		"rentals_skipped": not rentals,
 	}
+	if not rentals:
+		answer["message"] = _(MSG_NO_RENTALS)
+	return answer
 
 
 def _make_all(reg, plan, prefix, now, rplan=None):
 	texts = plan["texts"]
-	_settings(reg, plan)
 	questions = {}
 	for key in dict.fromkeys(key for rows in QUESTIONS.values() for key, _kind, _required in rows):
 		kind = next(k for rows in QUESTIONS.values() for name, k, _required in rows if name == key)
@@ -655,7 +654,7 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 		questions[key] = doc.name
 	from foss_booking.rules import WEEKDAYS
 
-	zone = frappe.db.get_single_value("Booking Settings", "business_time_zone") or ZONE
+	zone = frappe.db.get_single_value("Booking Settings", "business_time_zone")
 	schedules = {}
 	for key, spec in plan["schedules"].items():
 		doc = _insert(
@@ -734,40 +733,6 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 	_bookings(reg, plan, events, people, questions, zone, now)
 
 
-def _settings(reg, plan):
-	texts = plan["texts"]
-	settings = frappe.get_doc("Booking Settings")
-	fields = {
-		"business_name": texts["business"],
-		"brand_colour": "#1d6f7a",
-		"consent_text": texts["consent"],
-		"default_language": plan["language"],
-		"footer_text_en": TEXTS["en"]["footer"],
-		"footer_text_uk": TEXTS["uk"]["footer"],
-		"footer_text_ru": TEXTS["ru"]["footer"],
-	}
-	if not settings.business_time_zone:
-		fields["business_time_zone"] = ZONE
-	fields["contact_email"] = "hello@example.com"
-	reg["before"] = {key: settings.get(key) for key in fields}
-	_save(reg)  # what to put back is kept before anything is changed
-	reg["before_offered"] = [row.language for row in settings.languages_offered]
-	reg["before_translations"] = [
-		{"language": row.language, "field": row.field, "text": row.text} for row in settings.translations
-	]
-	for code, other in plan["translations"].items():
-		settings.append("translations", {"language": code, "field": "consent_text", "text": other["consent"]})
-	for key, value in fields.items():
-		settings.set(key, value)
-	if not settings.languages_offered:
-		for code in LANGUAGES:
-			settings.append("languages_offered", {"language": code})
-	before = set(_settings_versions())
-	settings.save(ignore_permissions=True)
-	reg["settings_versions"] = sorted(set(_settings_versions()) - before)  # the demo's own rows, no others
-	_save(reg)
-
-
 def _settings_versions():
 	return frappe.get_all("Version", filters={"ref_doctype": "Booking Settings"}, pluck="name")
 
@@ -785,7 +750,7 @@ def _bookings(reg, plan, events, people, questions, zone, now):
 				"name": row["booker"],
 				"email": row["email"],
 				"phone": row["phone"],
-				"time_zone": ZONE,
+				"time_zone": zone,
 				"language": plan["language"],
 				"consent": True,
 			}
@@ -876,6 +841,7 @@ def _remove(reg):
 		cells.delete_cells(names)
 	for name in names:
 		frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
+	_detach_real_files(reg)
 	for doctype in (
 		"Website Item",
 		"Item Price",
@@ -895,14 +861,65 @@ def _remove(reg):
 	for doctype in (
 		"Price List",
 		"Item Group",
+		"File",
 	):  # after the settings are back: nothing points to them any more
 		for name in reg.get("names", {}).get(doctype, []):
 			if frappe.db.exists(doctype, name):
 				frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
+	_remove_unit(reg)
 	_forget(reg, names)
 	frappe.db.delete("DefaultValue", {"defkey": REGISTRY, "parent": "__global"})
 	frappe.db.commit()
 	return len(names)
+
+
+def _detach_real_files(reg):
+	"""Frappe gives the demo picture the address of an existing File with the same content and attaches the first
+	unattached File with that address to the demo Item: that may be the owner's own File. Deleting the Item would delete
+	it (row and file), so every File attached to a demo Item or Website Item that is older than the demo is detached
+	first and stays as it was."""
+	started = reg.get("started")
+	for doctype in ("Item", "Website Item"):
+		names = reg.get("names", {}).get(doctype)
+		if started and names:
+			frappe.db.set_value(
+				"File",
+				{
+					"attached_to_doctype": doctype,
+					"attached_to_name": ["in", names],
+					"creation": ["<", started],
+				},
+				{"attached_to_doctype": None, "attached_to_name": None, "attached_to_field": None},
+				update_modified=False,
+			)
+
+
+def _remove_unit(reg):
+	"""The time unit the demo made and its 1 = 1 Hour conversion: both go, or both stay when a real record uses the unit
+	by now (it is the site's own then)."""
+	names = reg.get("names", {})
+	frappe.db.savepoint("foss_booking_demo_unit")
+	for name in names.get("UOM Conversion Factor", []):
+		if frappe.db.exists("UOM Conversion Factor", name):
+			frappe.delete_doc(
+				"UOM Conversion Factor", name, force=True, ignore_permissions=True, delete_permanently=True
+			)
+	for name in names.get("UOM", []):
+		if frappe.db.exists("UOM", name) and not _delete_unless_used("UOM", name):
+			frappe.db.rollback(save_point="foss_booking_demo_unit")
+			return
+
+
+def _delete_unless_used(doctype, name):
+	"""Delete a record the demo made unless a real record links to it by now; False when it stays."""
+	log = frappe.local.message_log
+	size = len(log)
+	try:
+		frappe.delete_doc(doctype, name, ignore_permissions=True, delete_permanently=True)
+	except frappe.LinkExistsError:  # the expected answer, not a message for the person who removes the demo
+		del log[size:]
+		return False
+	return True
 
 
 def _forget(reg, bookings):
@@ -928,11 +945,22 @@ def _forget(reg, bookings):
 
 
 def _restore(reg):
+	"""Put back the settings the demo changed: today only an empty `rental_price_list`. A registry made by an earlier
+	version of the demo also holds the look fields, the translations and the offered languages it wrote: they are put
+	back too, and only then (a registry without them never touches the owner's rows). The price list is put back the way
+	it was set, without saving the whole form (a site whose settings do not validate yet, such as one with no offered
+	language, can still remove the demo)."""
+	if "before_translations" not in reg and "before_offered" not in reg:
+		for key, value in reg.get("before", {}).items():
+			frappe.db.set_single_value("Booking Settings", key, value)
+		frappe.clear_cache(doctype="Booking Settings")
+		return
 	settings = frappe.get_doc("Booking Settings")
 	for key, value in reg.get("before", {}).items():
 		settings.set(key, value)
-	settings.set("translations", reg.get("before_translations", []))
-	if not reg.get("before_offered"):
+	if "before_translations" in reg:
+		settings.set("translations", reg["before_translations"])
+	if "before_offered" in reg and not reg["before_offered"]:
 		settings.set("languages_offered", [])
 	settings.save(ignore_permissions=True)
 
