@@ -1001,6 +1001,7 @@ def scenario_rc():
 				save(title="ZZ Other", item=item),
 			)
 			free = make_event("ZZ Free Offer", [crane.name])
+			frappe.db.commit()
 			try:
 				frappe.db.set_value("Booking Offer", free.name, "item", item)
 				frappe.db.commit()
