@@ -1,0 +1,5 @@
+<meta name="robots" content="{{ robots }}">
+{% if no_referrer %}<meta name="referrer" content="no-referrer">
+{% endif %}{% if canonical %}<link rel="canonical" href="{{ canonical }}">
+{% endif %}{% for code, url in alternates %}<link rel="alternate" hreflang="{{ code }}" href="{{ url }}">
+{% endfor %}

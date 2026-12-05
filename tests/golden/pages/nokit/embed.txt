@@ -1,0 +1,7 @@
+meta robots: noindex, nofollow
+link stylesheet: /assets/foss_booking/css/embed.css
+link stylesheet: /assets/foss_booking/css/booking.css
+script: /assets/foss_booking/js/booking.js
+div.fb.fb-shell.fb-embed
+h1
+h1: 1

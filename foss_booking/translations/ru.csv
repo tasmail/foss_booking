@@ -480,7 +480,7 @@ Start ({0}),Начало ({0})
 The ERPNext link failed,Не удалось связать с ERPNext
 The e-mail was not sent,Письмо не отправлено
 The logo must be a public image: an address starting with https:// or a file of this site.,Логотип должен быть публичным изображением: адрес на https:// или файл этого сайта.
-The look of the booking pages and of the e-mails. The colour is made readable automatically.,Вид страниц записи и писем. Цвет автоматически делается читаемым.
+The look of the e-mails and the printed forms. The booking pages use the look of the website. The colour is made readable automatically.,Вид писем и печатных форм. Страницы записи выглядят как сайт. Цвет автоматически делается читаемым.
 The time zone rules changed,Изменились правила часового пояса
 Time in your zone,Время в вашем поясе
 To date,До даты
@@ -738,3 +738,4 @@ The item {item} already has the booking offer {offer}.,У товара {item} у
 One Item belongs to one Offer only.,Один товар относится только к одной услуге.
 Reply address,Адрес для ответов
 "Replies to the mails of this offer go here. Empty: the contact address of Booking Settings, then the sender address of the site.","Сюда приходят ответы на письма этой услуги. Пусто: контактный адрес из настроек записи, затем адрес отправителя сайта."
+Book online,Онлайн-запись

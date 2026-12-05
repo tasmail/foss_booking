@@ -67,8 +67,10 @@ def test_the_hook_lookup_that_raises_gives_no_colour(frappe):
 
 
 def test_every_call_site_goes_through_effective_colour():
-	for path in ("pages/render.py", "notify/send.py", "online_booking/preview.py", "reports/printing.py"):
+	for path in ("notify/send.py", "online_booking/preview.py", "reports/printing.py"):
 		assert "effective_colour(" in (PACKAGE / path).read_text(encoding="utf-8"), path
+	render = (PACKAGE / "pages/render.py").read_text(encoding="utf-8")
+	assert "effective_colour" not in render and "brand_colour" not in render  # pages: the site theme (PR2)
 	assert "brand_colour," not in (PACKAGE / "notify/send.py").read_text(encoding="utf-8").replace(
 		"effective_colour(settings.brand_colour),", ""
 	)
@@ -87,7 +89,6 @@ def test_the_menu_entry_follows_the_public_route_and_is_none_while_off(frappe):
 		"label": "Запис онлайн",
 		"path": "/reserve",
 		"indexable": False,
-		"embed": "/reserve/embed.js",
 	}
 	settings(frappe, enabled=1, public_route="", allow_indexing=1)
 	assert (
@@ -107,9 +108,13 @@ def test_the_website_cache_is_cleared_only_when_the_link_changes(frappe, monkeyp
 	utils.clear_website_cache = lambda: calls.append(1)
 	monkeypatch.setitem(__import__("sys").modules, "frappe.website", types.ModuleType("frappe.website"))
 	monkeypatch.setitem(__import__("sys").modules, "frappe.website.utils", utils)
-	doc = BookingSettings()
+	from foss_booking import install
+
+	menu = []
+	monkeypatch.setattr(install, "sync_menu_entry", lambda *args: menu.append(args))
+	doc = BookingSettings(enabled=1, public_route="reserve", _before=BookingSettings(public_route="/book/"))
 	doc.on_update()
-	assert not calls
+	assert not calls and not menu
 	for field in ("enabled", "public_route", "allow_indexing"):
 		doc._changed = {field: True}
 		doc.on_update()
@@ -117,6 +122,7 @@ def test_the_website_cache_is_cleared_only_when_the_link_changes(frappe, monkeyp
 	doc._changed = {"contact_email": True, "business_name": True}  # unrelated fields: no new clear
 	doc.on_update()
 	assert len(calls) == 3
+	assert menu == [(1, "reserve", "book")] * 2  # the menu entry follows the switch and the route only
 
 
 def test_a_fresh_install_turns_the_lead_on_only_with_erpnext(frappe, monkeypatch):

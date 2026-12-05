@@ -1,7 +1,8 @@
 /* Online Booking: the script of the public pages. Plain JavaScript, no library, no external request.
    The pages work without it; it adds the picker without a reload, the time zone of the visitor, the form without a
    page change, messages next to the fields, the link fragment (id and token never go to the server in a URL) and the
-   height message of the embed. */
+   height message of the embed. The page sits on the site shell: the script works on the markup inside the root element
+   `[data-fb-root]` (plus the `fb-js` class of the html element) and leaves the rest of the page alone. */
 (function () {
 	"use strict";
 	var root = document.documentElement;
@@ -13,9 +14,42 @@
 	} catch (error) {
 		T = {};
 	}
-	var body = document.body;
-	var api = body.getAttribute("data-fb-api") || "";
-	var embedded = body.classList.contains("fb-embed");
+	var shell = document.querySelector("[data-fb-root]");
+	if (!shell) {
+		return;
+	}
+	var api = shell.getAttribute("data-fb-api") || "";
+	var embedded = shell.classList.contains("fb-embed");
+
+	/* the session token of the site: a signed-in visitor (and any visitor once the site gave the session one) is
+	   refused without it, by the JSON endpoints (header) and by a form POST (field) alike */
+	function csrfToken() {
+		var token = window.frappe && window.frappe.csrf_token;
+		return token && token !== "None" ? token : "";
+	}
+
+	function headers() {
+		var values = { Accept: "application/json" };
+		if (csrfToken()) {
+			values["X-Frappe-CSRF-Token"] = csrfToken();
+		}
+		return values;
+	}
+
+	function csrfFields() {
+		if (!csrfToken()) {
+			return;
+		}
+		Array.prototype.forEach.call(shell.querySelectorAll('form[method="post"]'), function (form) {
+			if (!form.querySelector("input[name=csrf_token]")) {
+				var field = document.createElement("input");
+				field.type = "hidden";
+				field.name = "csrf_token";
+				field.value = csrfToken();
+				form.appendChild(field);
+			}
+		});
+	}
 
 	function say(text) {
 		var region = document.getElementById("fb-status");
@@ -133,6 +167,7 @@
 		holder.innerHTML = html;
 		var fresh = holder.firstElementChild;
 		box.parentNode.replaceChild(fresh, box);
+		csrfFields();
 		var zone = document.querySelector("[data-fb-tz-field]");
 		if (zone) {
 			zone.value = fresh.getAttribute("data-tz");
@@ -184,7 +219,7 @@
 		say(T.loading);
 		box.setAttribute("aria-busy", "true");
 		return window
-			.fetch(api + "slots?" + query(currentParams(extra)), { credentials: "same-origin", headers: { Accept: "application/json" } })
+			.fetch(api + "slots?" + query(currentParams(extra)), { credentials: "same-origin", headers: headers() })
 			.then(function (response) {
 				return response.json().then(function (data) {
 					return { ok: response.ok, data: data.message || data };
@@ -398,7 +433,7 @@
 			button.disabled = true;
 			button.textContent = T.sending || "";
 			window
-				.fetch(api + "book", { method: "POST", body: new window.URLSearchParams(data), credentials: "same-origin", headers: { Accept: "application/json" } })
+				.fetch(api + "book", { method: "POST", body: new window.URLSearchParams(data), credentials: "same-origin", headers: headers() })
 				.then(function (response) {
 					return response.json().then(function (data2) {
 						return { ok: response.ok, status: response.status, data: data2.message || data2 };
@@ -408,6 +443,7 @@
 					if (result.ok && result.data.html) {
 						var flow = document.querySelector("[data-fb-flow]");
 						flow.innerHTML = result.data.html;
+						csrfFields();
 						var shown = flow.querySelector("[data-fb-result]");
 						if (shown) {
 							shown.focus();
@@ -492,7 +528,7 @@
 			values.slug = root.getAttribute("data-fb-slug");
 			values.lang = root.getAttribute("data-fb-lang");
 			window
-				.fetch(api + "rental_quote?" + query(values), { credentials: "same-origin", headers: { Accept: "application/json" } })
+				.fetch(api + "rental_quote?" + query(values), { credentials: "same-origin", headers: headers() })
 				.then(function (response) {
 					return response.json().then(function (data) {
 						return data.message || data;
@@ -526,7 +562,7 @@
 		if (!embedded || window.parent === window) {
 			return;
 		}
-		var origins = (body.getAttribute("data-fb-origins") || "").split(" ").filter(Boolean);
+		var origins = (shell.getAttribute("data-fb-origins") || "").split(" ").filter(Boolean);
 		var last = 0;
 		function send() {
 			var height = Math.ceil(document.documentElement.getBoundingClientRect().height);
@@ -551,6 +587,7 @@
 		}
 	});
 
+	csrfFields();
 	tokenForms();
 	roving();
 	detectZone();

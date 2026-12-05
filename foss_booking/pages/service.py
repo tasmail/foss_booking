@@ -130,14 +130,21 @@ def offered_languages():
 	return [code for code in rows if code in logic.LANGUAGE_NAMES] or list(logic.LANGUAGE_NAMES)
 
 
-def request_language(explicit=None, use_cookie=True):
-	"""`?lang=`, the cookie, the browser, the default: sets `frappe.local.lang` and returns the code."""
+def request_language(explicit=None, use_site=True):
+	"""`?lang=` / `?_lang=`, then the language the site keeps for the visitor (the `preferred_language` cookie that the
+	language switch of the site sets, or a signed-in user's own language; not for the embed, which is part of another
+	site), then the browser, then the default of the settings. Sets `frappe.local.lang`, so the header and footer of
+	the site are in the same language, and returns the code."""
 	request = getattr(frappe.local, "request", None)
-	cookie = request.cookies.get(logic.COOKIE) if request is not None and use_cookie else None
+	site = None
+	if use_site and request is not None:
+		if frappe.session.user != "Guest":
+			site = frappe.db.get_value("User", frappe.session.user, "language")
+		site = site or request.cookies.get("preferred_language")
 	accept = request.headers.get("Accept-Language") if request is not None else None
 	lang = logic.negotiate_language(
 		explicit if isinstance(explicit, str) else None,
-		cookie,
+		site,
 		accept,
 		offered_languages(),
 		settings().default_language,
@@ -276,7 +283,7 @@ def rental_check(event, params, lang):
 
 def quote(params):
 	"""The JSON of the quote endpoint: `{ok, error, lines, free}` for the interval in `params` (a rental `slug`)."""
-	lang = request_language(params.get("lang"), use_cookie=False)
+	lang = request_language(params.get("lang"), use_site=False)
 	event = get_event(params.get("slug"))
 	if event.booking_mode != "Rental":
 		raise PublicError(404, _("This page does not exist."), "not_found")
@@ -522,7 +529,7 @@ def _field_of(error, given_questions):
 
 
 def _book(form, embed):
-	lang = request_language(form.get("lang"), use_cookie=not embed)
+	lang = request_language(form.get("lang"), use_site=not embed)
 	event = get_event(form.get("slug"))
 	refused = PublicError(
 		400, _("The form could not be sent. Please reload the page and try again."), "refused"

@@ -6,6 +6,8 @@ from foss_booking.default_texts import missing_texts
 ROLES = ("Booking Manager", "Booking Resource")
 LANGUAGES = ("uk", "ru", "en")
 OFFSETS = (1440, 120)
+MENU_LABEL = "Book online"
+MENU_ROW = "foss_booking_menu_row"  # site default: the name of the Top Bar Item this app made
 
 
 def erpnext_installed():
@@ -56,6 +58,47 @@ def ensure_price_list_type():
 	frappe.db.set_single_value("Booking Settings", "rental_price_list_doctype", "Price List")
 
 
+def sync_menu_entry(enabled, route, old_route=None):
+	"""The menu entry of the booking pages: a standard Top Bar Item of Website Settings (no Website Kit needed).
+
+	Ownership: the app remembers the `name` of the row it made in the site default `MENU_ROW` (a row name survives any
+	edit of its label, address or place). Only that row is ever moved or removed; a row the owner made is never
+	touched. While booking is on: nothing happens when any row already points to `/<route>`; else the app's own row is
+	moved there (its label kept), else a row is made with the label in the site language. While booking is off (or the
+	app's row would duplicate an owner's row) the app's row is removed. The website cache is cleared after a change.
+	`old_route` is kept for the callers; the row is found by its name, not by an address."""
+	target = f"/{route}"
+	website = frappe.get_single("Website Settings")
+	own_name = frappe.db.get_default(MENU_ROW)
+	own = next((row for row in website.top_bar_items if own_name and row.name == own_name), None)
+	others = [row for row in website.top_bar_items if row is not own]
+	if enabled and not any(row.url == target for row in others):
+		if own is not None and own.url == target:
+			return
+		if own is not None:
+			own.url = target
+		else:
+			language = frappe.db.get_single_value("System Settings", "language") or "en"
+			own = website.append(
+				"top_bar_items", {"label": frappe._(MENU_LABEL, lang=language), "url": target}
+			)
+	elif own is not None:
+		website.remove(own)
+		own = None
+	else:
+		return
+	website.save(ignore_permissions=True)
+	frappe.db.set_default(MENU_ROW, own.name if own is not None else "")
+	from frappe.website.utils import clear_website_cache
+
+	clear_website_cache()
+
+
+def sync_menu_from_settings():
+	settings = frappe.get_doc("Booking Settings")
+	sync_menu_entry(settings.enabled, (settings.public_route or "book").strip("/"))
+
+
 def after_install():
 	ensure_roles()
 	ensure_settings()
@@ -66,6 +109,7 @@ def after_install():
 
 def after_migrate():
 	ensure_roles()
+	sync_menu_from_settings()
 	ensure_price_list_type()
 	ensure_email_texts()
 	ensure_schema()

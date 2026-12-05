@@ -158,7 +158,7 @@
    "fieldname": "design_section",
    "fieldtype": "Section Break",
    "label": "Design",
-   "description": "The look of the booking pages and of the e-mails. The colour is made readable automatically."
+   "description": "The look of the e-mails and the printed forms. The booking pages use the look of the website. The colour is made readable automatically."
   },
   {
    "fieldname": "brand_colour",
