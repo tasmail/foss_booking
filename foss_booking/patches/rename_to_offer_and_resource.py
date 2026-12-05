@@ -148,25 +148,27 @@ def _rewrite_stored_names():
 	)
 
 
-def _renamed_in_view(view, doctype, old, new):
+def _renamed_in_view(view, doctype, old, new, plain=True):
 	"""One saved view (`List`, `Report`, ...) or Report Builder report with the field `old` of `doctype` named `new`:
 	the filters (`[doctype, field, condition, value]`), the fields (`` `tabDoctype`.`field` ``, a plain name or a
 	`[field, doctype]` pair), the sort (`sort_by`, the SQL `order_by` such as `` `tabBooking`.`offer` desc``) and the
-	grouping (a string or the `group_by` of a dict)."""
+	grouping (a string or the `group_by` of a dict). A plain name is matched only with `plain` (a view of `doctype`
+	itself)."""
 	changed = False
 	for row in view.get("filters") or []:
-		if len(row) > 1 and row[0] == doctype and row[1] == old:
+		if isinstance(row, list) and len(row) > 1 and row[0] == doctype and row[1] == old:
 			row[1] = new
 			changed = True
+	qualified = (f"`tab{doctype}`.`{old}`", f"{doctype}.{old}")
+	names = (old, *qualified) if plain else qualified
 	fields = view.get("fields") or []
 	for index, field in enumerate(fields):
-		if isinstance(field, str) and field in (old, f"`tab{doctype}`.`{old}`"):
+		if isinstance(field, str) and field in names:
 			fields[index] = field.replace(old, new)
 			changed = True
 		elif isinstance(field, list) and field[:2] == [old, doctype]:
 			fields[index] = [new, doctype, *field[2:]]
 			changed = True
-	names = (old, f"`tab{doctype}`.`{old}`", f"{doctype}.{old}")
 	for key in ("sort_by", "order_by", "group_by"):
 		holder, name = (view.get(key), "group_by") if isinstance(view.get(key), dict) else (view, key)
 		value = holder.get(name)
@@ -200,17 +202,19 @@ def _follow_user_settings(doctype, old, new):
 
 
 def _follow_reports(doctype, old, new):
-	"""The Report Builder reports of `doctype` (their JSON has the shape of a saved Report view). This runs before
-	Frappe's `update_reports`, which knows only the older `columns` format and writes a report it matches back
-	without its `fields`, `order_by` and `group_by`."""
+	"""The Report Builder reports (their JSON has the shape of a saved Report view), also a report of the parent with
+	a column or filter of the child table `doctype`. Frappe's `update_reports` is not used: it knows only the older
+	`columns` format and writes a report it matches back without its `fields`, `order_by` and `group_by`."""
 	rows = frappe.db.sql(
-		"""select name, json from tabReport where report_type = 'Report Builder' and ifnull(is_standard, 'No') = 'No'
-		and ref_doctype = %s and json like %s""",
-		(doctype, f"%{old}%"),
+		"""select name, ref_doctype, json from tabReport
+		where report_type = 'Report Builder' and ifnull(is_standard, 'No') = 'No' and json like %s""",
+		(f"%{old}%",),
 	)
-	for name, data in rows:
+	for name, ref_doctype, data in rows:
 		report = json.loads(data or "{}")
-		if isinstance(report, dict) and _renamed_in_view(report, doctype, old, new):
+		if isinstance(report, dict) and _renamed_in_view(
+			report, doctype, old, new, plain=ref_doctype == doctype
+		):
 			frappe.db.sql("update tabReport set json = %s where name = %s", (json.dumps(report), name))
 
 
@@ -219,11 +223,7 @@ def _follow_field_renames():
 	Builder reports, Property Setters and `insert_after` of Custom Fields. The settings of the renamed DocTypes move
 	to the new DocType name first and the DocType names in the reports are rewritten (the rows of a view of a DocType
 	whose own fields were not renamed stay as they are). Safe to run again: it looks only at what is still old."""
-	from frappe.model.utils.rename_field import (
-		update_property_setters,
-		update_reports,
-		update_users_report_view_settings,
-	)
+	from frappe.model.utils.rename_field import update_property_setters, update_users_report_view_settings
 	from frappe.model.utils.user_settings import sync_user_settings
 
 	sync_user_settings()  # the settings that live only in the cache yet, before they are rewritten
@@ -241,7 +241,6 @@ def _follow_field_renames():
 		)
 	for doctype, old, new in (*COLUMNS, *FIELDS):
 		_follow_reports(doctype, old, new)
-		update_reports(doctype, old, new)
 		update_users_report_view_settings(doctype, old, new)
 		update_property_setters(doctype, old, new)
 		_follow_user_settings(doctype, old, new)

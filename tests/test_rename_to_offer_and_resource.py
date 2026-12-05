@@ -315,7 +315,7 @@ def test_the_reports_and_property_setters_follow_every_renamed_field(fake, monke
 
 	seen = []
 	module = types.ModuleType("frappe.model.utils.rename_field")
-	for name in ("update_reports", "update_users_report_view_settings", "update_property_setters"):
+	for name in ("update_users_report_view_settings", "update_property_setters"):
 		setattr(module, name, lambda d, o, n, name=name: seen.append((name, d, o, n)))
 	monkeypatch.setitem(sys.modules, "frappe.model.utils.rename_field", module)
 	synced = types.ModuleType("frappe.model.utils.user_settings")
@@ -323,14 +323,11 @@ def test_the_reports_and_property_setters_follow_every_renamed_field(fake, monke
 	monkeypatch.setitem(sys.modules, "frappe.model.utils.user_settings", synced)
 	users, reports = [], []
 	monkeypatch.setattr(patch, "_follow_user_settings", lambda *args: users.append(args))
-	monkeypatch.setattr(patch, "_follow_reports", lambda *args: reports.append(args) or seen.append(("own",)))
+	monkeypatch.setattr(patch, "_follow_reports", lambda *args: reports.append(args))
 	patch._follow_field_renames()
 	assert fake.sqls[0] == ("sync", None)  # the cached settings reach the database before they are rewritten
-	assert seen[0] == ("own",) and seen[1][0] == "update_reports"  # ours first: Frappe's drops the `fields`
-	seen[:] = [x for x in seen if x != ("own",)]
 	assert {(d, o, n) for _name, d, o, n in seen} == set(patch.COLUMNS) | set(patch.FIELDS)
 	assert {name for name, *_ in seen} == {
-		"update_reports",
 		"update_users_report_view_settings",
 		"update_property_setters",
 	}
@@ -341,6 +338,10 @@ def test_the_reports_and_property_setters_follow_every_renamed_field(fake, monke
 	assert texts[0][1][:2] == ("`tabBooking Event Type Specialist`", "`tabBooking Offer Resource`")
 	assert set(reports) == set(patch.COLUMNS) | set(patch.FIELDS)
 	in_reports = [v for q, v in fake.sqls if q.startswith("update tabReport set json = replace(")]
+	guard = "where report_type = 'Report Builder' and ifnull(is_standard, 'No') = 'No'"
+	assert all(
+		q.endswith(guard) for q, _v in fake.sqls if q.startswith("update tabReport set json = replace(")
+	)
 	assert in_reports[0] == (
 		"`tabBooking Event Type Specialist`",
 		"`tabBooking Offer Resource`",
@@ -382,6 +383,9 @@ def test_a_saved_report_view_follows_the_renamed_field_in_pairs_order_by_and_gro
 	assert not patch._renamed_in_view(view, "Booking", "event_type", "offer")  # a second run changes nothing
 	other = {"order_by": "`tabBooking`.`event_type_x` desc", "group_by": None}
 	assert not patch._renamed_in_view(other, "Booking", "event_type", "offer")
+	assert not patch._renamed_in_view(
+		{"filters": [{"fieldname": "event_type", "value": 1}]}, "Booking", "event_type", "offer"
+	)
 
 
 def test_a_report_builder_report_is_rewritten_with_its_fields_kept(fake, monkeypatch):
@@ -390,11 +394,15 @@ def test_a_report_builder_report_is_rewritten_with_its_fields_kept(fake, monkeyp
 		"order_by": "`tabBooking`.`specialist` asc",
 		"page_length": 20,
 	}
-	rows = [("r1", json.dumps(report)), ("r2", json.dumps({"fields": [["name", "Booking"]]}))]
+	rows = [
+		("r1", "Booking", json.dumps(report)),
+		("r2", "Booking", json.dumps({"fields": [["name", "Booking"]]})),
+	]
 	monkeypatch.setattr(fake, "sql", lambda q, v=None: fake.sqls.append((" ".join(q.split()), v)) or rows)
 	patch._follow_reports("Booking", "specialist", "resource")
 	select = fake.sqls[0]
-	assert "ref_doctype = %s" in select[0] and select[1] == ("Booking", "%specialist%")
+	assert "ref_doctype = %s" not in select[0] and select[1] == ("%specialist%",)
+	assert "ifnull(is_standard, 'No') = 'No'" in select[0]
 	updates = [v for q, v in fake.sqls if q.startswith("update tabReport")]
 	assert [name for _data, name in updates] == ["r1"]
 	assert json.loads(updates[0][0]) == {
@@ -402,6 +410,30 @@ def test_a_report_builder_report_is_rewritten_with_its_fields_kept(fake, monkeyp
 		"order_by": "`tabBooking`.`resource` asc",
 		"page_length": 20,
 	}
+
+
+def test_a_report_of_the_parent_follows_a_renamed_field_of_its_child_table(fake, monkeypatch):
+	report = {
+		"fields": [["name", "Booking"], ["specialist", "Booking Resource Row"]],
+		"filters": [["Booking Resource Row", "specialist", "=", "a"]],
+		"order_by": "specialist desc",  # a plain name belongs to the report's own DocType: left alone
+		"page_length": 50,
+	}
+	rows = [("r1", "Booking", json.dumps(report))]
+	monkeypatch.setattr(fake, "sql", lambda q, v=None: fake.sqls.append((" ".join(q.split()), v)) or rows)
+	patch._follow_reports("Booking Resource Row", "specialist", "resource")
+	data, name = next(v for q, v in fake.sqls if q.startswith("update tabReport"))
+	assert name == "r1" and json.loads(data) == {
+		"fields": [["name", "Booking"], ["resource", "Booking Resource Row"]],
+		"filters": [["Booking Resource Row", "resource", "=", "a"]],
+		"order_by": "specialist desc",
+		"page_length": 50,
+	}
+
+
+def test_frappe_update_reports_is_not_used_it_drops_the_fields_of_a_report():
+	source = (PACKAGE / PATCH).read_text(encoding="utf-8")
+	assert not re.search(r"import[^\n]*\bupdate_reports\b|\bupdate_reports\(", source)
 
 
 def test_offers_without_an_item_are_not_duplicates(fake, monkeypatch):
