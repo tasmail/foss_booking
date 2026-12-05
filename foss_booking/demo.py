@@ -16,6 +16,9 @@ from frappe import _
 LANGUAGES = ("uk", "ru", "en")
 MSG_EXISTS = "A service, a resource or a schedule named {name} already exists. The demo data was not created."
 MSG_IN_USE = "Real bookings or orders use the demo services, resources or rental products. The demo data was not removed."
+MSG_NO_ZONE = (
+	"Choose the business time zone in Booking Settings first."  # the demo never sets it (the owner's choice)
+)
 MSG_NO_RENTALS = "Demo data created. The rental products were not created: they need the Webshop app, which is not installed on this site."
 MARK = "[foss_booking:demo]"  # the staff note of every demo booking
 REGISTRY = "foss_booking_demo"
@@ -587,6 +590,8 @@ def create_demo(prefix="", force=False, language=None, today=None, now=None):
 	_check_manager()
 	if registry():
 		return {"status": "exists"}
+	if not frappe.db.get_single_value("Booking Settings", "business_time_zone"):
+		return {"status": "refused", "reason": "zone", "message": _(MSG_NO_ZONE)}
 	count = real_bookings()
 	if count and not force:
 		return {"status": "refused", "reason": "bookings", "bookings": count}
@@ -652,11 +657,7 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 		questions[key] = doc.name
 	from foss_booking.rules import WEEKDAYS
 
-	zone = (
-		frappe.db.get_single_value("Booking Settings", "business_time_zone")
-		or frappe.db.get_single_value("System Settings", "time_zone")
-		or ZONE
-	)
+	zone = frappe.db.get_single_value("Booking Settings", "business_time_zone")
 	schedules = {}
 	for key, spec in plan["schedules"].items():
 		doc = _insert(

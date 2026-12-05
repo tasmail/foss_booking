@@ -500,3 +500,15 @@ def test_a_site_without_webshop_gets_a_plain_message_that_the_rentals_were_not_m
 	source = inspect.getsource(demo.create_demo)
 	assert 'answer["message"] = _(MSG_NO_RENTALS)' in source and "if not rentals:" in source
 	assert "Webshop" in demo.MSG_NO_RENTALS and "ERPNext" not in demo.MSG_NO_RENTALS
+
+
+def test_a_site_without_a_business_time_zone_is_refused_before_anything_is_made(frappe, monkeypatch):
+	"""The demo never sets the time zone (the owner's choice): without it the answer says what to do, nothing is made."""
+	frappe.roles.append("Booking Manager")
+	monkeypatch.setattr(demo, "registry", lambda: None)
+	monkeypatch.setattr(demo, "_save", lambda reg: pytest.fail("nothing may be written"))
+	answer = demo.create_demo(force=True)
+	assert answer == {"status": "refused", "reason": "zone", "message": demo.MSG_NO_ZONE}
+	frappe.values[("Booking Settings", "Booking Settings", "business_time_zone")] = "Europe/Kyiv"
+	monkeypatch.setattr(demo, "real_bookings", lambda: 1)
+	assert demo.create_demo()["reason"] == "bookings"  # with a zone the next guard answers
