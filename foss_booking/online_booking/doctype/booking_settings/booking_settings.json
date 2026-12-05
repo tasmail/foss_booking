@@ -48,7 +48,6 @@
   "notifications_section",
   "notify_resource",
   "reminder_offsets",
-  "email_texts",
   "calendars_section",
   "calendar_mode",
   "payments_section",
@@ -331,12 +330,6 @@
    "options": "Booking Reminder Offset"
   },
   {
-   "fieldname": "email_texts",
-   "fieldtype": "Table",
-   "label": "E-mail texts",
-   "options": "Booking Email Text"
-  },
-  {
    "fieldname": "calendars_section",
    "fieldtype": "Section Break",
    "label": "Calendars"
@@ -471,7 +464,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-05 12:00:00.000000",
+ "modified": "2026-12-06 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Booking Settings",

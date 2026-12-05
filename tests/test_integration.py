@@ -67,11 +67,13 @@ def test_the_hook_lookup_that_raises_gives_no_colour(frappe):
 
 
 def test_every_call_site_goes_through_effective_colour():
-	for path in ("pages/render.py", "notify/send.py", "online_booking/preview.py", "reports/printing.py"):
-		assert "effective_colour(" in (PACKAGE / path).read_text(encoding="utf-8"), path
-	assert "brand_colour," not in (PACKAGE / "notify/send.py").read_text(encoding="utf-8").replace(
-		"effective_colour(settings.brand_colour),", ""
-	)
+	assert "effective_colour(" in (PACKAGE / "pages/render.py").read_text(encoding="utf-8")
+	for path in (
+		"notify/send.py",
+		"online_booking/preview.py",
+		"reports/printing.py",
+	):  # standard mail and print look
+		assert "brand_colour" not in (PACKAGE / path).read_text(encoding="utf-8"), path
 
 
 def settings(frappe, **values):

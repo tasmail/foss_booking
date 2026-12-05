@@ -9,8 +9,8 @@ from strings import PACKAGE
 
 from foss_booking import rules
 from foss_booking.engine import rental
-from foss_booking.notify import layout
-from foss_booking.notify.layout_texts import STRINGS
+from foss_booking.notify import wording
+from foss_booking.notify.wording import STRINGS
 from foss_booking.pages import logic as pages_logic
 
 
@@ -75,7 +75,7 @@ def test_a_rental_is_moved_with_its_own_length():
 	],
 )
 def test_the_mail_length_reads_in_days_from_a_day_on(minutes, expected):
-	assert layout.duration_phrase(minutes, STRINGS["en"]) == expected
+	assert wording.duration_phrase(minutes, STRINGS["en"]) == expected
 
 
 def test_the_page_length_reads_in_days_from_a_day_on():

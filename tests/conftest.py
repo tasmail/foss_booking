@@ -18,7 +18,6 @@ TABLES = {
 	"resources",
 	"languages_offered",
 	"reminder_offsets",
-	"email_texts",
 	"embed_allowed_origins",
 	"resource_rows",
 	"calendar_connections",
@@ -89,7 +88,8 @@ class _Doc:
 		self.fake, self.values = fake, values
 
 	def insert(self, ignore_permissions=False):
-		self.fake.db.roles.add(self.values["role_name"])
+		if "role_name" in self.values:
+			self.fake.db.roles.add(self.values["role_name"])
 		self.fake.inserted.append(self.values)
 		return self
 

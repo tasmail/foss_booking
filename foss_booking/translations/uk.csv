@@ -102,7 +102,6 @@ Done,Виконано
 Duration (minutes),Тривалість (хвилин)
 E-mail confirmation hold (minutes),Утримання до підтвердження пошти (хвилин)
 E-mail hash,Хеш пошти
-E-mail texts,Тексти листів
 E-mails per recipient per day,Листів одному отримувачу за добу
 Email,Пошта
 Embed,Вбудовування
@@ -266,7 +265,6 @@ The time zone of the working windows.,Часовий пояс робочих в�
 The wall-clock start in the time zone of the schedule.,Місцевий час початку в часовому поясі розкладу.
 The window {start}-{end} must end after it starts and stay within one day; enter a window that crosses midnight as two windows.,Вікно {start}-{end} має закінчуватися після початку й лишатися в межах доби; вікно через північ введіть як два вікна.
 The windows {first} and {second} on {day} overlap.,Вікна {first} і {second} у {day} перетинаються.
-There is more than one {kind} text for the language {language}.,Для мови {language} є кілька текстів виду {kind}.
 Thursday,Четвер
 Time,Час
 Time off,Вихідні
@@ -307,13 +305,11 @@ tz_rules,Змінилися правила часового поясу
 {field} must be a multiple of {cell} minutes.,{field} має бути кратним {cell} хвилинам.
 {field} must be more than zero.,{field} має бути більше нуля.
 {field} must not be negative.,{field} не може бути від'ємним.
-{kind} is not a kind of e-mail text.,{kind} не є видом тексту листа.
 "{language} is not a language of this app; use uk, ru or en.","{language} не є мовою застосунку; використовуйте uk, ru або en."
 {origin} is not a site address like https://example.com.,{origin} не схоже на адресу сайту на кшталт https://example.com.
 {resource} is listed more than once.,{resource} вказано більше одного разу.
 "{zone} is not a valid time zone name, for example Europe/Kyiv.","{zone} не є чинною назвою часового поясу, наприклад Europe/Kyiv."
 A booking with this status needs a start and an end.,Запис із цим статусом потребує початку й кінця.
-"A text may contain only these placeholders in double braces, written like {{{{ name }}}}: {names}.","Текст може містити лише ці підстановки в подвійних дужках, записані як {{{{ name }}}}: {names}."
 "A time must be a whole minute, without seconds.","Час має бути цілою хвилиною, без секунд."
 Booking Answer,Відповідь у записі
 Booking Availability Schedule,Розклад доступності
@@ -321,7 +317,6 @@ Booking Busy Interval,Зайнятий інтервал
 Booking Calendar Connection,Підключення календаря
 Booking Closed Day,Закритий день
 Booking Data Request,Запит даних запису
-Booking Email Text,Текст листа запису
 Booking Embed Origin,Сайт для вбудовування
 Booking Offer,Послуга запису
 Booking Offer Question,Запитання послуги
@@ -427,7 +422,6 @@ Booker note,Примітка клієнта
 Internal notes of the staff. Never shown to the booker and never exported; erased with the booking.,"Внутрішні нотатки персоналу. Клієнт їх ніколи не бачить, вони не вивантажуються; видаляються разом із записом."
 Staff notes,Нотатки персоналу
 The note the booker typed. It is exported to the booker on request and erased with the booking.,"Примітка, яку ввів клієнт. Вивантажується клієнту на його прохання й видаляється разом із записом."
-The text of {kind} must contain the placeholder {placeholder}.,Текст «{kind}» має містити {placeholder}.
 1 to 3 days,Від 1 до 3 днів
 3 to 8 days,Від 3 до 8 днів
 31 days or more,31 день і більше
@@ -448,13 +442,11 @@ Bookings today,Записи на сьогодні
 Brand colour,Колір бренду
 Cancellations and No-shows,Скасування та неявки
 Choose a range of at most {days} days.,Оберіть період не довший за {days} днів.
-Choose an e-mail kind from the list.,Оберіть вид листа зі списку.
 Choose the business time zone in Booking Settings first.,Спершу оберіть часовий пояс бізнесу в налаштуваннях запису.
 Created ({0}),Створено ({0})
 Date and time,Дата й час
 Day list,Записи на день
 Design,Дизайн
-E-mail kind,Вид листа
 Free (minutes),Вільно (хвилин)
 From date,З дати
 Group by,Групувати за
@@ -469,10 +461,8 @@ Median (days),Медіана (днів)
 Needs Attention,Потребує уваги
 No-show rate (%),Частка неявок (%)
 "No-show rate, 30 days","Частка неявок, 30 днів"
-Only a Booking Manager can preview e-mails.,Переглядати листи може лише менеджер запису.
 Only the first {rows} rows are shown; narrow the filters.,Показано лише перші {rows} рядків; звузьте фільтри.
 Period,Період
-Preview e-mail,Попередній перегляд листа
 Reference,Номер запису
 Reports,Звіти
 Shortcuts,Ярлики
@@ -738,3 +728,4 @@ The item {item} already has the booking offer {offer}.,Товар {item} уже 
 One Item belongs to one Offer only.,Один товар належить лише одній послузі.
 Reply address,Адреса для відповідей
 "Replies to the mails of this offer go here. Empty: the contact address of Booking Settings, then the sender address of the site.","Сюди надходять відповіді на листи цієї послуги. Порожньо: контактна адреса з налаштувань запису, далі адреса відправника сайту."
+E-mail templates,Шаблони листів

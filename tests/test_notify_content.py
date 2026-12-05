@@ -5,11 +5,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from mail_sample import sample_mail
 
-from foss_booking.default_texts import TEXTS
 from foss_booking.engine.ics import parse_ics, write_ics
 from foss_booking.notify import content
-from foss_booking.rules import KINDS, LANGUAGES, check_template
+from foss_booking.rules import KINDS, LANGUAGES
 
 UTC = timezone.utc
 START = datetime(2027, 3, 1, 9, 0, tzinfo=UTC)
@@ -98,34 +98,6 @@ def test_language_fallback(booker, offered, default, expected):
 	assert content.language_chain(booker, offered, default) == expected
 
 
-def test_the_first_language_of_the_chain_has_a_text_for_every_kind():
-	for kind in KINDS:
-		for language in LANGUAGES:
-			assert content.pick_text([], kind, [language]) == TEXTS[language][kind]
-
-
-def test_an_edited_text_beats_the_shipped_one_and_an_empty_one_is_ignored():
-	rows = [
-		("confirmation", "ru", "Моя тема", "Моё тело"),
-		("confirmation", "uk", "", "x"),
-		("reminder", "uk", "s", " "),
-	]
-	assert content.pick_text(rows, "confirmation", ["ru"]) == ("Моя тема", "Моё тело")
-	assert content.pick_text(rows, "confirmation", ["uk"]) == TEXTS["uk"]["confirmation"]
-	assert content.pick_text(rows, "reminder", ["uk"]) == TEXTS["uk"]["reminder"]
-
-
-def test_the_chain_walks_on_when_a_language_has_no_text():
-	rows = [("confirmation", "uk", "Тема", "Тіло")]
-	assert content.pick_text(rows, "confirmation", ["xx", "uk", "en"]) == ("Тема", "Тіло")
-	assert content.pick_text(rows, "confirmation", []) == TEXTS["en"]["confirmation"]
-
-
-def test_an_unknown_kind_is_refused():
-	with pytest.raises(ValueError, match="unknown kind"):
-		content.pick_text([], "newsletter", ["en"])
-
-
 # --- values, text, html --------------------------------------------------------------------------------------------
 
 
@@ -162,83 +134,6 @@ def test_text_values_clean_every_value():
 		"confirm_link",
 		"data_link",
 	}
-
-
-def test_html_escapes_everything_and_keeps_line_ends():
-	html = content.to_html("a < b & <script>alert(1)</script>\n\"q\" 'p'")
-	assert "<script>" not in html and "&lt;script&gt;" in html and "&amp;" in html
-	assert "&quot;q&quot;" in html and "<br>" in html
-
-
-OWN = "https://x.test/book/"
-
-
-def test_html_links_only_the_addresses_of_the_own_pages_and_leaves_the_full_stop_outside():
-	html = content.to_html("Open https://x.test/book/manage?id=a&t=b. Thanks", OWN)
-	assert (
-		'<a href="https://x.test/book/manage?id=a&amp;t=b">https://x.test/book/manage?id=a&amp;t=b</a>. Thanks'
-		in html
-	)
-
-
-def test_a_typed_address_stays_plain_text():
-	html = content.to_html("Pay now https://evil.example/pay?a=1&b=2 and https://x.test/other", OWN)
-	assert "<a " not in html and "https://evil.example/pay?a=1&amp;b=2" in html
-	assert "<a " not in content.to_html(
-		"https://x.test/book/manage?id=a"
-	)  # no prefix known: nothing is linked
-
-
-def test_the_phishing_probe_name_is_not_linked_in_a_rendered_mail():
-	rows = [("confirmation", "en", "Hi", "Dear {{ booker_name }}: {{ manage_link }}")]
-	_s, plain, html = content.render_mail(
-		rows,
-		"confirmation",
-		["en"],
-		values(booker_name="Pay now https://evil.example/pay?a=1&b=2", manage_link=OWN + "manage?id=a"),
-		OWN,
-	)
-	assert "evil.example" in plain and 'href="https://evil' not in html and html.count("<a ") == 1
-
-
-def test_html_never_turns_a_typed_tag_into_markup_even_next_to_a_link():
-	html = content.to_html('https://x.test/book/"><img src=x onerror=alert(1)>', OWN)
-	assert "<img" not in html and "onerror" in html  # present as escaped text only
-	assert html.count("<a ") == 1 and "&gt;" in html
-
-
-def test_render_mail_fills_the_placeholders_once_and_never_runs_a_value():
-	hostile = "{{ manage_link }} {% if 1 %}x{% endif %} {{ 7*7 }} <b>"
-	rows = [("confirmation", "en", "Hi {{ booker_name }}", "Dear {{ booker_name }}: {{ manage_link }}")]
-	subject, plain, html = content.render_mail(rows, "confirmation", ["en"], values(booker_name=hostile))
-	assert subject.startswith("Hi {{ manage_link }}")  # the value was not read as a placeholder
-	assert "{{ 7*7 }}" in plain and "49" not in plain and "{% if 1 %}" in plain
-	assert "<b>" not in html and "&lt;b&gt;" in html
-
-
-def test_subject_injection_cannot_add_a_header():
-	rows = [("confirmation", "en", "Hello {{ booker_name }}", "body")]
-	name = "Anna\r\nBcc: evil@x.test\r\nSubject: spam"
-	subject, _plain, _html = content.render_mail(rows, "confirmation", ["en"], values(booker_name=name))
-	assert "\r" not in subject and "\n" not in subject
-	assert subject == "Hello Anna Bcc: evil@x.test Subject: spam"
-
-
-def test_a_subject_of_the_owner_cannot_carry_a_line_end_either():
-	rows = [("confirmation", "en", "Line1\r\nBcc: x@y.test", "body")]
-	subject, _plain, _html = content.render_mail(rows, "confirmation", ["en"], values())
-	assert "\n" not in subject and "\r" not in subject
-
-
-def test_every_shipped_text_renders_in_every_language_without_leftovers():
-	for language in LANGUAGES:
-		for kind in KINDS:
-			subject, plain, html = content.render_mail(
-				[], kind, [language], values(confirm_link="https://c.test/x")
-			)
-			assert "{{" not in subject + plain and "}}" not in subject + plain
-			assert subject and plain and html
-			check_template(TEXTS[language][kind][0])
 
 
 # --- links ---------------------------------------------------------------------------------------------------------
@@ -513,11 +408,19 @@ def test_a_mail_that_is_being_sent_is_never_purged():
 # --- the code of the notify package --------------------------------------------------------------------------------
 
 
-def test_no_notify_module_renders_with_jinja():
+def test_only_the_sender_renders_jinja_and_only_through_the_escaping_renderer():
 	for path in NOTIFY.glob("*.py"):
 		code = path.read_text(encoding="utf-8")
-		for banned in ("render_template", "safe_exec", "jinja", "get_email_from_template", "template="):
+		for banned in ("safe_exec", "get_email_from_template", "template="):
 			assert banned not in code, (path.name, banned)
+		if path.name != "send.py":
+			assert "import frappe" not in code or path.name in ("send.py", "reminders.py", "purge.py"), (
+				path.name
+			)
+			assert "import jinja" not in code, path.name
+	send = (NOTIFY / "send.py").read_text(encoding="utf-8")
+	assert send.count("frappe.render_template") == 1 and "templates.render_mail(" in send
+	assert "get_email_template(" not in send and 'frappe.get_cached_doc("Email Template"' in send
 
 
 def test_the_string_coverage_scan_reads_the_notify_package_and_the_new_labels():
@@ -533,7 +436,7 @@ def test_the_string_coverage_scan_reads_the_notify_package_and_the_new_labels():
 def test_a_text_that_frappe_stored_with_entities_is_the_typed_text_and_cannot_make_a_line_end():
 	assert content.clean_line("A &lt;b&gt; &amp; c") == "A <b> & c"
 	assert content.clean_line("a&#13;&#10;Bcc: x&#x0d;&#x0a;b") == "a Bcc: x b"
-	html = content.build_mail(
-		[], "confirmation", ["en"], values(booker_name="&lt;script&gt;x&lt;/script&gt;"), None
-	).html
+	_subject, html = sample_mail(
+		"confirmation", "en", booker=content.clean_line("&lt;script&gt;x&lt;/script&gt;")
+	)
 	assert "&lt;script&gt;x&lt;/script&gt;" in html and "&amp;lt;" not in html and "<script" not in html

@@ -12,7 +12,7 @@ import strings
 from foss_booking import hooks
 from foss_booking.booking_core import logic as booking_logic
 from foss_booking.engine.tz import load_zone
-from foss_booking.notify import layout
+from foss_booking.notify import wording
 from foss_booking.rules import RESERVED_SLUGS, RuleError, check_origin, check_slug
 
 TEMPLATES = sorted((strings.PACKAGE / "templates" / "booking").glob("*.html"))
@@ -114,11 +114,11 @@ def test_the_consent_moment_is_stored_only_when_the_booker_agreed():
 
 def test_an_etc_zone_is_labelled_by_its_offset_alone():
 	moment = datetime(2027, 1, 1, tzinfo=timezone.utc)
-	assert layout.zone_label(load_zone("Etc/GMT+5"), moment) == "UTC-5"
-	assert layout.zone_label(load_zone("Etc/GMT-3"), moment) == "UTC+3"
-	assert layout.zone_label(load_zone("Etc/UTC"), moment) == "UTC"
-	assert layout.zone_label(load_zone("Etc/GMT"), moment) == "UTC"
-	assert layout.zone_label(load_zone("Europe/Kyiv"), moment) == "Kyiv, UTC+2"
+	assert wording.zone_label(load_zone("Etc/GMT+5"), moment) == "UTC-5"
+	assert wording.zone_label(load_zone("Etc/GMT-3"), moment) == "UTC+3"
+	assert wording.zone_label(load_zone("Etc/UTC"), moment) == "UTC"
+	assert wording.zone_label(load_zone("Etc/GMT"), moment) == "UTC"
+	assert wording.zone_label(load_zone("Europe/Kyiv"), moment) == "Kyiv, UTC+2"
 
 
 # --- M4 review: the button colours, the tap targets, the overflow rule, the single tab stop -------------------------
