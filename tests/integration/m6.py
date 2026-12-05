@@ -431,6 +431,32 @@ def scenario_oa():
 		frappe.set_user("Administrator")
 		frappe.delete_doc("User", seller, force=True, ignore_permissions=True)
 		frappe.db.commit()
+	stranger = f"{PREFIX.lower()}-orders-stranger@example.com"
+	if not frappe.db.exists("User", stranger):
+		insert(
+			"User",
+			email=stranger,
+			first_name="ZZ Stranger",
+			send_welcome_email=0,
+			roles=[{"role": "Booking Resource"}],
+		)
+		frappe.db.commit()
+	try:
+		frappe.set_user(stranger)
+		denied = refusal(
+			lambda: orders.offer_units(
+				"Booking Resource", "", "name", 0, 20, {"item_code": "ZZ-ORD-CRANE", "doctype": "Sales Order"}
+			)
+		)
+	finally:
+		frappe.set_user("Administrator")
+		frappe.delete_doc("User", stranger, force=True, ignore_permissions=True)
+		frappe.db.commit()
+	R.check(
+		"oa the unit search refuses a user who may not write the order (Booking Resource role only)",
+		denied and denied[0] == "PermissionError",
+		denied,
+	)
 	R.check(
 		"oa the unit search gives a Sales User the two cranes, a plain Item none",
 		sorted(row[0] for row in found) == sorted([units["crane1"], units["crane2"]]) and other == [],
@@ -612,6 +638,24 @@ def scenario_ob():
 		bare.valid_till and booking(bare.items[0].booking).hold_expires_at is not None,
 		(bare.valid_till, booking(bare.items[0].booking).hold_expires_at),
 	)
+	kept = frappe.db.get_single_value("CRM Settings", "default_valid_till")
+	frappe.db.set_single_value("CRM Settings", "default_valid_till", "14")  # a Data field: text
+	try:
+		fourteen = order(
+			local_slot(48, 15), local_slot(48, 16), [{"item_code": "ZZ-ORD-HALL"}], doctype="Quotation"
+		)
+		fourteen.valid_till = None
+		fourteen.insert()
+		frappe.db.commit()
+		R.check(
+			"ob with CRM Settings default_valid_till 14 the Quotation is valid 14 days and holds until then",
+			str(fourteen.valid_till) == str(frappe.utils.add_days(fourteen.transaction_date, 14))
+			and booking(fourteen.items[0].booking).hold_expires_at is not None,
+			fourteen.valid_till,
+		)
+	finally:
+		frappe.db.set_single_value("CRM Settings", "default_valid_till", kept)
+		frappe.db.commit()
 	from foss_booking import install
 
 	reasons = frappe.get_all("Quotation Lost Reason", pluck="name")

@@ -222,7 +222,9 @@ def test_the_unit_search_works_for_a_seller_and_the_form_asks_once():
 	assert 'frappe.has_permission(order, "write")' in body and "frappe.get_all(" in body
 	script = read("public/js/rental_order.js")
 	assert 'query: "foss_booking.orders.offer_units"' in script
-	assert "pending || (pending = frappe.xcall(" in script  # one request per page
+	assert (
+		"pending ||" in script and "pending = null; // a failed call is asked again" in script
+	)  # one request per page
 
 
 def test_no_global_translation_of_erpnext_words():
@@ -248,3 +250,37 @@ def test_release_survives_a_deleted_link_and_a_lock_wait_is_busy():
 	code = read("booking_core/hold.py")
 	assert "doc.flags.ignore_links = True" in code
 	assert "except frappe.QueryTimeoutError as exc:\n\t\t\traise Busy from exc" in code
+
+
+def test_the_unit_search_refuses_a_user_who_may_not_write_the_order(frappe, monkeypatch):
+	"""`offer_units` run with the frappe stub (its source alone: the module needs a site to import): no write right on
+	the order -> PermissionError and no query; with it -> the Offer's units."""
+	import ast
+
+	import pytest
+
+	tree = ast.parse(read("orders.py"))
+	function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "offer_units")
+	function.decorator_list = []
+	scope = {"frappe": frappe}
+	exec(compile(ast.Module(body=[function], type_ignores=[]), "orders.py", "exec"), scope)  # noqa: S102 - our own source
+	scope["item_offers"] = lambda: {"CRANE": {"offer": "crane", "resources": ["crane-1"]}}
+	offer_units = scope["offer_units"]
+	rights = {}
+	monkeypatch.setattr(frappe, "parse_json", lambda value: value, raising=False)
+	monkeypatch.setattr(
+		frappe, "has_permission", lambda doctype, ptype: rights.get((doctype, ptype), False), raising=False
+	)
+	asked = []
+	monkeypatch.setattr(
+		frappe, "get_all", lambda doctype, **kwargs: asked.append(kwargs) or [["crane-1", "Crane 1"]]
+	)
+	args = ("Booking Resource", "", "name", 0, 20, {"item_code": "CRANE", "doctype": "Sales Order"})
+	with pytest.raises(frappe.PermissionError):
+		offer_units(*args)
+	assert asked == []
+	rights[("Sales Order", "write")] = True
+	assert offer_units(*args) == [["crane-1", "Crane 1"]]
+	assert asked[0]["filters"] == {"name": ["in", ["crane-1"]]}
+	with pytest.raises(frappe.PermissionError):  # only the two order doctypes
+		offer_units("Booking Resource", "", "name", 0, 20, {"item_code": "CRANE", "doctype": "Item"})
