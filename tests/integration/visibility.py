@@ -121,7 +121,12 @@ def _boris_booking():
 def _bookings_in_connections(doctype, name):
 	from frappe.desk.notifications import get_open_count
 
-	found = get_open_count(doctype, name)["count"]["external_links_found"]
+	try:
+		found = get_open_count(doctype, name)["count"]["external_links_found"]
+	finally:
+		# `get_open_count` limits every statement of the session to 1 s (as for a web request): lift it, or the
+		# slow cleanup queries of the scenarios that run after this one in the same process are cut off
+		frappe.db.set_execution_timeout(0)
 	return next((row["count"] for row in found if row["doctype"] == "Booking"), None)
 
 
