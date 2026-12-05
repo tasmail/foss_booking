@@ -33,7 +33,7 @@ from foss_booking.booking_core.loader import active_rows
 from foss_booking.engine import rental
 from foss_booking.engine.tokens import issue_token
 from foss_booking.engine.tz import UTC, load_zone
-from foss_booking.notify import content, layout, send
+from foss_booking.notify import content, send, wording
 from foss_booking.pages import logic
 from foss_booking.privacy import logic as privacy_logic
 from foss_booking.privacy import service as privacy
@@ -452,7 +452,7 @@ def picker(event, resource, month, day, zone_name, lang, query=None, form="fb-bo
 		for cell in week:
 			if cell["enabled"]:
 				cell["href"] = href(logic.month_key(year, mon), cell["date"])
-				cell["label"] = layout.format_day(date.fromisoformat(cell["date"]), lang)
+				cell["label"] = wording.format_day(date.fromisoformat(cell["date"]), lang)
 	same_zone = zone_name == business or logic.same_clock(zone_name, business, now)
 	return {
 		"slug": event.name,
@@ -468,12 +468,12 @@ def picker(event, resource, month, day, zone_name, lang, query=None, form="fb-bo
 		"weekdays": logic.SHORT_WEEKDAYS[lang],
 		"weeks": weeks,
 		"day": selected or "",
-		"day_label": layout.format_day(date.fromisoformat(selected), lang) if selected else "",
+		"day_label": wording.format_day(date.fromisoformat(selected), lang) if selected else "",
 		"slots": days.get(selected, []) if selected else [],
 		"has_slots": bool(days),
 		"next_free": (
 			{
-				"label": layout.format_day(date.fromisoformat(next_free[1]), lang),
+				"label": wording.format_day(date.fromisoformat(next_free[1]), lang),
 				"href": href(logic.month_key(*next_free[0]), next_free[1]),
 				"month": logic.month_key(*next_free[0]),
 				"day": next_free[1],
@@ -482,8 +482,8 @@ def picker(event, resource, month, day, zone_name, lang, query=None, form="fb-bo
 			else None
 		),
 		"zone": zone_name,
-		"zone_label": layout.zone_label(zone, now),
-		"business_zone_label": "" if same_zone else layout.zone_label(load_zone(business), now),
+		"zone_label": wording.zone_label(zone, now),
+		"business_zone_label": "" if same_zone else wording.zone_label(load_zone(business), now),
 	}
 
 
@@ -647,16 +647,16 @@ def booking_view(doc, lang, token=None):
 		"resource_names": people,
 		"resource": doc.resource,
 		"collective": len(people) > 1,
-		"when": layout.format_when(start, zone, business or "UTC", lang),
+		"when": wording.format_when(start, zone, business or "UTC", lang),
 		"when_business": (
-			layout.format_when(start, business, business, lang)
+			wording.format_when(start, business, business, lang)
 			if business and not logic.same_clock(zone, business, start)
 			else ""
 		),
 		"zone": zone,
 		"duration": logic.duration_text(doc.duration_minutes, lang),
 		"until": (
-			layout.format_when(
+			wording.format_when(
 				booking_logic.from_db(get_datetime(doc.end_utc)), zone, business or "UTC", lang
 			)
 			if event.booking_mode == "Rental"
@@ -669,7 +669,7 @@ def booking_view(doc, lang, token=None):
 		"can_calendar": bool(doc.status == booking_logic.CONFIRMED and send._organizer(s)[1]),
 		"cancel_hours": event.cancel_cutoff_hours,
 		"move_hours": event.reschedule_cutoff_hours,
-		"policy": layout.policy_line(lang, event.cancel_cutoff_hours, event.reschedule_cutoff_hours) or "",
+		"policy": wording.policy_line(lang, event.cancel_cutoff_hours, event.reschedule_cutoff_hours) or "",
 	}
 
 

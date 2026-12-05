@@ -65,7 +65,6 @@ def settings(**extra):
 		"buffer_before": 0,
 		"buffer_after": 5,
 		"reminder_offsets": rows({"minutes_before": 1440}, {"minutes_before": 120}),
-		"email_texts": rows({"kind": "reminder", "language": "uk"}),
 		"embed_allowed_origins": rows({"origin": "https://example.com"}),
 	}
 	return make("booking_settings", "BookingSettings", **{**values, **extra})
@@ -90,7 +89,6 @@ def test_valid_settings_pass(frappe):
 		{"min_notice_minutes": -1},
 		{"retention_months": -1},
 		{"reminder_offsets": rows({"minutes_before": 120}, {"minutes_before": 120})},
-		{"email_texts": rows({"kind": "x", "language": "uk"})},
 		{"embed_allowed_origins": rows({"origin": "https://a.example/path"})},
 	],
 )
@@ -321,23 +319,6 @@ def test_the_slug_of_a_saved_record_cannot_be_edited(frappe):
 		utils.prepare_slug(bad)
 	refused(frappe, resource(slug="boris", name="anna"))
 	refused(frappe, offer(frappe, slug="boris", name="consultation"))
-
-
-@pytest.mark.parametrize(
-	"body",
-	[
-		"{{ frappe.db.sql('select 1') }}",
-		"{% if 1 %}x{% endif %}",
-		"{{ booker_name|upper }}",
-		"{# x #}",
-		"{{ unknown }}",
-	],
-)
-def test_an_email_text_with_jinja_is_refused_by_the_settings(frappe, body):
-	row = {"kind": "reminder", "language": "uk", "subject": "S", "body": body}
-	refused(frappe, settings(email_texts=rows(row)))
-	refused(frappe, settings(email_texts=rows({**row, "subject": body, "body": "ok {{ booker_name }}"})))
-	settings(email_texts=rows({**row, "body": "Hi {{ booker_name }}"})).validate()
 
 
 @pytest.mark.parametrize(

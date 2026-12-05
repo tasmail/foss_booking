@@ -145,12 +145,15 @@ def test_the_default_mail_labels_are_rewritten_and_an_owner_text_is_left_alone()
 
 
 def test_the_old_placeholder_is_still_accepted_and_filled_with_the_new_value():
+	from mail_sample import render_template
+
+	from foss_booking.notify import templates
+
 	assert "specialist" not in rules.PLACEHOLDERS and "resource" in rules.PLACEHOLDERS
-	rules.check_template("Hello {{ specialist }} and {{ resource }}")
-	assert rules.render_text("{{ specialist }}|{{ resource }}", {"resource": "Olena"}) == "Olena|Olena"
-	assert rules.render_text("{{ specialist }}", {"resource": "<b>"}, html=True) == "&lt;b&gt;"
-	with pytest.raises(rules.RuleError):
-		rules.check_template("{{ specialists }}")
+	context = templates.context("reminder", {"resource": "<b>Olena</b>"})
+	old = "{{ " + next(iter(rules.PLACEHOLDER_ALIASES)) + " }}|{{ resource }}"
+	_subject, html = templates.render("S", old, context, render_template)
+	assert html == "&lt;b&gt;Olena&lt;/b&gt;|&lt;b&gt;Olena&lt;/b&gt;"
 
 
 def test_the_reply_address_is_the_offers_then_the_settings_then_nothing():
@@ -315,15 +318,19 @@ def test_the_reports_and_property_setters_follow_every_renamed_field(fake, monke
 
 	seen = []
 	module = types.ModuleType("frappe.model.utils.rename_field")
-	for name in ("update_reports", "update_users_report_view_settings", "update_property_setters"):
+	for name in ("update_users_report_view_settings", "update_property_setters"):
 		setattr(module, name, lambda d, o, n, name=name: seen.append((name, d, o, n)))
 	monkeypatch.setitem(sys.modules, "frappe.model.utils.rename_field", module)
-	users = []
+	synced = types.ModuleType("frappe.model.utils.user_settings")
+	synced.sync_user_settings = lambda: fake.sqls.append(("sync", None))
+	monkeypatch.setitem(sys.modules, "frappe.model.utils.user_settings", synced)
+	users, reports = [], []
 	monkeypatch.setattr(patch, "_follow_user_settings", lambda *args: users.append(args))
+	monkeypatch.setattr(patch, "_follow_reports", lambda *args: reports.append(args))
 	patch._follow_field_renames()
+	assert fake.sqls[0] == ("sync", None)  # the cached settings reach the database before they are rewritten
 	assert {(d, o, n) for _name, d, o, n in seen} == set(patch.COLUMNS) | set(patch.FIELDS)
 	assert {name for name, *_ in seen} == {
-		"update_reports",
 		"update_users_report_view_settings",
 		"update_property_setters",
 	}
@@ -332,6 +339,19 @@ def test_the_reports_and_property_setters_follow_every_renamed_field(fake, monke
 	assert moved[0] == ("Booking Offer Resource", "Booking Event Type Specialist")
 	texts = [(q, v) for q, v in fake.sqls if "set data = replace(" in q]
 	assert texts[0][1][:2] == ("`tabBooking Event Type Specialist`", "`tabBooking Offer Resource`")
+	assert set(reports) == set(patch.COLUMNS) | set(patch.FIELDS)
+	in_reports = [v for q, v in fake.sqls if q.startswith("update tabReport set json = replace(")]
+	guard = "where report_type = 'Report Builder' and ifnull(is_standard, 'No') = 'No'"
+	assert all(
+		q.endswith(guard) for q, _v in fake.sqls if q.startswith("update tabReport set json = replace(")
+	)
+	assert in_reports[0] == (
+		"`tabBooking Event Type Specialist`",
+		"`tabBooking Offer Resource`",
+		'"Booking Event Type Specialist"',
+		'"Booking Offer Resource"',
+	)
+	assert [v[2] for v in in_reports] == [f'"{old}"' for old, _new in patch.DOCTYPES]
 
 
 def test_a_saved_view_follows_the_renamed_field_in_filters_fields_and_sort():
@@ -349,6 +369,104 @@ def test_a_saved_view_follows_the_renamed_field_in_filters_fields_and_sort():
 	assert not patch._renamed_in_view(
 		{"filters": [["Other", "event_type", "=", "x"]]}, "Booking", "event_type", "offer"
 	)
+
+
+def test_a_saved_report_view_follows_the_renamed_field_in_pairs_order_by_and_group_by():
+	view = {
+		"fields": [["event_type", "Booking"], ["name", "Booking"], ["event_type", "Other"]],
+		"order_by": "`tabBooking`.`event_type` desc, `tabBooking`.`name` desc",
+		"group_by": {"group_by": "`tabBooking`.`event_type`", "aggregate_function": "count"},
+	}
+	assert patch._renamed_in_view(view, "Booking", "event_type", "offer")
+	assert view == {
+		"fields": [["offer", "Booking"], ["name", "Booking"], ["event_type", "Other"]],
+		"order_by": "`tabBooking`.`offer` desc, `tabBooking`.`name` desc",
+		"group_by": {"group_by": "`tabBooking`.`offer`", "aggregate_function": "count"},
+	}
+	assert not patch._renamed_in_view(view, "Booking", "event_type", "offer")  # a second run changes nothing
+	other = {"order_by": "`tabBooking`.`event_type_x` desc", "group_by": None}
+	assert not patch._renamed_in_view(other, "Booking", "event_type", "offer")
+	assert not patch._renamed_in_view(
+		{"filters": [{"fieldname": "event_type", "value": 1}]}, "Booking", "event_type", "offer"
+	)
+
+
+def test_a_report_builder_report_is_rewritten_with_its_fields_kept(fake, monkeypatch):
+	report = {
+		"fields": [["specialist", "Booking"]],
+		"order_by": "`tabBooking`.`specialist` asc",
+		"page_length": 20,
+	}
+	rows = [
+		("r1", "Booking", json.dumps(report)),
+		("r2", "Booking", json.dumps({"fields": [["name", "Booking"]]})),
+	]
+	monkeypatch.setattr(fake, "sql", lambda q, v=None: fake.sqls.append((" ".join(q.split()), v)) or rows)
+	patch._follow_reports("Booking", "specialist", "resource")
+	select = fake.sqls[0]
+	assert "ref_doctype = %s" not in select[0] and select[1] == ("%specialist%",)
+	assert "ifnull(is_standard, 'No') = 'No'" in select[0]
+	updates = [v for q, v in fake.sqls if q.startswith("update tabReport")]
+	assert [name for _data, name in updates] == ["r1"]
+	assert json.loads(updates[0][0]) == {
+		"fields": [["resource", "Booking"]],
+		"order_by": "`tabBooking`.`resource` asc",
+		"page_length": 20,
+	}
+
+
+def test_a_report_of_the_parent_follows_a_renamed_field_of_its_child_table(fake, monkeypatch):
+	report = {
+		"fields": [["name", "Booking"], ["specialist", "Booking Resource Row"]],
+		"filters": [["Booking Resource Row", "specialist", "=", "a"]],
+		"order_by": "specialist desc",  # a plain name belongs to the report's own DocType: left alone
+		"page_length": 50,
+	}
+	rows = [("r1", "Booking", json.dumps(report))]
+	monkeypatch.setattr(fake, "sql", lambda q, v=None: fake.sqls.append((" ".join(q.split()), v)) or rows)
+	patch._follow_reports("Booking Resource Row", "specialist", "resource")
+	data, name = next(v for q, v in fake.sqls if q.startswith("update tabReport"))
+	assert name == "r1" and json.loads(data) == {
+		"fields": [["name", "Booking"], ["resource", "Booking Resource Row"]],
+		"filters": [["Booking Resource Row", "resource", "=", "a"]],
+		"order_by": "specialist desc",
+		"page_length": 50,
+	}
+
+
+def test_frappe_update_reports_is_not_used_it_drops_the_fields_of_a_report():
+	source = (PACKAGE / PATCH).read_text(encoding="utf-8")
+	assert not re.search(r"import[^\n]*\bupdate_reports\b|\bupdate_reports\(", source)
+
+
+def test_offers_without_an_item_are_not_duplicates(fake, monkeypatch):
+	"""The duplicate check groups by Item; empty Items (null or '') are not one shared Item."""
+	fake.tables = {"Booking Event Type"}
+	offers = [("a", ""), ("b", ""), ("c", None), ("d", "CRANE")]
+
+	def sql(query, values=None):
+		fake.sqls.append((" ".join(query.split()), values))
+		if "group by item having" not in query:
+			return []
+		kept = [item for _name, item in offers if item is not None and ("item != ''" not in query or item)]
+		return [(item, "...") for item in set(kept) if kept.count(item) > 1]
+
+	monkeypatch.setattr(fake, "sql", sql)
+	patch._check_items()  # does not throw
+	assert any("set item = null where item = ''" in q for q in writes(fake))
+
+
+def test_the_follow_up_patch_runs_the_rewrite_again_after_the_rename(monkeypatch):
+	from foss_booking.patches import follow_renames_in_saved_views as follow_up
+
+	text = (PACKAGE / "patches.txt").read_text(encoding="utf-8").split("[post_model_sync]")[0].split()
+	first = text.index("foss_booking.patches.rename_to_offer_and_resource")
+	assert text[first + 1] == "foss_booking.patches.follow_renames_in_saved_views"
+	calls = []
+	monkeypatch.setattr(follow_up, "_follow_field_renames", lambda: calls.append("follow"))
+	monkeypatch.setattr(follow_up.frappe, "clear_cache", lambda *a, **k: calls.append("clear"), raising=False)
+	follow_up.execute()
+	assert calls == ["follow", "clear"]
 
 
 def test_the_saved_views_of_a_user_are_rewritten_once(fake, frappe, monkeypatch):
@@ -383,7 +501,7 @@ def test_the_booker_mail_replies_to_the_offer_address_first(frappe):
 	assert content.mail_reply_to(content.BOOKER, "", "s@example.com") == "s@example.com"
 	assert content.mail_reply_to(content.STAFF, "o@example.com", "s@example.com") is None
 	source = (PACKAGE / "notify/send.py").read_text(encoding="utf-8")
-	assert 'frappe.get_cached_doc("Booking Offer", doc.offer).contact_email, settings.contact_email' in source
+	assert "content.mail_reply_to(audience, event.contact_email, settings.contact_email)" in source
 	assert "reply_to = content.mail_reply_to(" in source
 
 

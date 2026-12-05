@@ -46,8 +46,9 @@ For staff:
   server marks only such pages (`update_website_context`), so every other page is unchanged and makes no request;
   a public route that is not one plain word (with a slash or a dot) gets the plain link only, and no script is loaded;
 - a double booking is closed in the database, not only in the page;
-- designed e-mails, a Workspace with number cards and charts (the charts use the default brand colour), script reports (bookings, load, upcoming day, lead
-  time, needs attention, cancellations), print formats, a busy-time feed read from a calendar address (ICS), and the
+- e-mails as standard Email Templates ("Booking: <kind> (<language>)", edited in the Desk by a System Manager, sent in the standard
+  Frappe mail wrapper with the logo and footer of the Email Account), a Workspace with number cards and charts (the charts use the default brand colour), script reports (bookings, load, upcoming day, lead
+  time, needs attention, cancellations), print formats that use the Letter Head and the Print Style, a busy-time feed read from a calendar address (ICS), and the
   usual Frappe REST API, and a webhook payload helper (a fixed set of fields; Frappe's own Webhook DocType can be
   pointed at it).
 

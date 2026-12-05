@@ -180,27 +180,6 @@ def test_reminders_are_positive_and_unique():
 		refused(rules.MSG_REMINDER, rules.check_reminders, offsets)
 
 
-def test_email_texts_have_a_known_kind_and_language_once():
-	rules.check_email_texts(
-		[("reminder", "uk", "S", "B"), ("reminder", "ru", "S", "B"), ("cancelled", "uk", None, None)]
-	)
-	refused(rules.MSG_EMAIL_KIND, rules.check_email_texts, [("welcome", "uk", "S", "B")])
-	refused(rules.MSG_LANGUAGE, rules.check_email_texts, [("reminder", "de", "S", "B")])
-	duplicate = [("reminder", "uk", "S", "B"), ("reminder", "uk", "S", "B")]
-	error = refused(rules.MSG_EMAIL_DUPLICATE, rules.check_email_texts, duplicate)
-	assert error.params == {"kind": "reminder", "language": "uk"}
-
-
-def test_the_text_of_a_data_mail_must_hold_its_link():
-	for kind in ("export_link", "erase_link"):
-		good = ("Click {{ data_link }} now", "Hello {{ booker_name }}, open {{ data_link }}")
-		rules.check_email_texts([(kind, "uk", *good)])
-		for body in ("Hello", "Hello {{ confirm_link }}", "", None):
-			error = refused(rules.MSG_DATA_LINK_REQUIRED, rules.check_email_texts, [(kind, "uk", "S", body)])
-			assert error.params == {"kind": kind, "placeholder": "{{ data_link }}"}
-	rules.check_email_texts([("reminder", "uk", "S", "no link needed")])  # the other kinds are free
-
-
 @pytest.mark.parametrize(
 	"origin", ["https://example.com", "http://localhost:8000", "https://a-b.example.org"]
 )
@@ -264,51 +243,6 @@ def test_the_engine_modes_match_the_assignments():
 def test_the_error_message_is_the_formatted_template():
 	error = RuleError(rules.MSG_CELL, field="Step", cell=5)
 	assert str(error) == "Step must be a multiple of 5 minutes."
-
-
-PROBES = [
-	"{{ frappe.db.sql('select 1') }}",
-	"{{ booker_name.__class__ }}",
-	"{{ booker_name|upper }}",
-	"{{ booker_name() }}",
-	"{{ unknown }}",
-	"{% if 1 %}x{% endif %}",
-	"{# note #}",
-	"{{ booker_name",
-	"booker_name }}",
-	"{{ 7*7 }}",
-	"{{ manage_link }} {{",
-	"{%",
-	"{{ cycler.__init__.__globals__ }}",
-]
-
-
-@pytest.mark.parametrize("text", PROBES)
-def test_a_text_with_anything_but_the_placeholders_is_refused(text):
-	refused(rules.MSG_TEMPLATE, rules.check_template, text)
-	refused(rules.MSG_TEMPLATE, rules.check_email_texts, [("reminder", "uk", "Subject", text)])
-	refused(rules.MSG_TEMPLATE, rules.check_email_texts, [("reminder", "uk", text, "Body")])
-
-
-def test_plain_text_and_the_documented_placeholders_pass():
-	rules.check_template("")
-	rules.check_template(None)
-	rules.check_template("Hello {{ booker_name }}, {{event_title}} at {{ start_local }}.\n{ single } is text")
-	for name in rules.PLACEHOLDERS:
-		rules.check_template("{{ " + name + " }}")
-
-
-def test_render_text_substitutes_plain_values_in_one_pass():
-	values = {"booker_name": "Anna", "event_title": "{{ manage_link }}", "manage_link": "https://x.test/m"}
-	assert rules.render_text("Hi {{ booker_name }}: {{event_title}}", values) == "Hi Anna: {{ manage_link }}"
-	assert rules.render_text("{{ location }}|{{ unknown }}", values) == "|{{ unknown }}"
-	assert rules.render_text(None, values) == ""
-
-
-def test_render_text_escapes_values_for_an_html_body_only():
-	values = {"booker_name": "<b>A&B</b>"}
-	assert rules.render_text("{{ booker_name }}", values, html=True) == "&lt;b&gt;A&amp;B&lt;/b&gt;"
-	assert rules.render_text("{{ booker_name }}", values) == "<b>A&B</b>"
 
 
 def test_times_must_be_whole_minutes():
@@ -396,12 +330,6 @@ def test_a_timed_status_needs_times_and_the_duration_is_not_negative():
 	rules.check_booking_times(None, None, status="Pending confirmation")
 	rules.check_booking_times(start, end, duration=30)
 	refused(rules.MSG_NEGATIVE, rules.check_booking_times, start, end, duration=-5)
-
-
-def test_the_template_message_shows_the_placeholder_syntax():
-	with pytest.raises(RuleError) as caught:
-		rules.check_template("{{ x }}")
-	assert "written like {{ name }}: booker_name," in str(caught.value)
 
 
 def test_the_brand_colour_must_be_a_hex_colour_or_empty():
