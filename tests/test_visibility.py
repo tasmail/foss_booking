@@ -4,7 +4,6 @@ real `item` and `employee` of a Booking, the Calendar view in the system zone, t
 
 import importlib
 import json
-import sys
 import types
 from datetime import datetime
 
@@ -108,6 +107,9 @@ def test_the_backfill_fills_only_empty_values_from_the_offer_and_the_resource():
 
 	assert "set b.item = o.item" in patch.ITEM and "ifnull(b.item, '') = ''" in patch.ITEM
 	assert "set b.employee = r.employee" in patch.EMPLOYEE and "ifnull(b.employee, '') = ''" in patch.EMPLOYEE
+	# each field depends on its own source only: the Item does not need an Employee, nor the reverse
+	assert "Booking Resource" not in patch.ITEM and "employee" not in patch.ITEM
+	assert "Booking Offer" not in patch.EMPLOYEE and "item" not in patch.EMPLOYEE
 	assert (
 		"foss_booking.patches.backfill_booking_item_employee"
 		in read("patches.txt").split("[post_model_sync]")[1]
@@ -146,11 +148,11 @@ def test_a_calendar_event_has_local_times_a_title_and_cannot_be_dragged():
 	assert visibility.calendar_event(row, "UTC")["color"] == "blue"
 
 
-def test_get_events_asks_in_utc_with_the_list_filters_and_answers_in_the_system_zone(frappe, monkeypatch):
+def test_get_events_reads_through_get_list_in_utc_and_answers_in_the_system_zone(frappe, monkeypatch):
 	asked = {}
 
-	def sql(query, values, as_dict=False):
-		asked.update(query=query, values=values)
+	def get_list(doctype, **kwargs):
+		asked.update(doctype=doctype, **kwargs)
 		return [
 			Row(
 				name="BKG-1",
@@ -158,18 +160,25 @@ def test_get_events_asks_in_utc_with_the_list_filters_and_answers_in_the_system_
 				end_utc=datetime(2027, 1, 15, 16, 0),
 				status="Pending confirmation",
 				resource="r",
-				resource_title="Unit",
+				customer="CUST-0001",
 				booker_name="Bo",
-			)
+			),
+			Row(
+				name="BKG-2",
+				start_utc=datetime(2027, 1, 15, 17, 0),
+				end_utc=datetime(2027, 1, 15, 18, 0),
+				status="Confirmed",
+				resource="r",
+				booker_name="Al",
+			),
 		]
 
-	calendar = types.ModuleType("frappe.desk.calendar")
-	calendar.get_event_conditions = lambda doctype, filters: (
-		asked.setdefault("conditions", (doctype, filters)) and " and `tabBooking`.`status` = 'Confirmed'"
-	)
-	monkeypatch.setitem(sys.modules, "frappe.desk", types.ModuleType("frappe.desk"))
-	monkeypatch.setitem(sys.modules, "frappe.desk.calendar", calendar)
-	monkeypatch.setattr(frappe.db, "sql", sql, raising=False)
+	def get_all(doctype, filters=None, fields=None, as_list=False):
+		asked.setdefault("titles", []).append((doctype, sorted(filters["name"][1]), fields))
+		return {"Booking Resource": [("r", "Unit")], "Customer": [("CUST-0001", "Acme Ltd")]}[doctype]
+
+	monkeypatch.setattr(frappe, "get_list", get_list, raising=False)
+	monkeypatch.setattr(frappe, "get_all", get_all)
 	monkeypatch.setattr(
 		frappe,
 		"utils",
@@ -179,14 +188,25 @@ def test_get_events_asks_in_utc_with_the_list_filters_and_answers_in_the_system_
 		raising=False,
 	)
 	events = visibility.get_events(
-		"2027-01-15 00:00:00", "2027-01-16 00:00:00", filters='[["status"]]', doctype="x"
+		"2027-01-15 00:00:00", "2027-01-16 00:00:00", filters='[["Booking", "status", "=", "x"]]', doctype="x"
 	)
-	assert asked["values"] == {"low": datetime(2027, 1, 15, 5, 0), "high": datetime(2027, 1, 16, 5, 0)}
-	assert asked["conditions"] == ("Booking", [["status"]])
-	assert "`tabBooking`.start_utc < %(high)s and `tabBooking`.end_utc > %(low)s" in asked["query"]
-	assert asked["query"].rstrip().endswith("order by `tabBooking`.start_utc")
-	assert "`status` = 'Confirmed'" in asked["query"]
-	assert events[0]["start"] == "2027-01-15 10:00:00" and events[0]["title"] == "Unit: Bo"
+	assert asked["doctype"] == "Booking"  # get_list: the user's permissions and user permissions apply
+	assert asked["filters"] == [
+		["Booking", "status", "=", "x"],
+		["start_utc", "<", datetime(2027, 1, 16, 5, 0)],
+		["end_utc", ">", datetime(2027, 1, 15, 5, 0)],
+	]
+	assert asked["order_by"] == "start_utc asc" and asked["limit_page_length"] == 0
+	assert asked["titles"] == [
+		("Booking Resource", ["r"], ["name", "title"]),
+		("Customer", ["CUST-0001"], ["name", "customer_name"]),
+	]
+	assert events[0]["start"] == "2027-01-15 10:00:00" and events[0]["title"] == "Unit: Acme Ltd"
+	assert events[1]["title"] == "Unit: Al"
+	asked.clear()
+	monkeypatch.setattr(frappe, "get_list", lambda doctype, **kwargs: [], raising=False)
+	assert visibility.get_events("2027-01-15 00:00:00", "2027-01-16 00:00:00") == []
+	assert "titles" not in asked  # nothing to look up
 
 
 def test_the_calendar_view_reads_the_server_events_not_the_utc_fields():
@@ -253,13 +273,16 @@ class _Db:
 	def get_single_value(self, doctype, field):
 		return "uk"
 
+	def get_value(self, doctype, filters, field):
+		return "Время" if ("UOM", "Hour") in self.existing and filters == {"to_uom": "Hour"} else None
+
 	def exists(self, doctype, name=None):
 		key = (doctype, json.dumps(name, sort_keys=True) if isinstance(name, dict) else name)
 		return key in self.existing
 
 
 def test_the_time_unit_and_its_hour_conversion_are_made_once(frappe, monkeypatch):
-	db = _Db({("UOM", "Hour"), ("UOM Category", "Time")})
+	db = _Db({("UOM", "Hour")})  # a site whose setup wizard ran in ru: the category of Hour is "Время"
 	monkeypatch.setattr(frappe, "db", db)
 	made = []
 
@@ -284,7 +307,15 @@ def test_the_time_unit_and_its_hour_conversion_are_made_once(frappe, monkeypatch
 	assert item_rental.ensure_time_uom() == "Година"
 	assert made[0] == {"doctype": "UOM", "uom_name": "Година", "must_be_whole_number": 0, "enabled": 1}
 	assert made[1]["from_uom"] == "Година" and made[1]["to_uom"] == "Hour" and made[1]["value"] == 1
+	assert made[1]["category"] == "Время"  # the category of ERPNext's own Hour conversions, whatever its name
 	assert item_rental.ensure_time_uom() == "Година" and len(made) == 2  # nothing twice
+
+
+def test_no_hour_conversion_without_an_erpnext_hour_category(frappe, monkeypatch):
+	monkeypatch.setattr(frappe, "db", _Db({("UOM", "Година")}))
+	made = []
+	monkeypatch.setattr(frappe, "get_doc", lambda values: made.append(values))
+	assert item_rental.ensure_time_uom() == "Година" and made == []
 
 
 def test_the_rental_tab_is_a_tab_with_one_html_field_of_the_module():

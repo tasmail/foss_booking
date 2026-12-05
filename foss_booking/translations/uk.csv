@@ -746,7 +746,7 @@ The item {item} has stock transactions: it cannot become a rental item.,Това
 Save the item first.,Спочатку збережіть товар.
 Booking offer,Послуга запису
 This item already has a booking offer.,Цей товар уже має послугу запису.
-"Makes a rental offer for this item: one machine named after the item, a minimum of 1 hour, the default working hours (around the clock when there are none).","Створює послугу оренди для цього товару: одна одиниця техніки з назвою товару, мінімум 1 година, робочі години за замовчуванням (цілодобово, якщо їх немає)."
+"Makes a rental offer for this item: one machine named after the item, a minimum of 1 hour, the default working hours (around the clock when there are none). A stock item becomes a non-stock item counted in hours.","Створює послугу оренди для цього товару: одна одиниця техніки з назвою товару, мінімум 1 година, робочі години за замовчуванням (цілодобово, якщо їх немає). Складський товар стає нескладським з одиницею «година»."
 Make rentable,Здавати в оренду
 This item is not rented out.,Цей товар не здається в оренду.
 The booking offer {0} was made.,Послугу запису {0} створено.

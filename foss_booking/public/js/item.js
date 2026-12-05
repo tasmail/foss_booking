@@ -28,7 +28,7 @@ function show_booking_offer(frm) {
 			} else if (info.can_make) {
 				$box.append(
 					$("<p class='text-muted'>").text(
-						__("Makes a rental offer for this item: one machine named after the item, a minimum of 1 hour, the default working hours (around the clock when there are none).")
+						__("Makes a rental offer for this item: one machine named after the item, a minimum of 1 hour, the default working hours (around the clock when there are none). A stock item becomes a non-stock item counted in hours.")
 					)
 				);
 				$("<button class='btn btn-default btn-sm'>")

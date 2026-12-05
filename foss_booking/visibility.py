@@ -78,7 +78,8 @@ def zone_to_utc(value, zone):
 
 
 def calendar_event(row, zone):
-	"""One event of the Calendar view: times as wall times of the system zone, the title "resource: customer"."""
+	"""One event of the Calendar view: times as wall times of the system zone, the title "resource: customer" (the
+	customer's name, else the booker)."""
 	who = row.get("customer") or row.get("booker_name") or ""
 	unit = row.get("resource_title") or row.get("resource") or ""
 	return {
@@ -101,22 +102,39 @@ def _system_zone():
 @frappe.whitelist()
 def get_events(start, end, filters=None, **kwargs):
 	"""The bookings that overlap `[start, end)` (wall times of the system zone, as the Calendar view sends them) with
-	the filters of the list and the user's permissions (`get_event_conditions`)."""
-	from frappe.desk.calendar import get_event_conditions
-
+	the filters of the list, read through `frappe.get_list` so the user's permissions apply (a Booking Resource sees
+	the bookings of its own resources only, as in the list)."""
 	zone = _system_zone()
 	low = zone_to_utc(frappe.utils.get_datetime(start), zone)
 	high = zone_to_utc(frappe.utils.get_datetime(end), zone)
-	conditions = get_event_conditions(
-		"Booking", json.loads(filters) if isinstance(filters, str) else filters or []
+	filters = json.loads(filters) if isinstance(filters, str) else list(filters or [])
+	rows = frappe.get_list(
+		"Booking",
+		filters=[*filters, ["start_utc", "<", high], ["end_utc", ">", low]],
+		fields=["name", "start_utc", "end_utc", "status", "resource", "customer", "booker_name"],
+		order_by="start_utc asc",
+		limit_page_length=0,
 	)
-	rows = frappe.db.sql(
-		f"""select `tabBooking`.name, `tabBooking`.start_utc, `tabBooking`.end_utc, `tabBooking`.status,
-			`tabBooking`.resource, `tabBooking`.customer, `tabBooking`.booker_name, r.title as resource_title
-		from `tabBooking` left join `tabBooking Resource` r on r.name = `tabBooking`.resource
-		where `tabBooking`.start_utc < %(high)s and `tabBooking`.end_utc > %(low)s {conditions}
-		order by `tabBooking`.start_utc""",
-		{"low": low, "high": high},
-		as_dict=True,
+	units = _names("Booking Resource", "title", {row.resource for row in rows})
+	customers = _names("Customer", "customer_name", {row.customer for row in rows})
+	return [
+		calendar_event(
+			{
+				**row,
+				"resource_title": units.get(row.resource),
+				"customer": customers.get(row.customer) or row.customer,
+			},
+			zone,
+		)
+		for row in rows
+	]
+
+
+def _names(doctype, field, names):
+	"""`{name: field}` of the given records (the titles shown in the calendar)."""
+	names = [name for name in names if name]
+	if not names:
+		return {}
+	return dict(
+		frappe.get_all(doctype, filters={"name": ["in", names]}, fields=["name", field], as_list=True)
 	)
-	return [calendar_event(row, zone) for row in rows]

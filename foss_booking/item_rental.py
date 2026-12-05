@@ -49,16 +49,19 @@ def ensure_time_uom():
 		frappe.get_doc({"doctype": "UOM", "uom_name": name, "must_be_whole_number": 0, "enabled": 1}).insert(
 			ignore_permissions=True
 		)
+	# the category of ERPNext's "Hour" (its name follows the language of the setup wizard, e.g. "Time" or "Время")
+	category = frappe.db.get_value(
+		"UOM Conversion Factor", {"to_uom": HOUR}, "category"
+	) or frappe.db.get_value("UOM Conversion Factor", {"from_uom": HOUR}, "category")
 	if (
 		name != HOUR
-		and frappe.db.exists("UOM", HOUR)
-		and frappe.db.exists("UOM Category", "Time")
+		and category
 		and not frappe.db.exists("UOM Conversion Factor", {"from_uom": name, "to_uom": HOUR})
 	):
 		frappe.get_doc(
 			{
 				"doctype": "UOM Conversion Factor",
-				"category": "Time",
+				"category": category,
 				"from_uom": name,
 				"to_uom": HOUR,
 				"value": 1,
@@ -95,7 +98,10 @@ def offer_of_item(item):
 	return {
 		"offer": offer if readable else None,
 		"used": bool(offer),
-		"can_make": bool(frappe.has_permission("Booking Offer", "create")),
+		"can_make": bool(
+			frappe.has_permission("Booking Offer", "create")
+			and frappe.has_permission("Booking Resource", "create")
+		),
 	}
 
 

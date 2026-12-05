@@ -91,6 +91,33 @@ def _fixtures():
 	return MADE
 
 
+def _boris_booking():
+	"""Once per run: a booking of an offer with an Item on Boris, a resource without an Employee, on the same day as
+	the bookings of the fixtures (the calendar scenario needs a booking of another resource)."""
+	if MADE.get("boris"):
+		return MADE["boris"]
+	from foss_booking.booking_core import service
+
+	offer = insert(
+		"Booking Offer",
+		title=f"{PREFIX} vis boris",
+		is_published=1,
+		duration_minutes=30,
+		slot_step_minutes=30,
+		min_notice_minutes=0,
+		horizon_days=200,
+		item=rental_item(f"{PREFIX} vis boris"),
+		resources=[{"resource": N["boris"]}],
+	)
+	frappe.db.commit()
+	MADE["boris"] = service.book(offer.name, local_slot(20, 13), booker("visboris"), resource=N["boris"])[
+		"name"
+	]
+	MADE["boris_item"] = offer.item
+	frappe.db.commit()
+	return MADE["boris"]
+
+
 def _bookings_in_connections(doctype, name):
 	from frappe.desk.notifications import get_open_count
 
@@ -150,8 +177,11 @@ def scenario_vb():
 	from foss_booking.booking_core import service
 
 	other = service.book(plain.name, local_slot(20, 12), booker("visplain"), resource=N["boris"])["name"]
+	boris = _boris_booking()
 	# as made before the fields existed
-	frappe.db.sql("update `tabBooking` set item = null, employee = null where name in %s", ((*names, other),))
+	frappe.db.sql(
+		"update `tabBooking` set item = null, employee = null where name in %s", ((*names, other, boris),)
+	)
 	frappe.db.commit()
 	R.check(
 		"vb before the patch the old bookings are not in the Connections",
@@ -162,7 +192,8 @@ def scenario_vb():
 	patch.execute()  # safe to run again
 	frappe.db.commit()
 	rows = {
-		r.name: r for r in frappe.get_all("Booking", filters={"name": ["in", [*names, other]]}, fields=["*"])
+		r.name: r
+		for r in frappe.get_all("Booking", filters={"name": ["in", [*names, other, boris]]}, fields=["*"])
 	}
 	R.check(
 		"vb the patch fills item and employee from the offer and the resource",
@@ -173,6 +204,11 @@ def scenario_vb():
 		"vb an offer without an Item and a resource without an Employee leave the fields empty",
 		not rows[other].item and not rows[other].employee,
 		(rows[other].item, rows[other].employee),
+	)
+	R.check(
+		"vb an offer with an Item on a resource without an Employee: item filled, employee empty",
+		rows[boris].item == MADE["boris_item"] and not rows[boris].employee,
+		(rows[boris].item, rows[boris].employee),
 	)
 	R.check(
 		"vb after the patch the Connections count the old bookings",
@@ -364,8 +400,9 @@ def scenario_vk():
 			[(e["name"], e["start"]) for e in events],
 		)
 		R.check(
-			"vk the title is resource: customer, else the booker",
-			events[0]["title"] == f"{PREFIX} vis unit: {made['customer']}"
+			"vk the title is resource: customer name, else the booker",
+			events[0]["title"]
+			== f"{PREFIX} vis unit: {frappe.db.get_value('Customer', made['customer'], 'customer_name')}"
 			and events[1]["title"] == f"{PREFIX} vis unit: {PREFIX} vis11",
 			[e["title"] for e in events],
 		)
@@ -391,6 +428,33 @@ def scenario_vk():
 				if e["name"] in made["bookings"]
 			]
 			and visibility.get_events(f"{day} 00:00:00", f"{day} 23:59:59", filters=status) == [],
+		)
+		boris = _boris_booking()
+		every = [e["name"] for e in visibility.get_events(f"{day} 00:00:00", f"{day} 23:59:59")]
+		email = f"{PREFIX.lower()}-vis-resource@example.com"
+		if not frappe.db.exists("User", email):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": email,
+					"first_name": f"{PREFIX} vis resource",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Booking Resource"}],
+				}
+			).insert(ignore_permissions=True)
+		frappe.db.set_value("Booking Resource", made["unit"], "user", email)
+		frappe.db.commit()
+		frappe.set_user(email)
+		try:
+			own = [e["name"] for e in visibility.get_events(f"{day} 00:00:00", f"{day} 23:59:59")]
+		finally:
+			frappe.set_user("Administrator")
+			frappe.db.set_value("Booking Resource", made["unit"], "user", None)
+			frappe.db.commit()
+		R.check(
+			"vk a Booking Resource user without filters sees only the bookings of the own resource",
+			boris in every and set(made["bookings"]) <= set(every) and own == made["bookings"],
+			(own, len(every)),
 		)
 		edge = visibility.utc_to_zone(first.end_utc, zone).strftime("%Y-%m-%d %H:%M:%S")
 		later = visibility.get_events(edge, f"{day} 23:59:59", filters=filters)
