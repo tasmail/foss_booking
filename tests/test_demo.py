@@ -595,3 +595,10 @@ def test_a_site_without_a_business_time_zone_is_refused_before_anything_is_made(
 	frappe.values[("Booking Settings", "Booking Settings", "business_time_zone")] = "Europe/Kyiv"
 	monkeypatch.setattr(demo, "real_bookings", lambda: 1)
 	assert demo.create_demo()["reason"] == "bookings"  # with a zone the next guard answers
+
+
+def test_the_demo_bookers_live_in_the_business_zone_not_a_fixed_one():
+	import inspect
+
+	source = inspect.getsource(demo._bookings)
+	assert '"time_zone": zone,' in source and "Europe/" not in inspect.getsource(demo)
