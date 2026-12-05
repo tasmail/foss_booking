@@ -1,13 +1,11 @@
-"""Default e-mail texts in Ukrainian, Russian and English, twelve kinds each (plan 1.2 and 5). Pure data.
+"""Default e-mail texts in Ukrainian, Russian and English, sixteen kinds each (plan 1.2 and 5). Pure data.
 
-The owner edits them in Booking Settings; the installer adds only the missing (kind, language) pairs, so an edit is
-never overwritten. Placeholders are Jinja variables filled when the mail is built: `booker_name`, `event_title`,
+They are the seed of the Email Template records "Booking: <kind> (<language>)" (`notify/templates.py` adds the booking
+summary, the buttons and the policy line around them); the installer creates only the missing records, so an owner's
+edit is never overwritten. Placeholders are the Jinja variables of the mail context: `booker_name`, `event_title`,
 `start_local` (in the booker's zone), `location`, `resource`, `business_name`, `manage_link`, `confirm_link`,
-`data_link`. The designed mail (`notify/layout`) carries the date, the place and the buttons itself, so the shipped
-texts of the booking kinds are short: a greeting and one sentence. An owner's own text is never rewritten.
+`data_link`.
 """
-
-from foss_booking.rules import KINDS, LANGUAGES
 
 TEXTS = {
 	"en": {
@@ -324,14 +322,3 @@ TEXTS = {
 		),
 	},
 }
-
-
-def missing_texts(existing):
-	"""Return `(kind, language, subject, body)` for every default whose `(kind, language)` pair is not in `existing`."""
-	have = set(existing)
-	return [
-		(kind, language, *TEXTS[language][kind])
-		for language in LANGUAGES
-		for kind in KINDS
-		if (kind, language) not in have
-	]

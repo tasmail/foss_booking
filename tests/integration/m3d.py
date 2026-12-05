@@ -9,6 +9,7 @@ reaches the Email Queue and is never flushed; nothing leaves the container.
 import email
 import json
 import os
+import re
 import sys
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -66,121 +67,105 @@ def table_counts(*tables):
 	return {t: frappe.db.sql(f"select count(*) from `tab{t}`")[0][0] for t in tables}
 
 
-# --- zm: the designed mail in the Email Queue -------------------------------------------------------------------------
+# --- zm: the Email Template mail in the Email Queue ---------------------------------------------------------------------
+
+
+def _edit_template(name, **values):
+	"""Change an Email Template and return its earlier values (to put back)."""
+	doc = frappe.get_doc("Email Template", name)
+	kept = {key: doc.get(key) for key in values}
+	doc.update(values)
+	doc.save(ignore_permissions=True)
+	frappe.db.commit()
+	return kept
 
 
 def scenario_zm():
 	from foss_booking.booking_core import service
-	from foss_booking.default_texts import TEXTS
-	from foss_booking.design import tokens as design
-	from foss_booking.engine.tz import first_instant, load_zone
-	from foss_booking.notify import send
+	from foss_booking.notify import send, templates
+	from foss_booking.rules import KINDS
 
-	keep = settings_snapshot(
-		"contact_email",
-		"business_name",
-		"brand_colour",
-		"logo",
-		"footer_text_uk",
-		"footer_text_ru",
-		"footer_text_en",
-		"notify_resource",
-		"default_language",
+	keep = settings_snapshot("contact_email", "notify_resource", "default_language")
+	set_settings(contact_email=OWNER, default_language="en", notify_resource=0, confirm_by_email=0)
+	names = [templates.template_name(kind, lang) for kind in KINDS for lang in ("uk", "ru", "en")]
+	R.check(
+		"zm the 48 Email Templates 'Booking: <kind> (<lang>)' exist and the old table is gone",
+		frappe.db.count("Email Template", {"name": ["in", names]}) == 48
+		and not frappe.db.exists("DocType", "Booking Email Text")
+		and not frappe.db.table_exists("Booking Email Text")
+		and not frappe.get_meta("Booking Settings").has_field("email_texts"),
 	)
-	set_settings(
-		contact_email=OWNER,
-		business_name="ZZ Studio",
-		brand_colour="#ffff00",
-		logo="https://cdn.example.com/zz-logo.png",
-		footer_text_uk="ZZ pidval",
-		footer_text_ru="",
-		footer_text_en="ZZ footer en",
-		default_language="en",
-		notify_resource=0,
-		confirm_by_email=0,
+	edited = _edit_template(
+		"Booking: confirmation (uk)",
+		response_html=templates.default_template("confirmation", "uk")[1] + "<p>ZZ {{ specialist }}</p>",
 	)
 	try:
 		who = booker("m3d1", language="uk", time_zone="America/New_York")
-		made = service.book(N["single"], local_slot(12, 10), who, resource=N["anna"])
+		frappe.set_user(
+			"Guest"
+		)  # the booking page runs as Guest: the template is read without a permission check
+		try:
+			made = service.book(N["single"], local_slot(12, 10), who, resource=N["anna"])
+		finally:
+			frappe.set_user("Administrator")
 		mails = read_mails(made["name"])
 		mine = [m for m in mails if m["to"] == [who["email"]]]
 		owner = [m for m in mails if m["to"] == [OWNER]]
 		R.check(
-			"zm the booker and the owner each get one mail", len(mine) == 1 and len(owner) == 1, len(mails)
+			"zm a guest's booking: the booker and the owner each get one mail, nothing failed",
+			len(mine) == 1
+			and len(owner) == 1
+			and not frappe.db.get_value("Booking", made["name"], "mail_failed"),
+			len(mails),
 		)
 		m, o = mine[0], owner[0]
 		html, plain = m["html"].replace("\r\n", "\n"), m["plain"].replace("\r\n", "\n")
 		R.check(
-			"zm the HTML is our own document: no Frappe container around it, no second style sheet",
-			html.lstrip().startswith("<!DOCTYPE html>")
-			and "email-container" not in html
-			and "body-table" not in html
-			and html.count("<html") == 1
-			and "fb-card" in html,
-			html[:120],
+			"zm the HTML is Frappe's standard container with our template inside, no own layout or colours",
+			"email-container" in html
+			and "email-header" in html
+			and "fb-card" not in html
+			and "Послуга" in html,
+			html[:200],
+		)
+		button = re.search(r'<a [^>]*class="btn btn-primary"[^>]*>', html)
+		R.check(
+			"zm the manage button is a plain link with the token, styled inline by the standard mail style sheet",
+			bool(button) and "/book/manage#id=" in button.group(0) and "style=" in button.group(0),
+			button and button.group(0),
 		)
 		R.check(
-			"zm the text part is OUR plain alternative (business name first), not a conversion of the HTML",
-			plain.startswith("ZZ Studio\n\nВаш запис підтверджено\n\nВітаємо,")
-			and "Послуга:" in plain
-			and "-- \n" in plain
-			and "<" not in plain,
-			plain[:160],
+			"zm the text part is made by Frappe from the HTML: greeting, summary values, the link, no tags",
+			"Вітаємо" in plain and "/book/manage#id=" in plain and "<td" not in plain,
+			plain[:400],
 		)
 		R.check(
-			"zm subject and ICS are those of M3b: the shipped subject, a REQUEST file",
-			m["subject"] == TEXTS["uk"]["confirmation"][0] and m["ics"] and m["ics"].method == "REQUEST",
-			(m["subject"], m["ics"] and m["ics"].method),
+			"zm subject, Reply-To and ICS: the shipped subject, the contact address, a REQUEST file",
+			m["subject"] == templates.default_template("confirmation", "uk")[0]
+			and m["reply_to"] == OWNER
+			and m["ics"]
+			and m["ics"].method == "REQUEST",
+			(m["subject"], m["reply_to"], m["ics"] and m["ics"].method),
 		)
 		slot = local_slot(12, 10)
-		New = slot.astimezone(ZoneInfo("America/New_York"))
+		new_york = slot.astimezone(ZoneInfo("America/New_York"))
 		R.check(
 			"zm the summary shows the booker's zone AND the business zone with the right wall times",
-			f"{New:%H:%M} (New York, UTC" in plain
-			and f"{slot.astimezone(ZoneInfo(KYIV)):%H:%M} (Kyiv, UTC+" in plain
-			and "Час у нашому поясі" in plain,
-			plain,
+			f"{new_york:%H:%M} (New York, UTC" in html
+			and f"{slot.astimezone(ZoneInfo(KYIV)):%H:%M} (Kyiv, UTC+" in html
+			and "Час у нашому поясі" in html,
 		)
 		R.check(
-			"zm the footer: contact, the owner's footer in the booker's language (translation row), neutral line",
-			f"{OWNER}\nZZ pidval\n" in plain and "ZZ footer" not in plain,
-			plain[-260:],
-		)
-		ru = booker("m3d3", language="ru")
-		made_ru = service.book(N["single"], local_slot(12, 12), ru, resource=N["anna"])
-		mail_ru = next(m for m in read_mails(made_ru["name"]) if m["to"] == [ru["email"]])
-		R.check(
-			"zm the footer of a language that has none falls back to the default language (en), not to another one",
-			"ZZ footer en" in mail_ru["plain"] and "ZZ pidval" not in mail_ru["plain"],
-			mail_ru["plain"][-200:],
-		)
-		colours = design.apply_brand(design.default_tokens(), "#ffff00")
-		R.check(
-			"zm the brand colour was made accessible (darkened in light, lightened in dark), never the raw yellow on white",
-			f'class="fb-btn" align="center" bgcolor="{colours["light"]["brand"]}"' in html
-			and colours["dark"]["brand"] in html
-			and colours["light"]["brand"]
-			!= "#ffff00",  # the button fill is the darkened colour, not the raw yellow
-		)
-		R.check(
-			"zm the logo of the settings is the only image, with the business name as alt",
-			html.count("<img") == 1
-			and 'src="https://cdn.example.com/zz-logo.png"' in html
-			and 'alt="ZZ Studio"' in html,
-		)
-		R.check(
-			"zm the buttons are the own manage page, with the token, and the policy line is there",
-			"/book/manage#id=" in html
-			and "Ви можете скасувати або перенести запис до початку." in plain
-			and "Europe/" not in plain
-			and "America/" not in plain,
+			"zm an owner's text with the old placeholder name gets the resource's name",
+			f"ZZ {PREFIX} anna" in html,
 		)
 		R.check(
 			"zm the staff mail names the business zone only (one time row) and has no booker links",
-			o["plain"].count("Дата й час") + o["plain"].count("Date and time") == 1
-			and "Time in our zone" not in o["plain"]
-			and "manage#id" not in o["html"],
-			o["plain"],
+			o["html"].count("Дата й час") + o["html"].count("Date and time") == 1
+			and "Time in our zone" not in o["html"]
+			and "manage#id" not in o["html"]
+			and o["reply_to"] != OWNER,
+			o["plain"][:400],
 		)
 		# owner data too: a service and a resource name with a right-to-left override and a line end
 		frappe.db.set_value("Booking Offer", N["single"], "title", f"{PREFIX} single\u202e evil\r\nBcc: x")
@@ -194,124 +179,60 @@ def scenario_zm():
 		R.check(
 			"zm names of the service and the resource are cleaned too: no bidi mark, no line end in the summary",
 			"\u202e" not in odd_mail["plain"] + odd_mail["html"]
-			and "single evil Bcc: x" in odd_mail["plain"]
-			and "anna spoof" in odd_mail["plain"],
-			odd_mail["plain"][:400],
+			and "single evil Bcc: x" in odd_mail["html"]
+			and "anna spoof" in odd_mail["html"],
 		)
 		frappe.db.set_value("Booking Offer", N["single"], "title", f"{PREFIX} single")
 		frappe.db.set_value("Booking Resource", N["anna"], "title", f"{PREFIX} anna")
 		frappe.db.commit()
 		frappe.clear_cache()
-		# an hostile name reaches no markup of the stored message
+		# a hostile name reaches no markup of the stored message
 		evil = booker("m3d2", language="en")
 		evil["name"] = f'{PREFIX} <script>alert(1)</script> "><img src=x onerror=alert(2)>' + "W" * 300
 		bad = service.book(N["single"], local_slot(12, 11), evil, resource=N["anna"])
 		hostile = next(m for m in read_mails(bad["name"]) if m["to"] == [evil["email"]])
 		R.check(
-			"zm a hostile name is escaped in the stored message: no script, no image but the logo, one table tree",
+			"zm a hostile name is escaped in the stored message: no script, no injected image, one table tree",
 			"<script" not in hostile["html"]
-			and hostile["html"].count("<img") == 1
-			and "onerror" not in hostile["html"].replace("&lt;img src=x onerror", "")
+			and "<img src=x" not in hostile["html"].replace("&lt;img src=x", "")
 			and hostile["html"].count("<table") == hostile["html"].count("</table>"),
 		)
-		# the data request mail (export link) in the same layout
+		# the data request mail (export link): the same wrapper, in Russian, one button, no booking summary
 		before = queue_count()
 		name = send.send_data_link("ZZ-M3D-REQ", who["email"], "export_link", "Anna", "nonce123", "ru")
 		row = frappe.get_doc("Email Queue", name)
 		parsed = email.message_from_string(row.message, policy=policy.SMTP)
 		body = parsed.get_body(("html",)).get_content()
-		alt = parsed.get_body(("plain",)).get_content()
 		R.check(
-			"zm the data link mail uses the same layout, in Russian, with ONE button and no booking summary",
+			"zm the data link mail: standard wrapper, in Russian, ONE button with the link, no booking summary",
 			queue_count() == before + 1
 			and "Скачать данные" in body
-			and "fb-card" in body
-			and "Скачать данные: http" in alt
+			and "email-container" in body
+			and body.count('class="btn') == 1
+			and "my-data/download/nonce123" in body
 			and "Услуга" not in body,
 		)
 		frappe.db.delete("Email Queue Recipient", {"parent": name})
 		frappe.db.delete("Email Queue", {"name": name})
 	finally:
+		_edit_template("Booking: confirmation (uk)", **edited)
 		set_settings(**keep)
 		frappe.db.commit()
-	_ = first_instant, load_zone
 
 
-# --- zn: the "Preview e-mail" action ------------------------------------------------------------------------------------
+# --- zn: no own mail editor, no own preview, no own look -----------------------------------------------------------------
 
 
 def scenario_zn():
+	import importlib
+
 	from foss_booking.online_booking import preview
 
-	manager = make_user("mgr", "Booking Manager")
-	resource = make_user("spec", "Booking Resource")
-	nobody = make_user("none")
-	tables = (
-		"Email Queue",
-		"Booking",
-		"Version",
-		"Comment",
-		"ToDo",
-		"Error Log",
-		"Activity Log",
-		"Booking Email Text",
-	)
-	before = table_counts(*tables)
-	modified = frappe.get_doc("Booking Settings").modified
-	with as_user(manager):
-		out = preview.preview_email("confirmation", "en")
-		bold = preview.preview_email(
-			"cancelled", "uk", brand_colour="#2563eb", footers={"uk": "Unsaved line"}, logo=""
-		)
 	R.check(
-		"zn the preview of a Booking Manager is the designed HTML of a sample booking, with a text alternative",
-		out["html"].startswith("<!DOCTYPE html>")
-		and "Your booking is confirmed" in out["text"]
-		and out["subject"],
+		"zn the own e-mail preview is gone and the mail layout module with it",
+		not hasattr(preview, "preview_email")
+		and importlib.util.find_spec("foss_booking.notify.layout") is None,
 	)
-	R.check(
-		"zn the unsaved colour and footer of the form are used",
-		"#2563eb" in bold["html"] and "Unsaved line" in bold["text"],
-	)
-	R.check(
-		"zn the links of the sample carry a fixed word, never a token",
-		"t=preview" in out["html"] and "token" not in out["html"].lower(),
-	)
-	R.check(
-		"zn it writes nothing and sends nothing: no new row in the tables that a booking or a mail would touch",
-		table_counts(*tables) == before and frappe.get_doc("Booking Settings").modified == modified,
-		(before, table_counts(*tables)),
-	)
-	with as_user(manager):
-		R.raises(
-			"zn a bad colour is refused",
-			frappe.ValidationError,
-			preview.preview_email,
-			"confirmation",
-			"en",
-			"red",
-		)
-		R.raises(
-			"zn an unsafe logo is refused",
-			frappe.ValidationError,
-			preview.preview_email,
-			"confirmation",
-			"en",
-			None,
-			"javascript:alert(1)",
-		)
-		R.raises(
-			"zn an unknown kind is refused", frappe.ValidationError, preview.preview_email, "nothing", "en"
-		)
-	for who, label in ((resource, "a Booking Resource"), (nobody, "a user without a booking role")):
-		with as_user(who):
-			R.raises(
-				f"zn {label} cannot preview",
-				frappe.PermissionError,
-				preview.preview_email,
-				"confirmation",
-				"en",
-			)
 	# the form values: an invalid colour cannot be saved in the settings either
 	settings = frappe.get_doc("Booking Settings")
 	settings.brand_colour = "not a colour"

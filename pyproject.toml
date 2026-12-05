@@ -54,6 +54,7 @@ omit = [
 	"foss_booking/privacy/service.py",
 	"foss_booking/notify/purge.py",
 	"foss_booking/patches/backfill_created_utc.py",
+	"foss_booking/patches/email_texts_to_templates.py",
 	"foss_booking/notify/reminders.py",
 	"foss_booking/notify/send.py",
 	"foss_booking/reports/data.py",

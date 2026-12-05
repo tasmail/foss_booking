@@ -10,7 +10,6 @@ from foss_booking.rules import (
 	RuleError,
 	check_brand_colour,
 	check_default_language,
-	check_email_texts,
 	check_languages,
 	check_limits,
 	check_logo,
@@ -77,7 +76,6 @@ class BookingSettings(Document):
 			for name in NOT_NEGATIVE:
 				check_minutes(label(self, name), self.get(name))
 			check_reminders([row.minutes_before for row in self.reminder_offsets])
-			check_email_texts([(row.kind, row.language, row.subject, row.body) for row in self.email_texts])
 			self.check_public_route()
 			check_brand_colour(self.brand_colour)
 			check_logo(

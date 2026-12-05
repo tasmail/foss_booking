@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import frappe
-from common import count, local_slot
+from common import count, local_slot, summary
 
 R = None
 N = None
@@ -636,7 +636,6 @@ def scenario_ik():
 
 	from foss_booking import integration
 	from foss_booking.design import tokens
-	from foss_booking.notify import send
 	from foss_booking.pages import render
 
 	frappe.set_user("Administrator")
@@ -668,8 +667,9 @@ def scenario_ik():
 		page = tokens.apply_brand(
 			tokens.default_tokens(), integration.effective_colour(settings.brand_colour), None, "X"
 		)
-		mail, _footer = send._design(settings, "en")
-		return page["light"]["band"], mail["light"]["band"]
+		return page["light"]["band"], page["light"][
+			"band"
+		]  # the mails have no brand colour of their own (PR3)
 
 	try:
 		set_settings(brand_colour="")
@@ -1465,13 +1465,13 @@ def scenario_rm():
 			"rm the customer gets 'request received' with From and Until, nothing promised and no price",
 			len(customer) == 1
 			and "rental request is received" in customer[0]["subject"]
-			and "From:" in customer[0]["plain"]
-			and "Until:" in customer[0]["plain"]
-			and "3 d 5 h" in customer[0]["plain"]
+			and "From" in summary(customer[0])
+			and "Until" in summary(customer[0])
+			and summary(customer[0]).get("Duration") == "3 d 5 h"
 			and "nothing is confirmed" in customer[0]["plain"].lower()
-			and "Machine:" in customer[0]["plain"]
-			and "Resource" not in customer[0]["plain"]
-			and "Total" not in customer[0]["plain"]
+			and "Machine" in summary(customer[0])
+			and "Resource" not in summary(customer[0])
+			and "Total (without VAT)" not in summary(customer[0])
 			and "VAT" not in customer[0]["plain"]
 			and "Reschedule" not in customer[0]["plain"],
 			[m["subject"] for m in got],
@@ -1480,9 +1480,9 @@ def scenario_rm():
 			"rm the owner gets 'new rental request' with From, Until, the billed hours, the total without VAT and a Desk link",
 			len(owner) == 1
 			and "New rental request" in owner[0]["subject"]
-			and "Billed hours: 77" in owner[0]["plain"]
-			and "Total (without VAT)" in owner[0]["plain"]
-			and f"/app/booking/{first['name']}" in owner[0]["plain"]
+			and summary(owner[0]).get("Billed hours") == "77"
+			and "Total (without VAT)" in summary(owner[0])
+			and f"/app/booking/{first['name']}" in owner[0]["html"]
 			and owner[0]["ics"] is not None
 			and owner[0]["ics"].end == end
 			and "STATUS:TENTATIVE" in owner[0]["ics_text"],
@@ -1509,16 +1509,16 @@ def scenario_rm():
 		R.check(
 			"rm the approval mail says From and Until, has a calendar file for the whole interval and no reschedule button",
 			confirmed is not None
-			and "From:" in confirmed["plain"]
-			and "Until:" in confirmed["plain"]
+			and "From" in summary(confirmed)
+			and "Until" in summary(confirmed)
 			and confirmed["ics"] is not None
 			and confirmed["ics"].start == start
 			and confirmed["ics"].end == end
 			and "Reschedule" not in confirmed["plain"],
 			confirmed
 			and {
-				"from": "From:" in confirmed["plain"],
-				"until": "Until:" in confirmed["plain"],
+				"from": "From" in summary(confirmed),
+				"until": "Until" in summary(confirmed),
 				"ics": confirmed["ics"] and (confirmed["ics"].start, confirmed["ics"].end),
 				"resched": "Reschedule" in confirmed["plain"],
 				"cancel": "Cancel booking" in confirmed["plain"],
@@ -1549,7 +1549,7 @@ def scenario_rm():
 			and moved["ics"].end == moved_to + (end - start)
 			and moved["ics"].uid == uid
 			and moved["ics"].sequence > sequence
-			and "Until:" in moved["plain"],
+			and "Until" in summary(moved),
 			(moved["ics"], uid, sequence),
 		)
 
@@ -1559,7 +1559,7 @@ def scenario_rm():
 		reminder = [m for m in mails(first["name"]) if "Reminder" in m["subject"]]
 		R.check(
 			"rm the reminder of a confirmed rental shows From and Until",
-			bool(queued) and bool(reminder) and "Until:" in reminder[-1]["plain"],
+			bool(queued) and bool(reminder) and "Until" in summary(reminder[-1]),
 		)
 
 		# the customer page cannot move a rental; the slip, the Desk form, the reports
@@ -2596,8 +2596,8 @@ def scenario_rd():
 			and gone.status == "Expired"
 			and not gone.owner_pending_since
 			and len(mails) == 1
-			and "From:" in mails[0]["plain"]
-			and "Until:" in mails[0]["plain"],
+			and "From" in summary(mails[0])
+			and "Until" in summary(mails[0]),
 			(freed, cells_before, cell_count(b), gone, [m["subject"] for m in mails]),
 		)
 		jobs.expire_holds()
@@ -2663,7 +2663,7 @@ def scenario_rd():
 			and "received" in to_customer[0].lower()
 			and len(to_owner) == 1
 			and "New rental request" in to_owner[0]["subject"]
-			and "Decide by" in to_owner[0]["plain"],
+			and "Decide by" in summary(to_owner[0]),
 			(to_customer, [m["subject"] for m in to_owner], row(f)),
 		)
 

@@ -2179,19 +2179,39 @@ def scenario_zd():
 		off is not None and off == on,
 		(off, on),
 	)
-	settings = frappe.get_doc("Booking Settings")
-	for row in settings.email_texts:
-		if row.kind == "export_link" and row.language == "uk":
-			row.body = "Hello, no link here"
-	frappe.local.lang = "uk"
-	message = validation_text(settings.save)
-	frappe.db.rollback()
-	frappe.clear_cache(doctype="Booking Settings")
-	R.check(
-		"zd a data mail text without {{ data_link }} cannot be saved (translated message)",
-		message is not None and "{{ data_link }}" in message and "має містити" in message,
-		message,
-	)
+	# an owner's edited data mail text that lost the one-time link: the shipped text is sent instead
+	import email as email_lib
+	from email import policy as email_policy
+
+	from foss_booking.notify import send
+
+	name = "Booking: export_link (uk)"
+	template = frappe.get_doc("Email Template", name)
+	kept = (template.subject, template.response_html)
+	template.subject, template.response_html = "ZZ no link", "<p>Hello, no link here</p>"
+	template.save(ignore_permissions=True)
+	frappe.db.commit()
+	try:
+		queued = send.send_data_link(
+			"ZZ-ZD-REQ", f"{PREFIX.lower()}-zd@example.com", "export_link", "A", "zdnonce", "uk"
+		)
+		row = frappe.get_doc("Email Queue", queued)
+		body = (
+			email_lib.message_from_string(row.message, policy=email_policy.SMTP)
+			.get_body(("html",))
+			.get_content()
+		)
+		R.check(
+			"zd a data mail text without {{ data_link }} is replaced by the shipped one: the link is in the mail",
+			"my-data/download/zdnonce" in body and "Hello, no link here" not in body,
+		)
+		frappe.db.delete("Email Queue Recipient", {"parent": queued})
+		frappe.db.delete("Email Queue", {"name": queued})
+	finally:
+		template = frappe.get_doc("Email Template", name)
+		template.subject, template.response_html = kept
+		template.save(ignore_permissions=True)
+		frappe.db.commit()
 	frappe.local.lang = "en"
 
 

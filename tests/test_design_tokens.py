@@ -125,10 +125,8 @@ def test_the_font_stacks_name_no_external_font():
 	assert "http" not in "".join(design.FONT.values()) and "@font-face" not in "".join(design.FONT.values())
 
 
-def test_the_email_palette_carries_both_modes_and_the_shared_values():
-	palette = design.email_palette(design.default_tokens())
-	assert palette["light"]["brand"] == design.LIGHT["brand"] and palette["dark"]["bg"] == design.DARK["bg"]
-	assert palette["radius"] == "8px" and "sans-serif" in palette["font"]
+def test_the_mails_have_no_own_palette():
+	assert not hasattr(design, "email_palette")  # the mails use Frappe's standard wrapper and style sheet
 
 
 def test_mix_moves_toward_the_target():

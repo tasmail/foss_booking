@@ -102,7 +102,6 @@ Done,Выполнено
 Duration (minutes),Длительность (минут)
 E-mail confirmation hold (minutes),Удержание до подтверждения почты (минут)
 E-mail hash,Хеш почты
-E-mail texts,Тексты писем
 E-mails per recipient per day,Писем одному получателю в сутки
 Email,Почта
 Embed,Встраивание
@@ -266,7 +265,6 @@ The time zone of the working windows.,Часовой пояс рабочих о�
 The wall-clock start in the time zone of the schedule.,Местное время начала в часовом поясе расписания.
 The window {start}-{end} must end after it starts and stay within one day; enter a window that crosses midnight as two windows.,Окно {start}-{end} должно заканчиваться после начала и оставаться в пределах суток; окно через полночь введите как два окна.
 The windows {first} and {second} on {day} overlap.,Окна {first} и {second} в {day} пересекаются.
-There is more than one {kind} text for the language {language}.,Для языка {language} есть несколько текстов вида {kind}.
 Thursday,Четверг
 Time,Время
 Time off,Выходные
@@ -307,13 +305,11 @@ tz_rules,Изменились правила часового пояса
 {field} must be a multiple of {cell} minutes.,{field} должно быть кратно {cell} минутам.
 {field} must be more than zero.,{field} должно быть больше нуля.
 {field} must not be negative.,{field} не может быть отрицательным.
-{kind} is not a kind of e-mail text.,{kind} не является видом текста письма.
 "{language} is not a language of this app; use uk, ru or en.","{language} не является языком приложения; используйте uk, ru или en."
 {origin} is not a site address like https://example.com.,{origin} не похоже на адрес сайта вроде https://example.com.
 {resource} is listed more than once.,{resource} указан больше одного раза.
 "{zone} is not a valid time zone name, for example Europe/Kyiv.","{zone} не является действующим названием часового пояса, например Europe/Kyiv."
 A booking with this status needs a start and an end.,Запись с этим статусом требует начала и конца.
-"A text may contain only these placeholders in double braces, written like {{{{ name }}}}: {names}.","Текст может содержать только эти подстановки в двойных скобках, записанные как {{{{ name }}}}: {names}."
 "A time must be a whole minute, without seconds.","Время должно быть целой минутой, без секунд."
 Booking Answer,Ответ в записи
 Booking Availability Schedule,Расписание доступности
@@ -321,7 +317,6 @@ Booking Busy Interval,Занятый интервал
 Booking Calendar Connection,Подключение календаря
 Booking Closed Day,Закрытый день
 Booking Data Request,Запрос данных записи
-Booking Email Text,Текст письма записи
 Booking Embed Origin,Сайт для встраивания
 Booking Offer,Услуга записи
 Booking Offer Question,Вопрос услуги
@@ -427,7 +422,6 @@ Booker note,Примечание клиента
 Internal notes of the staff. Never shown to the booker and never exported; erased with the booking.,"Внутренние заметки персонала. Клиент их никогда не видит, они не выгружаются; удаляются вместе с записью."
 Staff notes,Заметки персонала
 The note the booker typed. It is exported to the booker on request and erased with the booking.,"Примечание, которое ввёл клиент. Выгружается клиенту по его просьбе и удаляется вместе с записью."
-The text of {kind} must contain the placeholder {placeholder}.,Текст «{kind}» должен содержать {placeholder}.
 1 to 3 days,От 1 до 3 дней
 3 to 8 days,От 3 до 8 дней
 31 days or more,31 день и больше
@@ -448,13 +442,11 @@ Bookings today,Записи на сегодня
 Brand colour,Цвет бренда
 Cancellations and No-shows,Отмены и неявки
 Choose a range of at most {days} days.,Выберите период не длиннее {days} дней.
-Choose an e-mail kind from the list.,Выберите вид письма из списка.
 Choose the business time zone in Booking Settings first.,Сначала выберите часовой пояс бизнеса в настройках записи.
 Created ({0}),Создано ({0})
 Date and time,Дата и время
 Day list,Записи на день
 Design,Дизайн
-E-mail kind,Вид письма
 Free (minutes),Свободно (минут)
 From date,С даты
 Group by,Группировать по
@@ -469,10 +461,8 @@ Median (days),Медиана (дней)
 Needs Attention,Требует внимания
 No-show rate (%),Доля неявок (%)
 "No-show rate, 30 days","Доля неявок, 30 дней"
-Only a Booking Manager can preview e-mails.,Просматривать письма может только менеджер записи.
 Only the first {rows} rows are shown; narrow the filters.,Показаны только первые {rows} строк; сузьте фильтры.
 Period,Период
-Preview e-mail,Предпросмотр письма
 Reference,Номер записи
 Reports,Отчёты
 Shortcuts,Ярлыки
@@ -738,3 +728,4 @@ The item {item} already has the booking offer {offer}.,У товара {item} у
 One Item belongs to one Offer only.,Один товар относится только к одной услуге.
 Reply address,Адрес для ответов
 "Replies to the mails of this offer go here. Empty: the contact address of Booking Settings, then the sender address of the site.","Сюда приходят ответы на письма этой услуги. Пусто: контактный адрес из настроек записи, затем адрес отправителя сайта."
+E-mail templates,Шаблоны писем
