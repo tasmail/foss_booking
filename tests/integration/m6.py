@@ -158,6 +158,15 @@ def cell_count(name):
 	return frappe.db.count("Booking Slot Cell", {"booking": name})
 
 
+def orphans():
+	"""Active order Bookings without cells: what a failed attempt would leave without the savepoint."""
+	return frappe.db.sql(
+		"""select count(*) from `tabBooking` b where b.source = 'Order line'
+		and b.status in ('Pending confirmation', 'Confirmed')
+		and not exists (select 1 from `tabBooking Slot Cell` c where c.booking = b.name)"""
+	)[0][0]
+
+
 def refusal(call):
 	"""The exception class and text of a refused call (the transaction is rolled back), or None."""
 	try:
@@ -221,7 +230,7 @@ def scenario_oa():
 		and (b2.start_utc, b2.end_utc) == (db_utc(own[0]), db_utc(own[1]))
 		and b1.status == b2.status == "Pending confirmation"
 		and b1.hold_expires_at is None
-		and (b1.source, b1.created_through, b1.customer) == ("Order", "Desk", CUSTOMER)
+		and (b1.source, b1.created_through, b1.customer) == ("Order line", "Desk", CUSTOMER)
 		and cell_count(b1.name) == 36
 		and cell_count(b2.name) == 48,
 		(b1 and (b1.status, b1.sales_order, b1.start_utc), b2 and b2.start_utc),
@@ -260,6 +269,7 @@ def scenario_oa():
 		and frappe.db.count("Booking") == before,
 		third,
 	)
+	R.check("oa no active order Booking without cells after the refusals", orphans() == 0, orphans())
 	busy = refusal(
 		lambda: order(
 			local_slot(40, 10),
@@ -380,6 +390,51 @@ def scenario_oa():
 		and not booking(draft_booking).sales_order
 		and cell_count(draft_booking) == 0,
 		booking(draft_booking).status,
+	)
+
+	# the Booking desk does not approve an order's hold; Frappe still protects what a Booking links to
+	from foss_booking.booking_core import service
+
+	approve = refusal(lambda: service.approve_booking(again.name))
+	R.check(
+		"oa Approve in the Booking desk is refused for an order line's hold (its order confirms it)",
+		approve and approve[0] == "BookingError" and booking(again.name).status == "Pending confirmation",
+		approve,
+	)
+	amended.reload()
+	amended.submit()
+	frappe.db.commit()
+	offer = booking(amended.items[0].booking).offer
+	gone = refusal(lambda: frappe.delete_doc("Booking Offer", offer))
+	R.check(
+		"oa a Booking Offer with a Confirmed order Booking cannot be deleted (link protection intact)",
+		gone and gone[0] == "LinkExistsError" and frappe.db.exists("Booking Offer", offer),
+		gone,
+	)
+
+	# a seller (Sales User, no read on Booking Resource) gets the Offer's units in the unit search
+	seller = f"{PREFIX.lower()}-orders-seller@example.com"
+	if not frappe.db.exists("User", seller):
+		insert(
+			"User", email=seller, first_name="ZZ Seller", send_welcome_email=0, roles=[{"role": "Sales User"}]
+		)
+		frappe.db.commit()
+	try:
+		frappe.set_user(seller)
+		found = orders.offer_units(
+			"Booking Resource", "", "name", 0, 20, {"item_code": "ZZ-ORD-CRANE", "doctype": "Sales Order"}
+		)
+		other = orders.offer_units(
+			"Booking Resource", "", "name", 0, 20, {"item_code": "ZZ-ORD-NUT", "doctype": "Sales Order"}
+		)
+	finally:
+		frappe.set_user("Administrator")
+		frappe.delete_doc("User", seller, force=True, ignore_permissions=True)
+		frappe.db.commit()
+	R.check(
+		"oa the unit search gives a Sales User the two cranes, a plain Item none",
+		sorted(row[0] for row in found) == sorted([units["crane1"], units["crane2"]]) and other == [],
+		(found, other),
 	)
 	orders.clear_item_offers()
 
@@ -547,6 +602,29 @@ def scenario_ob():
 		and not booking(name).quotation
 		and hold.release_in_tx(name) is False,
 	)
+
+	bare = order(local_slot(48, 13), local_slot(48, 14), [{"item_code": "ZZ-ORD-HALL"}], doctype="Quotation")
+	bare.valid_till = None
+	bare.insert()
+	frappe.db.commit()
+	R.check(
+		"ob a Quotation without valid_till (server, REST) gets the default validity, so its hold ends",
+		bare.valid_till and booking(bare.items[0].booking).hold_expires_at is not None,
+		(bare.valid_till, booking(bare.items[0].booking).hold_expires_at),
+	)
+	from foss_booking import install
+
+	reasons = frappe.get_all("Quotation Lost Reason", pluck="name")
+	victim = next((r for r in reasons if r in ("Declined", frappe._("Declined"))), None)
+	if victim and frappe.db.get_default("foss_booking_lost_reasons_seeded"):
+		frappe.delete_doc("Quotation Lost Reason", victim, force=True, ignore_permissions=True)
+		install.ensure_lost_reasons()
+		again = frappe.db.exists("Quotation Lost Reason", victim)
+		frappe.get_doc({"doctype": "Quotation Lost Reason", "order_lost_reason": victim}).insert(
+			ignore_permissions=True
+		)
+		frappe.db.commit()
+		R.check("ob a Lost Reason the owner deleted is not made again by a migrate", not again, victim)
 	_ = units
 
 
@@ -574,6 +652,14 @@ def scenario_oc():
 	finally:
 		frappe.db.sql = real
 	R.check("oc a document without a rental line: our save hooks run no query", queries == [], queries)
+	cart = refusal(
+		lambda: order(None, None, [{"item_code": "ZZ-ORD-HALL"}], order_type="Shopping Cart").insert()
+	)
+	R.check(
+		"oc a Webshop order line without a period is refused with the shop wording",
+		cart and "product page" in cart[1] and "Row 1" in cart[1],
+		cart,
+	)
 	plain.insert()
 	frappe.db.commit()
 	before = frappe.get_doc("Sales Order", plain.name)
@@ -753,4 +839,7 @@ def scenario_oe():
 			all(o["ok"] for o in both) and len({o["unit"] for o in both}) == 2,
 			both,
 		)
+	R.check(
+		"oe no active order Booking without cells (a failed attempt left behind)", orphans() == 0, orphans()
+	)
 	print(f"TIMING oe {time.time() - started:.1f}s")

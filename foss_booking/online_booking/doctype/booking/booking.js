@@ -22,7 +22,7 @@ frappe.ui.form.on("Booking", {
 			);
 		}
 		const open = ["Pending confirmation", "Pending payment", "Confirmed", "Needs attention"];
-		if (manager && frm.doc.status === "Pending confirmation" && (!frm.doc.hold_expires_at || frm.doc.owner_pending_since)) {
+		if (manager && frm.doc.status === "Pending confirmation" && frm.doc.source !== "Order line" && (!frm.doc.hold_expires_at || frm.doc.owner_pending_since)) {
 			frm.add_custom_button(__("Approve"), () => call("approve"), __("Actions"));
 		}
 		if (["Confirmed", "Needs attention"].includes(frm.doc.status)) {

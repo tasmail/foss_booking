@@ -47,6 +47,9 @@ Backend orders (PR5): `orders.py` (`doc_events` of Quotation and Sales Order, ru
 (`hold_in_tx`/`release_in_tx`: a hold inside the caller's transaction under a savepoint, never a commit; `book()` cannot run in a document
 hook). The Custom Fields (`install.order_fields`) put the rental period on the document and an optional own period, unit and Booking on the
 line; a line's quantity (billable hours) and a Sales Order line's delivery date come from the period before the controller validates.
+A Sales Order submit confirms its Bookings without an Event mirror or contact link (the order and the standard Sales Order calendar are
+the record); the Booking desk does not approve an order line's hold. Release rule: on a site with Webshop, PR5 MUST NOT be released
+without PR6 in the same build (a Webshop `place_order` Sales Order runs these hooks too: a rental line would be confirmed at once).
 
 `foss_booking` ("Online Booking") is our own scheduler for Frappe and ERPNext v15, MIT licence. `required_apps = ["frappe", "erpnext"]`
 (since PR1; the Item of an Offer is a Link to ERPNext's Item); Webshop, `payments`, `wayforpay` and `frappe_guard` are optional and detected

@@ -735,9 +735,7 @@ Row {row}: a rental or booking line cannot be changed on a submitted document. C
 Rental period,Період оренди
 Period not available,Період зайнятий
 Sales order line,Рядок замовлення клієнта
-Quotation,Комерційна пропозиція
 Quotation line,Рядок комерційної пропозиції
-Order,Замовлення
 Rental start,Початок оренди
 Rental end,Кінець оренди
 Rental line,Рядок оренди
@@ -759,3 +757,6 @@ This item already has a booking offer.,Цей товар уже має посл�
 Make rentable,Здавати в оренду
 This item is not rented out.,Цей товар не здається в оренду.
 The booking offer {0} was made.,Послугу запису {0} створено.
+From quotation,З комерційної пропозиції
+Order line,Рядок замовлення
+Row {row}: {item} is rented for a period: choose the period on the product page.,Рядок {row}: {item} орендується на період: виберіть період на сторінці товару.

@@ -56,8 +56,6 @@ doc_events = {
 		for doctype in ("Quotation", "Sales Order")
 	},
 }
-# a Booking links its Quotation and Sales Order: deleting a draft is not blocked, `orders.release_all` clears the link
-ignore_links_on_delete = ["Booking"]
 update_website_context = ["foss_booking.webshop.mark_rental_item"]
 
 # The bookings in the Connections of these forms (group "Online booking", `visibility.py`) and the "Rental" tab of an

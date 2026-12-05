@@ -658,7 +658,11 @@ def approve_booking(name, now=None):
 	def work():
 		with cells.unit_of_work():
 			status, hold = cells.lock_bookings([name])[name]
-			since, offer = frappe.db.get_value("Booking", name, ["owner_pending_since", "offer"])
+			since, offer, source = frappe.db.get_value(
+				"Booking", name, ["owner_pending_since", "offer", "source"]
+			)
+			if source == "Order line":  # an order line is confirmed by the submit of its Sales Order
+				raise BookingError(MSG_NO_APPROVAL)
 			rental_gone = status == logic.EXPIRED and (
 				frappe.db.get_value("Booking Offer", offer, "booking_mode") == "Rental"
 			)

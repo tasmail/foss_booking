@@ -170,9 +170,11 @@ def ensure_order_fields():
 
 def ensure_lost_reasons():
 	"""The Quotation Lost Reasons of a declined request and of a customer's cancellation ("Set as Lost" needs one), in
-	the site language; made once, never renamed."""
+	the site language; made once (a reason the owner deleted later is not made again), never renamed."""
 	from foss_booking.orders import LOST_REASONS
 
+	if frappe.db.get_default("foss_booking_lost_reasons_seeded"):
+		return
 	language = frappe.db.get_single_value("System Settings", "language") or "en"
 	for text in LOST_REASONS:
 		names = {text, frappe._(text, lang=language)}
@@ -180,6 +182,7 @@ def ensure_lost_reasons():
 			frappe.get_doc(
 				{"doctype": "Quotation Lost Reason", "order_lost_reason": frappe._(text, lang=language)}
 			).insert(ignore_permissions=True)
+	frappe.db.set_default("foss_booking_lost_reasons_seeded", "1")
 
 
 def after_install():

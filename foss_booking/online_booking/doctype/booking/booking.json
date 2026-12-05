@@ -529,7 +529,7 @@
   {
    "fieldname": "quotation",
    "fieldtype": "Link",
-   "label": "Quotation",
+   "label": "From quotation",
    "options": "Quotation",
    "read_only": 1,
    "no_copy": 1,
@@ -630,7 +630,7 @@
    "fieldname": "source",
    "fieldtype": "Select",
    "label": "Source",
-   "options": "Page\nEmbed\nStaff\nOrder",
+   "options": "Page\nEmbed\nStaff\nOrder line",
    "permlevel": 1
   },
   {

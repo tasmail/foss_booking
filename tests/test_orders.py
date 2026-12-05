@@ -109,7 +109,7 @@ def test_the_booking_keeps_the_links_of_its_order_line():
 	assert by["quotation"]["fieldtype"] == "Link" and by["quotation"]["options"] == "Quotation"
 	for name in ("quotation", "quotation_item", "sales_order_item"):
 		assert by[name]["read_only"] and by[name]["no_copy"] and name in meta["field_order"]
-	assert "Order" in by["source"]["options"].split("\n")
+	assert "Order line" in by["source"]["options"].split("\n")
 
 
 # --- hooks, form script, hold ------------------------------------------------------------------------------------
@@ -128,7 +128,7 @@ def test_the_hooks_of_quotation_and_sales_order():
 	):
 		assert f'"{event}": "foss_booking.{target}"' in hooks
 	assert 'for doctype in ("Quotation", "Sales Order")' in hooks
-	assert 'ignore_links_on_delete = ["Booking"]' in hooks
+	assert "ignore_links_on_delete" not in hooks  # Frappe keeps protecting everything a Booking links to
 	assert '"foss_booking.orders.clear_item_offers"' in hooks
 	assert (
 		'"Quotation": "public/js/rental_order.js"' in hooks
@@ -164,7 +164,7 @@ def test_the_hold_runs_in_the_callers_transaction_under_a_savepoint_and_never_co
 	code = source.split('"""', 2)[2]  # the module text after its docstring
 	assert "frappe.db.savepoint(SAVEPOINT)" in code and "frappe.db.rollback(save_point=SAVEPOINT)" in code
 	assert "commit()" not in code and "unit_of_work" not in code
-	assert '"Order", "Desk"' in code  # source and channel of an order's Booking
+	assert '"Order line", "Desk"' in code  # source and channel of an order's Booking
 	assert "raise Busy from exc" in code  # a deadlock rolled everything back: the save must fail
 	assert "frappe.db.rollback()" not in code
 	assert "cells.short_lock_wait(0)" in code and "except (SlotTaken, Busy):" in code  # never waits on a cell
@@ -174,7 +174,7 @@ def test_no_own_sales_order_is_made_any_more():
 	assert not (strings.PACKAGE / "booking_core" / "order.py").exists()
 	core = read("booking_core/service.py")
 	approve = core[core.index("def approve_booking") : core.index("# --- cancel, mark, reschedule")]
-	assert "order." not in approve and "Sales Order" not in core
+	assert "order.finalize" not in approve and "booking_core import cells, erp, logic\n" in core
 
 
 def test_every_new_text_is_translated():
@@ -183,6 +183,9 @@ def test_every_new_text_is_translated():
 		orders_logic.MSG_RESOURCE_BUSY,
 		orders_logic.MSG_NO_FREE_UNIT,
 		orders_logic.MSG_CANCEL_AND_AMEND,
+		orders_logic.MSG_CART_PERIOD,
+		"From quotation",
+		"Order line",
 		"Rental period",
 		"Period not available",
 		"Declined",
@@ -199,3 +202,45 @@ def test_every_new_text_is_translated():
 			assert table.get(text, "").strip() and table[text] != text, (language, text)
 			for name in ("{row}", "{resource}", "{item}", "{start}", "{end}"):
 				assert (name in text) == (name in table[text]), (language, text)
+
+
+def test_an_order_hold_is_never_approved_in_the_booking_desk():
+	script = read("online_booking/doctype/booking/booking.js")
+	assert 'frm.doc.source !== "Order line"' in script
+	core = read("booking_core/service.py")
+	approve = core[core.index("def approve_booking") : core.index("# --- cancel, mark, reschedule")]
+	assert 'if source == "Order line":' in approve and "raise BookingError(MSG_NO_APPROVAL)" in approve
+
+
+def test_the_unit_search_works_for_a_seller_and_the_form_asks_once():
+	source = read("orders.py")
+	body = source[source.index("def offer_units") : source.index("# --- helpers")]
+	assert 'frappe.has_permission(order, "write")' in body and "frappe.get_all(" in body
+	script = read("public/js/rental_order.js")
+	assert 'query: "foss_booking.orders.offer_units"' in script
+	assert "pending || (pending = frappe.xcall(" in script  # one request per page
+
+
+def test_no_global_translation_of_erpnext_words():
+	for language in ("uk", "ru"):
+		with open(
+			strings.PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline=""
+		) as handle:
+			keys = {row[0] for row in csv.reader(handle) if row}
+		assert not keys & {"Quotation", "Order", "Sales Order"}, language
+
+
+def test_lost_reasons_are_seeded_once_and_a_quotation_gets_a_validity():
+	install_source = read("install.py")
+	assert 'frappe.db.get_default("foss_booking_lost_reasons_seeded")' in install_source
+	source = read("orders.py")
+	assert (
+		"doc.valid_till = _default_valid_till(doc)" in source
+		and '"CRM Settings", "default_valid_till"' in source
+	)
+
+
+def test_release_survives_a_deleted_link_and_a_lock_wait_is_busy():
+	code = read("booking_core/hold.py")
+	assert "doc.flags.ignore_links = True" in code
+	assert "except frappe.QueryTimeoutError as exc:\n\t\t\traise Busy from exc" in code

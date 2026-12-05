@@ -5,6 +5,7 @@ Quotation's hold. No Frappe import; `orders.py` applies them."""
 from datetime import datetime, time, timedelta
 
 MSG_PERIOD_REQUIRED = "Row {row}: enter the rental period, on the document or on the line."
+MSG_CART_PERIOD = "Row {row}: {item} is rented for a period: choose the period on the product page."
 MSG_RESOURCE_BUSY = "Row {row}: {resource} is not available from {start} to {end}."
 MSG_NO_FREE_UNIT = "Row {row}: no unit of {item} is available from {start} to {end}."
 MSG_CANCEL_AND_AMEND = (

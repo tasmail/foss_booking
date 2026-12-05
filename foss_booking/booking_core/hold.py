@@ -4,7 +4,18 @@ together or not at all. `service.book` cannot run in a document hook, because it
 
 The staff rules apply, as for the "New booking" of a manager with the override: the interval is checked (step,
 minimum, maximum of a rental), working hours and notice are not; the cell table is never skipped, so an overlap is
-`SlotTaken`. Writes cells only through `cells`; it never waits for a cell (`innodb_lock_wait_timeout` 0 on the insert). Needs a site: covered by `tests/integration` (scenarios `oa` - `oe`).
+`SlotTaken`. Writes cells only through `cells`; it never waits for a cell (`innodb_lock_wait_timeout` 0 on the insert).
+
+Known limits (accepted, the manager tries again):
+- A cell inserted by another save that is still open counts as taken, also when that save later rolls back; and after a
+  duplicate InnoDB keeps its shared next-key lock past `ROLLBACK TO SAVEPOINT`, so a free neighbouring period can be refused
+  while the other save is open. Both are short false refusals.
+- Several lines are atomic only through the caller: a request (or Data Import) rolls back the whole save when one line is
+  refused; a script that catches the error and commits keeps the holds made before it.
+- A Booking confirmed by its Sales Order gets no Event mirror and no contact link (those are for bookings of the public
+  pages); the order and its calendar are the record.
+
+Needs a site: covered by `tests/integration` (scenarios `oa` - `oe`).
 """
 
 from datetime import datetime
@@ -65,13 +76,16 @@ def hold_in_tx(offer, start, end, resource=None, name="", expires=None, extra=No
 	state = (logic.PENDING_CONFIRMATION, expires)
 	for plan in plans:
 		win = core._window(ctx, plan, logic.to_db(start), minutes)
-		frappe.db.savepoint(SAVEPOINT)
-		try:
+		try:  # the over-due holds on the range are expired first (a short lock wait, H1 - H3 of `cells`)
 			with core._cap_errors(), cells.short_lock_wait():
 				cells.expire_overlapping_holds(sorted({unit for unit, _seat in plan}), win[2], win[3], db_now)
+		except frappe.QueryTimeoutError as exc:
+			raise Busy from exc
+		frappe.db.savepoint(SAVEPOINT)
+		try:
 			with core._cap_errors(), cells.short_lock_wait(0):
 				doc, _token = core._insert_booking(
-					ctx, plan, win, state, booker, [], "Order", "Desk", priced, extra
+					ctx, plan, win, state, booker, [], "Order line", "Desk", priced, extra
 				)
 		except (SlotTaken, Busy):
 			# taken, or being taken by a save not yet committed: never wait for it. A save that waited on a cell
@@ -97,6 +111,7 @@ def release_in_tx(name, reason=""):
 		return False
 	doc = frappe.get_doc("Booking", name)
 	doc.flags.via_core = True
+	doc.flags.ignore_links = True  # a linked Event or Contact deleted meanwhile must not stop the release
 	doc.status, doc.hold_expires_at, doc.owner_pending_since = logic.CANCELLED, None, None
 	doc.cancelled_by, doc.cancel_reason = "Staff", reason
 	doc.ics_sequence = (doc.ics_sequence or 0) + 1

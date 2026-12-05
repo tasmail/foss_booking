@@ -72,6 +72,29 @@ def rental_items():
 	return {item: entry["resources"] for item, entry in item_offers().items()}
 
 
+@frappe.whitelist()
+def offer_units(doctype, txt, searchfield, start, page_len, filters):
+	"""The unit search of a line (`booking_resource`): the units of the line Item's Offer, for a user who may write the
+	order, also without a read right on Booking Resource (a seller). `filters`: `item_code` and the order `doctype`."""
+	filters = frappe.parse_json(filters) or {}
+	order = filters.get("doctype")
+	if order not in ("Quotation", "Sales Order") or not frappe.has_permission(order, "write"):
+		raise frappe.PermissionError
+	units = (item_offers().get(filters.get("item_code")) or {}).get("resources") or []
+	if not units:
+		return []
+	return frappe.get_all(
+		"Booking Resource",
+		filters={"name": ["in", units]},
+		or_filters={"name": ["like", f"%{txt}%"], "title": ["like", f"%{txt}%"]} if txt else None,
+		fields=["name", "title"],
+		order_by="title",
+		limit_start=int(start or 0),
+		limit_page_length=int(page_len or 20),
+		as_list=True,
+	)
+
+
 # --- helpers -----------------------------------------------------------------------------------------------------
 
 
@@ -112,7 +135,11 @@ def _period(doc, row, offer):
 	)
 	rental = offer.booking_mode == "Rental"
 	if not start or (rental and not end):
-		frappe.throw(_(rules.MSG_PERIOD_REQUIRED).format(row=row.idx), title=_("Rental period"))
+		if doc.get("order_type") == "Shopping Cart":  # a Webshop order: the shop customer reads this
+			text = _(rules.MSG_CART_PERIOD).format(row=row.idx, item=row.item_name or row.item_code)
+		else:
+			text = _(rules.MSG_PERIOD_REQUIRED).format(row=row.idx)
+		frappe.throw(text, title=_("Rental period"))
 	start = _aware(start)
 	if not rental:
 		return start, start + timedelta(minutes=offer.duration_minutes), offer.duration_minutes
@@ -135,12 +162,21 @@ def _offer(offers, row):
 # --- before validate: period, quantity, delivery date ------------------------------------------------------------
 
 
+def _default_valid_till(doc):
+	"""ERPNext's default validity of a Quotation (`quotation.js`): CRM Settings `default_valid_till` days, else a month."""
+	days = frappe.db.get_single_value("CRM Settings", "default_valid_till")
+	start = doc.get("transaction_date") or frappe.utils.nowdate()
+	return frappe.utils.add_days(start, days) if days else frappe.utils.add_months(start, 1)
+
+
 def before_validate(doc, method=None):
 	if not _ours(doc):
 		return
 	offers = item_offers()
 	if not _touches_bookings(doc, offers):
 		return
+	if doc.doctype == "Quotation" and not doc.get("valid_till") and _rental_rows(doc, offers):
+		doc.valid_till = _default_valid_till(doc)  # a hold needs an end: what the Desk form fills in
 	for row in doc.get("items"):
 		if row.item_code not in offers:
 			row.is_bookable, row.booking = 0, None
@@ -311,7 +347,7 @@ def on_submit(doc, method=None):
 
 def release_all(doc, method=None):
 	"""`on_cancel` and `on_trash`: the Bookings the document holds are cancelled; a deleted document's links are cleared
-	(Frappe does not check them: `ignore_links_on_delete`)."""
+	(before Frappe's link check, which runs after `on_trash`)."""
 	if not _ours(doc):
 		return
 	offers = item_offers()
@@ -384,6 +420,7 @@ __all__ = [
 	"clear_item_offers",
 	"hold_lines",
 	"item_offers",
+	"offer_units",
 	"on_submit",
 	"release_all",
 	"rental_items",
