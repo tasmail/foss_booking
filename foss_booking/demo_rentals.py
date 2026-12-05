@@ -1,5 +1,5 @@
-"""The site part of the rental demo (ERPNext and Webshop): three cranes as Items with Website Items and an hourly Item Price,
-their machines, the working-hours template of the 25 t and three rental services. The plan is pure and lives in `demo.py`
+"""The site part of the rental demo (ERPNext and Webshop): three cranes as Items with Website Items, a picture and an hourly
+Item Price, their machines, the working-hours template of the 25 t and three rental services. The plan is pure and lives in `demo.py`
 (`rental_plan`); everything made here is registered in the demo registry, so `demo.remove_demo` deletes it again. Needs a site:
 covered by `tests/integration` (scenarios `da` and `dr`)."""
 
@@ -29,9 +29,35 @@ def conflicts(rplan, prefix):
 	return title if frappe.db.exists("Booking Availability Schedule", title) else None
 
 
+def hour_unit(reg, name):
+	"""The time unit of the cranes in the site language: "Година" (uk), "Час" (ru), "Hour" (en). A unit the site already
+	has is used as it is and never registered; a missing one is made (fractions allowed, one of it is one Hour) and
+	registered, so `remove_demo` deletes it again unless a real record uses it by then. An English site without the Hour
+	unit counts in "Nos"."""
+	if frappe.db.exists("UOM", name):
+		return name
+	if name == "Hour":
+		return "Nos"
+	demo._insert(reg, "UOM", uom_name=name, must_be_whole_number=0, enabled=1)
+	if frappe.db.exists("UOM", "Hour") and frappe.db.exists("UOM Category", "Time"):
+		demo._insert(reg, "UOM Conversion Factor", category="Time", from_uom=name, to_uom="Hour", value=1)
+	return name
+
+
+def picture(reg, key):
+	"""The address of the crane's own illustration: a copy of the app's picture in the site's public files, made as a File
+	and registered, so `remove_demo` deletes the row and the copy. A PNG (drawn from the SVG next to it): Webshop makes a
+	thumbnail of a product image and refuses an SVG."""
+	path = frappe.get_app_path("foss_booking", "public", "images", "demo", f"{key}.png")
+	with open(path, "rb") as source:
+		content = source.read()
+	return demo._insert(reg, "File", file_name=f"{key}.png", content=content, is_private=0).file_url
+
+
 def make(reg, rplan, prefix, zone, currency):
-	"""Three cranes as Items with Website Items and an hourly Item Price, their machines, the working-hours template of the
-	25 t and three rental services. Everything is registered, so `remove_demo` deletes it again."""
+	"""Three cranes as Items with Website Items, a picture and an hourly Item Price, their machines, the working-hours
+	template of the 25 t and three rental services, in the language of the plan. Everything is registered, so
+	`remove_demo` deletes it again."""
 	from webshop.webshop.doctype.website_item.website_item import make_website_item
 
 	from foss_booking.rules import WEEKDAYS
@@ -62,7 +88,7 @@ def make(reg, rplan, prefix, zone, currency):
 		demo._save(reg)
 		frappe.db.set_single_value("Booking Settings", "rental_price_list", listing)
 		frappe.clear_cache(doctype="Booking Settings")
-	uom = "Hour" if frappe.db.exists("UOM", "Hour") else "Nos"
+	uom = hour_unit(reg, texts["uom"])
 	events = {}
 	for crane in rplan["cranes"]:
 		code = demo.item_code(prefix, crane["key"])
@@ -75,6 +101,7 @@ def make(reg, rplan, prefix, zone, currency):
 			stock_uom=uom,
 			is_stock_item=0,
 			description=crane["description"],
+			image=picture(reg, crane["key"]),
 		)
 		for price_list in lists:
 			if frappe.db.get_value("Price List", price_list, "currency") == currency:

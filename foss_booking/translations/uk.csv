@@ -625,7 +625,7 @@ Duration (min),Тривалість (хв)
 "A service, a resource or a schedule named {name} already exists. The demo data was not created.","Послуга, ресурс або розклад з назвою {name} уже існує. Демо-дані не створено."
 "Real bookings or orders use the demo services, resources or rental products. The demo data was not removed.","Справжні записи або замовлення використовують демо-послуги, ресурси або товари для оренди. Демо-дані не видалено."
 The confirmation was not understood.,Підтвердження не розпізнано.
-"This site already has real bookings. Creating the demo data on a live site overwrites the public settings (business name, brand colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until you remove it. When ERPNext and Webshop are installed, it also publishes three rental services and three shop products with prices. The real bookings stay as they are. Create it anyway?","На цьому сайті вже є справжні записи. Створення демо-даних на робочому сайті перезаписує публічні налаштування (назву бізнесу, колір бренду, текст згоди, підвал, контактну пошту, мову за замовчуванням) і публікує три послуги, доступні для запису, доки ви їх не видалите. Якщо встановлено ERPNext і Webshop, також публікуються три послуги оренди та три товари в магазині з цінами. Справжні записи не змінюються. Усе одно створити?"
+"This site already has real bookings. Creating the demo data on a live site publishes three bookable services until you remove it. When Webshop is installed, it also publishes three rental services and three shop products with pictures and prices. The name, look, language and contacts of the site are not changed, and the real bookings stay as they are. Create it anyway?","На цьому сайті вже є справжні записи. Створення демо-даних на робочому сайті публікує три послуги, доступні для запису, доки ви їх не видалите. Якщо встановлено Webshop, також публікуються три послуги оренди та три товари в магазині з зображеннями й цінами. Назва, вигляд, мова та контакти сайту не змінюються, справжні записи теж. Усе одно створити?"
 The number the customer sees on the booking page and in the mails.,"Номер, який клієнт бачить на сторінці запису та в листах."
 Only a cancelled or completed booking can be deleted.,Видалити можна лише скасований або виконаний запис.
 Reschedule booking,Перенести запис
@@ -730,7 +730,7 @@ Waiting for your decision until {0},Очікує вашого рішення д�
 Decide by ({0}),Рішення до ({0})
 This request has expired: the time to decide on it is over.,Цей запит втратив чинність: час на рішення минув.
 Request this machine,Подати запит на цю техніку
-Demo data created. The rental products were skipped: they need ERPNext and Webshop.,Демо-дані створено. Товари для оренди пропущено: потрібні ERPNext і Webshop.
+"Demo data created. The rental products were not created: they need the Webshop app, which is not installed on this site.","Демо-дані створено. Товари для оренди не створено: потрібен застосунок Webshop, який не встановлено на цьому сайті."
 Offer,Послуга
 this offer,ця послуга
 Choose the offer or the item group in every row of Applies to.,Оберіть послугу або групу товарів у кожному рядку «Застосовується до».
