@@ -496,7 +496,7 @@ def _rental_language_run(R, demo, unit, had_unit, mine):
 	web = frappe.get_all(
 		"Website Item",
 		filters={"item_code": ["like", "D-DEMO-%"]},
-		fields=["web_item_name", "website_image", "item_group"],
+		fields=["web_item_name", "website_image", "item_group", "thumbnail"],
 	)
 	offers = frappe.get_all("Booking Offer", filters={"slug": ["like", "d-%"]}, pluck="title")
 	R.check(
@@ -529,6 +529,7 @@ def _rental_language_run(R, demo, unit, had_unit, mine):
 		_changed(look, _look()),
 	)
 	urls = {w.website_image for w in web}
+	thumbs = {w.thumbnail for w in web if w.thumbnail and w.website_image != mine.file_url}
 	removed = demo.remove_demo()
 	R.check(
 		"dr removing it deletes every record it made (the unit only when it made it), the picture files too",
@@ -537,10 +538,16 @@ def _rental_language_run(R, demo, unit, had_unit, mine):
 		and bool(frappe.db.exists("UOM", unit)) == had_unit
 		and not frappe.db.count("File", {"file_url": ["in", list(urls - {mine.file_url})]})
 		and not any(
-			os.path.exists(frappe.get_site_path("public", url.lstrip("/"))) for url in urls - {mine.file_url}
+			os.path.exists(frappe.get_site_path("public", url.lstrip("/")))
+			for url in (urls - {mine.file_url}) | thumbs
 		)
 		and not _changed(look, _look()),
-		({d: frappe.db.count(d) for d in _doctypes()}, counts, _changed(look, _look())),
+		(
+			{d: frappe.db.count(d) for d in _doctypes()},
+			counts,
+			_changed(look, _look()),
+			[t for t in thumbs if os.path.exists(frappe.get_site_path("public", t.lstrip("/")))],
+		),
 	)
 	kept = frappe.db.get_value(
 		"File", mine.name, ["file_url", "attached_to_doctype", "attached_to_name"], as_dict=True
