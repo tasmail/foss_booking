@@ -1,5 +1,4 @@
 meta robots: noindex, nofollow
-meta robots: noindex, nofollow
 meta referrer: no-referrer
 link stylesheet: /assets/frappe/dist/css/website.bundle.css
 link stylesheet: /assets/website_kit/css/wk.css
