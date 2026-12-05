@@ -1,7 +1,7 @@
 import frappe
 
 from foss_booking.booking_core.cells import ensure_schema
-from foss_booking.default_texts import missing_texts
+from foss_booking.notify.templates import missing_templates
 
 ROLES = ("Booking Manager", "Booking Resource")
 LANGUAGES = ("uk", "ru", "en")
@@ -21,14 +21,20 @@ def ensure_roles():
 			)
 
 
-def ensure_email_texts():
-	"""Add the default e-mail texts whose (kind, language) pair is missing; an existing text is never touched."""
-	settings = frappe.get_doc("Booking Settings")
-	added = missing_texts((row.kind, row.language) for row in settings.email_texts)
-	for kind, language, subject, body in added:
-		settings.append("email_texts", {"kind": kind, "language": language, "subject": subject, "body": body})
-	if added:
-		settings.save(ignore_permissions=True)
+def ensure_email_templates():
+	"""Add the shipped Email Templates "Booking: <kind> (<language>)" that are missing; an existing one (the owner's
+	edit) is never touched."""
+	existing = frappe.get_all("Email Template", filters={"name": ["like", "Booking: %"]}, pluck="name")
+	for name, subject, html in missing_templates(existing):
+		frappe.get_doc(
+			{
+				"doctype": "Email Template",
+				"name": name,
+				"subject": subject,
+				"use_html": 1,
+				"response_html": html,
+			}
+		).insert(ignore_permissions=True)
 
 
 def ensure_settings():
@@ -180,7 +186,7 @@ def after_install():
 	ensure_roles()
 	ensure_settings()
 	ensure_price_list_type()
-	ensure_email_texts()
+	ensure_email_templates()
 	ensure_schema()
 	ensure_order_fields()
 	ensure_lost_reasons()
@@ -189,7 +195,7 @@ def after_install():
 def after_migrate():
 	ensure_roles()
 	ensure_price_list_type()
-	ensure_email_texts()
+	ensure_email_templates()
 	ensure_schema()
 	ensure_order_fields()
 	ensure_lost_reasons()

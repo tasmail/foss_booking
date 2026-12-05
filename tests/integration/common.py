@@ -50,7 +50,31 @@ def booker(tag, **extra):
 # --- fixtures ----------------------------------------------------------------------------------------------------
 
 
+RENTAL_ITEM = "ZZ-RENT-"  # the code prefix of the throw-away Items of rental offers (removed by `teardown`)
+
+
+def rental_item(title):
+	"""A non-stock Item for a rental offer of a scenario (a rental offer needs one); made once per title."""
+	code = (RENTAL_ITEM + title.removeprefix(PREFIX).strip().upper().replace(" ", "-"))[:140]
+	if not frappe.db.exists("Item", code):
+		frappe.get_doc(
+			{
+				"doctype": "Item",
+				"item_code": code,
+				"item_name": code,
+				"item_group": "All Item Groups",
+				"stock_uom": "Nos"
+				if frappe.db.exists("UOM", "Nos")
+				else frappe.db.get_value("UOM", {}, "name"),
+				"is_stock_item": 0,
+			}
+		).insert(ignore_permissions=True)
+	return code
+
+
 def insert(doctype, **values):
+	if doctype == "Booking Offer" and values.get("booking_mode") == "Rental" and not values.get("item"):
+		values["item"] = rental_item(values["title"])
 	doc = frappe.get_doc({"doctype": doctype, **values})
 	doc.insert(ignore_permissions=True)
 	return doc
@@ -161,6 +185,8 @@ def teardown(since):
 		for name in frappe.get_all(doctype, pluck="name"):
 			if frappe.db.get_value(doctype, name, "title").startswith(PREFIX):
 				frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
+	for code in frappe.get_all("Item", filters={"name": ["like", f"{RENTAL_ITEM}%"]}, pluck="name"):
+		frappe.delete_doc("Item", code, force=True, ignore_permissions=True)
 	for doctype, field in (("Lead", "email_id"), ("Contact", "email_id")):
 		for name in frappe.get_all(doctype, filters={field: ["like", f"{PREFIX.lower()}-%"]}, pluck="name"):
 			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
@@ -364,6 +390,20 @@ def read_mails(booking):
 		item["text"] = item["plain"] + item["html"] + ics_text
 		out.append(item)
 	return out
+
+
+def summary(mail):
+	"""The booking summary of a parsed mail (`read_mails`) as `{label: value}`, read from the HTML table of the
+	template (the text part is Frappe's conversion of the HTML)."""
+	import re
+	from html import unescape
+
+	cells = re.findall(
+		r"<td[^>]*>([^<]*)</td>\s*<td[^>]*>\s*<strong[^>]*>(.*?)</strong>", mail["html"], re.DOTALL
+	)
+	return {
+		unescape(label).strip(): unescape(re.sub(r"<[^>]+>", "", value)).strip() for label, value in cells
+	}
 
 
 def queue_count():

@@ -10,7 +10,7 @@ expiry and `activate_booking`, g cancel and reschedule, h seats, i ERPNext link,
 the database, l staff action and Resource actions, m limits, tokens, webhook, approval, n schema and job, o guards and hostile input, p limits under parallel requests; and (M3b)
 q every mail kind in the Email Queue with its recipients, language, ICS and token link, r no mail on a clash and a failing
 queue leaves the booking, s reminders exactly once with parallel workers, t purge, hostile names, rate limit, u reminders and purge on a site with an east and a west system zone, v a reschedule that
-changes the resource and one to the same time; (M3c) w the SSRF matrix and the limits of the feed fetcher on a local HTTPS server, x the feed into the slots, the fail policy, the job, the Desk button and the final re-check of book, y guest requests, links, export and rate limits, z erasure (every table, a crash after each step, the owner's choices), zc two confirms and two jobs at the same moment, za the retention and purge job, zb the tz recheck; (M3d) zm the designed mail in the Email Queue, zn the Preview e-mail action, zr the seven script reports (numbers, permissions, CSV), zx EXPLAIN of the report queries on 50 000 rows, zw the Workspace with its number cards and charts, zp the print formats, zo the carried-over items of the M3c review; (M4, in `m4.py`, against a real `bench serve`) pa routes, headers, indexing and enabled off, pb GET changes nothing, pc the form booking and every refusal, pd the manage page, pe send me a new link, pf language and time zone, pg hostile markup in every page, ph the embed, pi hygiene of every page, pj the JSON endpoints, the slot cache and the limits, pk the walk without a script and the one-time address; (M5) da the demo data; (PR5, in `m6.py`) oa - oe the rental
+changes the resource and one to the same time; (M3c) w the SSRF matrix and the limits of the feed fetcher on a local HTTPS server, x the feed into the slots, the fail policy, the job, the Desk button and the final re-check of book, y guest requests, links, export and rate limits, z erasure (every table, a crash after each step, the owner's choices), zc two confirms and two jobs at the same moment, za the retention and purge job, zb the tz recheck; (M3d) zm the designed mail in the Email Queue, zn the Preview e-mail action, zr the seven script reports (numbers, permissions, CSV), zx EXPLAIN of the report queries on 50 000 rows, zw the Workspace with its number cards and charts, zp the print formats, zo the carried-over items of the M3c review; (M4, in `m4.py`, against a real `bench serve`) pa routes, headers, indexing and enabled off, pb GET changes nothing, pc the form booking and every refusal, pd the manage page, pe send me a new link, pf language and time zone, pg hostile markup in every page, ph the embed, pi hygiene of every page, pj the JSON endpoints, the slot cache and the limits, pk the walk without a script and the one-time address; (M5) da the demo data; (PR4, in `visibility.py`) vc the Connections counts, vb the item/employee backfill, vr the Rental tab of an Item, vk the Booking Calendar in a system zone that is not UTC.; (PR5, in `m6.py`) oa - oe the rental
 lines of a Desk Quotation and Sales Order. The
 fixtures are named `ZZ ...` and removed at the end. Exit code 1 when a check fails.
 """
@@ -32,6 +32,7 @@ import m3d
 import m4
 import m5
 import m6
+import visibility
 from common import (
 	PREFIX,
 	UTC,
@@ -2048,7 +2049,7 @@ def scenario_r():
 	def broken(*args, **kwargs):
 		raise RuntimeError("queue refused")
 
-	QueueBuilder.process = broken  # the designed mail is queued through the builder (`notify.send._queue`)
+	QueueBuilder.process = broken  # `frappe.sendmail` queues through the builder (`notify.send._queue`)
 	try:
 		made = service.book(N["mail_single"], local_slot(7, 9), booker("r4"), resource=N["mail_a"])
 	finally:
@@ -2277,16 +2278,11 @@ def scenario_t():
 	)
 	# hostile booker name, in the body, the subject (an owner text that holds the name) and the ICS
 	hostile = "{{ x }} <script>alert(1)</script>\r\nBcc: evil@example.com\r\nX-Evil: 1"
-	settings = frappe.get_doc("Booking Settings")
-	kept = [
-		(r.name, r.subject) for r in settings.email_texts if r.kind == "confirmation" and r.language == "en"
-	]
-	for row in settings.email_texts:
-		if row.kind == "confirmation" and row.language == "en":
-			row.subject = "Hello {{ booker_name }}"
-	settings.save(ignore_permissions=True)
+	template = frappe.get_doc("Email Template", "Booking: confirmation (en)")
+	kept = template.subject
+	template.subject = "Hello {{ booker_name }}"
+	template.save(ignore_permissions=True)
 	frappe.db.commit()
-	frappe.clear_cache(doctype="Booking Settings")
 	bad = service.book(
 		N["mail_single"],
 		local_slot(10, 10),
@@ -2324,13 +2320,10 @@ def scenario_t():
 		]
 		and len([a for a in bk["ics"].attendees if a.email == f"{PREFIX.lower()}-t2@example.com"]) == 1,
 	)
-	settings = frappe.get_doc("Booking Settings")
-	for row in settings.email_texts:
-		if row.kind == "confirmation" and row.language == "en":
-			row.subject = kept[0][1]
-	settings.save(ignore_permissions=True)
+	template = frappe.get_doc("Email Template", "Booking: confirmation (en)")
+	template.subject = kept
+	template.save(ignore_permissions=True)
 	frappe.db.commit()
-	frappe.clear_cache(doctype="Booking Settings")
 	# rate limit per address: the third confirm link in a day is not queued
 	set_settings(confirm_by_email=1, max_mails_per_recipient_per_day=2)
 	address = f"{PREFIX.lower()}-t3@example.com"
@@ -2582,6 +2575,10 @@ SCENARIOS = {
 	"oc": m6.scenario_oc,
 	"od": m6.scenario_od,
 	"oe": m6.scenario_oe,
+	"vc": visibility.scenario_vc,
+	"vb": visibility.scenario_vb,
+	"vr": visibility.scenario_vr,
+	"vk": visibility.scenario_vk,
 }
 
 
@@ -2598,6 +2595,7 @@ def main(argv):
 	m4.bind(R, N, SITE, SITES)
 	m5.bind(R, N)
 	m6.bind(R, N, SITE, SITES)
+	visibility.bind(R, N)
 	started, since = time.time(), frappe.utils.now()
 	try:
 		for key in only:
@@ -2614,6 +2612,7 @@ def main(argv):
 		m3c.stop_server()
 		m3c.teardown(since)
 		teardown(since)
+		visibility.cleanup()
 		m4.cleanup(since)
 	print(f"\n{len(R.lines) - R.failed} passed, {R.failed} failed in {time.time() - started:.0f}s")
 	return 1 if R.failed else 0

@@ -24,7 +24,7 @@ from werkzeug.wrappers import Response
 from foss_booking.design import tokens as design
 from foss_booking.engine.tz import UTC, load_zone
 from foss_booking.integration import effective_colour
-from foss_booking.notify import content, layout
+from foss_booking.notify import content, wording
 from foss_booking.pages import logic, service
 from foss_booking.pages.service import PublicError
 from foss_booking.privacy import logic as privacy_logic
@@ -289,7 +289,7 @@ def _rental_context(event, lang, embed, params, values=None, error="", errors=No
 			"description": service.translated("Booking Offer", event.name, "description", lang),
 			"from_text": service.rental_from_text(event, lang),
 			"action": path,
-			"zone_text": layout.zone_label(load_zone(s.business_time_zone), datetime.now(UTC)),
+			"zone_text": wording.zone_label(load_zone(s.business_time_zone), datetime.now(UTC)),
 			"rental": {
 				**check,
 				"fields": check["values"],
@@ -380,7 +380,7 @@ def _done_view(event, lang, kind, epoch, number, params):
 		"hold_minutes": s.email_confirmation_hold_minutes or 15,
 		"service": service.translated("Booking Offer", event.name, "title", lang),
 		"resource_names": [],
-		"when": layout.format_when(start, zone, business or "UTC", lang),
+		"when": wording.format_when(start, zone, business or "UTC", lang),
 		"when_business": "",
 		"duration": logic.duration_text(event.duration_minutes, lang),
 		"place": "",

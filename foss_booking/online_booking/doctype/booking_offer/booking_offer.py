@@ -2,7 +2,14 @@ import frappe
 from frappe.model.document import Document
 
 from foss_booking.booking_core.logic import OPEN
-from foss_booking.engine.rental import MSG_ITEM_USED, MSG_MODE_LOCKED, RentalError, check_product
+from foss_booking.engine.rental import (
+	MSG_ITEM_REQUIRED,
+	MSG_ITEM_STOCK,
+	MSG_ITEM_USED,
+	MSG_MODE_LOCKED,
+	RentalError,
+	check_product,
+)
 from foss_booking.rules import (
 	LIMITS,
 	check_limits,
@@ -64,6 +71,13 @@ class BookingOffer(Document):
 		if other:
 			raise RentalError("item_used", MSG_ITEM_USED, item=self.item, offer=other)
 
+	def check_rental_item(self):
+		"""A rental Offer rents out exactly one Item, and that Item is not kept in stock."""
+		if not self.item:
+			raise RentalError("item_required", MSG_ITEM_REQUIRED)
+		if frappe.db.get_value("Item", self.item, "is_stock_item"):
+			raise RentalError("item_stock", MSG_ITEM_STOCK, item=self.item)
+
 	def check_mode_unchanged(self):
 		"""`booking_mode` is fixed while open bookings exist: they were made for the other mode."""
 		before = self.get_doc_before_save()
@@ -87,6 +101,7 @@ class BookingOffer(Document):
 			self.check_mode_unchanged()
 			self.check_item_unique()
 			if self.booking_mode == "Rental":
+				self.check_rental_item()
 				self.check_rental()
 			check_limits({name: self.get(name) for name in LIMITS}, lambda name: label(self, name))
 			check_money(self.price, self.deposit_amount)

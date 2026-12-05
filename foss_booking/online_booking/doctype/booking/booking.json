@@ -15,6 +15,8 @@
   "what_section",
   "offer",
   "resource",
+  "item",
+  "employee",
   "seat",
   "duration_minutes",
   "billed_hours",
@@ -166,6 +168,27 @@
    "options": "Booking Resource",
    "in_list_view": 1,
    "in_standard_filter": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "item",
+   "fieldtype": "Link",
+   "label": "Item",
+   "options": "Item",
+   "description": "The Item of the service; filled from the service.",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "search_index": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee",
+   "description": "The Employee of the resource; filled from the resource.",
+   "read_only": 1,
+   "search_index": 1,
    "permlevel": 1
   },
   {
@@ -327,6 +350,7 @@
    "fieldtype": "Link",
    "label": "Customer",
    "options": "Customer",
+   "search_index": 1,
    "permlevel": 1
   },
   {

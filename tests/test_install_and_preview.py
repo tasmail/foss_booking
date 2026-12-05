@@ -29,7 +29,7 @@ def test_install_and_migrate_ensure_the_cell_constraint(frappe, schema_calls):
 def settings_doc(frappe, **extra):
 	from foss_booking.online_booking.doctype.booking_settings.booking_settings import BookingSettings
 
-	doc = BookingSettings(**{"email_texts": [], "languages_offered": [], "reminder_offsets": [], **extra})
+	doc = BookingSettings(**{"languages_offered": [], "reminder_offsets": [], **extra})
 	frappe.docs[("Booking Settings", "Booking Settings")] = doc
 	return doc
 
@@ -45,8 +45,11 @@ def test_first_install_fills_the_defaults_and_keeps_the_site_closed(frappe):
 	assert [row.language for row in doc.languages_offered] == ["uk", "ru", "en"]
 	assert [row.minutes_before for row in doc.reminder_offsets] == [1440, 120]
 	assert doc.default_language == "uk" and doc.business_time_zone == "Europe/Kyiv" and not doc.enabled
-	assert len(doc.email_texts) == 48 and frappe.saved
-	assert [row["role_name"] for row in frappe.inserted] == ["Booking Manager", "Booking Resource"]
+	assert frappe.saved and len(templates_made(frappe)) == 48
+	assert [row["role_name"] for row in frappe.inserted if "role_name" in row] == [
+		"Booking Manager",
+		"Booking Resource",
+	]
 
 
 def test_the_default_language_is_en_on_a_site_in_another_language_and_an_unset_zone_stays_empty(frappe):
@@ -57,10 +60,9 @@ def test_the_default_language_is_en_on_a_site_in_another_language_and_an_unset_z
 
 
 def test_the_installer_never_overwrites_what_the_owner_set(frappe):
-	owner_texts = [Row({"kind": "reminder", "language": "ru", "subject": "Mine", "body": "Mine"})]
+	frappe.rows["Email Template"] = [Row({"name": "Booking: reminder (ru)"})]  # the owner's edited template
 	doc = settings_doc(
 		frappe,
-		email_texts=owner_texts,
 		languages_offered=[Row({"language": "uk"})],
 		reminder_offsets=[Row({"minutes_before": 60})],
 		default_language="ru",
@@ -71,25 +73,26 @@ def test_the_installer_never_overwrites_what_the_owner_set(frappe):
 	assert [row.language for row in doc.languages_offered] == ["uk"]
 	assert [row.minutes_before for row in doc.reminder_offsets] == [60]
 	assert doc.default_language == "ru" and doc.business_time_zone == "Asia/Tokyo"
-	assert owner_texts[0].subject == "Mine" and len(doc.email_texts) == 48
+	made = templates_made(frappe)
+	assert len(made) == 47 and "Booking: reminder (ru)" not in {row["name"] for row in made}
 
 
-def test_migrate_adds_only_the_missing_texts_and_is_idempotent(frappe):
-	doc = settings_doc(frappe)
+def templates_made(frappe):
+	return [row for row in frappe.inserted if row.get("doctype") == "Email Template"]
+
+
+def test_migrate_adds_only_the_missing_templates_with_the_shipped_html(frappe):
+	settings_doc(frappe)
 	install.after_migrate()
-	assert len(doc.email_texts) == 48 and len(frappe.saved) == 1
-	doc.email_texts[0].subject = "Edited"
+	made = templates_made(frappe)
+	assert len(made) == 48 and len({row["name"] for row in made}) == 48
+	first = next(row for row in made if row["name"] == "Booking: confirmation (uk)")
+	assert first["use_html"] == 1 and first["subject"] == TEXTS["uk"]["confirmation"][0]
+	assert "{% for label, value, href in summary %}" in first["response_html"]
+	frappe.inserted.clear()
+	frappe.rows["Email Template"] = [Row({"name": row["name"]}) for row in made]
 	install.after_migrate()
-	install.after_migrate()
-	assert len(doc.email_texts) == 48 and len(frappe.saved) == 1 and doc.email_texts[0].subject == "Edited"
-	first = doc.email_texts[1]
-	doc.email_texts.remove(first)
-	install.after_migrate()
-	assert len(doc.email_texts) == 48 and len(frappe.saved) == 2
-	assert (
-		doc.email_texts[-1].subject == TEXTS[first.language][first.kind][0]
-		and doc.email_texts[0].subject == "Edited"
-	)
+	assert templates_made(frappe) == []
 
 
 # --- preview slots (the database glue; the logic is in test_preview_core) ----------------------------------------
