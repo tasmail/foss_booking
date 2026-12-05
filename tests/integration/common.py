@@ -64,7 +64,7 @@ def set_settings(**values):
 
 
 def make_fixtures():
-	"""Specialists Anna, Boris, Clara (one seat), Room (two seats), a night specialist, and the services used by the
+	"""Resources Anna, Boris, Clara (one seat), Room (two seats), a night resource, and the services used by the
 	scenarios. Returns a dict of names."""
 	set_settings(
 		business_time_zone=ZONE,
@@ -74,7 +74,7 @@ def make_fixtures():
 		email_confirmation_hold_minutes=15,
 		create_lead=0,
 		contact_email="",
-		notify_specialist=1,
+		notify_resource=1,
 		max_mails_per_recipient_per_day=0,
 		mail_body_retention_days=30,
 		enabled=1,
@@ -103,7 +103,7 @@ def make_fixtures():
 		("night_spec", 1, night),
 	):
 		names[key] = insert(
-			"Booking Specialist", title=f"{PREFIX} {key}", schedule=schedule.name, capacity=capacity
+			"Booking Resource", title=f"{PREFIX} {key}", schedule=schedule.name, capacity=capacity
 		).name
 
 	def service(key, members, **extra):
@@ -119,10 +119,10 @@ def make_fixtures():
 			"daily_limit": 0,
 			"cancel_cutoff_hours": 0,
 			"reschedule_cutoff_hours": 0,
-			"specialists": [{"specialist": names[m]} for m in members],
+			"resources": [{"resource": names[m]} for m in members],
 			**extra,
 		}
-		names[key] = insert("Booking Event Type", **values).name
+		names[key] = insert("Booking Offer", **values).name
 
 	service("single", ["anna", "boris", "clara"])
 	service("rr", ["anna", "boris"], assignment="Round robin")
@@ -153,11 +153,11 @@ def teardown(since):
 		frappe.db.delete("Email Queue Recipient", {"parent": ["in", queue]})
 		frappe.db.delete("Email Queue", {"name": ["in", queue]})
 	frappe.db.sql("delete from `tabBooking Slot Cell`")
-	frappe.db.sql("delete from `tabBooking Specialist Row`")
+	frappe.db.sql("delete from `tabBooking Resource Row`")
 	frappe.db.sql("delete from `tabBooking Answer`")
 	frappe.db.sql("delete from `tabBooking`")
 	frappe.db.sql("delete from `tabVersion` where ref_doctype like 'Booking%'")
-	for doctype in ("Booking Event Type", "Booking Specialist", "Booking Availability Schedule"):
+	for doctype in ("Booking Offer", "Booking Resource", "Booking Availability Schedule"):
 		for name in frappe.get_all(doctype, pluck="name"):
 			if frappe.db.get_value(doctype, name, "title").startswith(PREFIX):
 				frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
@@ -175,7 +175,7 @@ def teardown(since):
 	)
 	frappe.db.sql(
 		"delete from `tabDeleted Document` where creation >= %s and deleted_doctype in "
-		"('Booking Event Type', 'Booking Specialist', 'Booking Availability Schedule', 'Event', 'Customer', "
+		"('Booking Offer', 'Booking Resource', 'Booking Availability Schedule', 'Event', 'Customer', "
 		"'Lead', 'Contact', 'User')",
 		since,
 	)
@@ -238,10 +238,10 @@ def worker_main(index, site, sites_path, barrier, jobs, queue):
 						+ timedelta(minutes=job["spread"][index])
 					)
 				result = service.book(
-					target["event_type"],
+					target["offer"],
 					start,
 					booker(job.get("email") or f"w{index}r{job['id']}"),
-					specialist=target.get("specialist"),
+					resource=target.get("resource"),
 				)
 				outcome = {"ok": True, "name": result["name"]}
 			else:
@@ -305,16 +305,16 @@ def dump(value):
 	return json.dumps(value, default=str, sort_keys=True)
 
 
-def hold_lock(site, sites_path, specialist, cell, seconds, ready):
+def hold_lock(site, sites_path, resource, cell, seconds, ready):
 	"""A second connection that inserts ONE cell row and keeps its transaction open for `seconds`, then rolls back:
 	whoever inserts the same key waits on this lock."""
 	connect(site, sites_path)
 	stamp = "2000-01-01 00:00:00"
 	frappe.db.sql(
 		"insert into `tabBooking Slot Cell` (name, creation, modified, modified_by, owner, docstatus, idx, "
-		"specialist, cell_start_utc, seat, booking) values (%s, %s, %s, 'Administrator', 'Administrator', "
+		"resource, cell_start_utc, seat, booking) values (%s, %s, %s, 'Administrator', 'Administrator', "
 		"0, 0, %s, %s, 1, 'HELD')",
-		(f"{PREFIX}-held", stamp, stamp, specialist, cell),
+		(f"{PREFIX}-held", stamp, stamp, resource, cell),
 	)
 	ready.set()
 	time.sleep(seconds)
@@ -327,7 +327,7 @@ def hold_lock(site, sites_path, specialist, cell, seconds, ready):
 
 def read_mails(booking):
 	"""The Email Queue rows of a booking, oldest first, parsed: `{"to", "subject", "plain", "html", "ics_text",
-	"ics" (an IcsEvent or None), "headers", "text" (every decoded part together), "status"}`."""
+	"ics" (an IcsEvent or None), "reply_to", "headers", "text" (every decoded part together), "status"}`."""
 	import email
 	from email import policy
 
@@ -352,6 +352,7 @@ def read_mails(booking):
 				frappe.get_all("Email Queue Recipient", filters={"parent": row.name}, pluck="recipient")
 			),
 			"subject": str(msg["Subject"]),
+			"reply_to": str(msg["Reply-To"] or ""),
 			"plain": plain.get_content() if plain else "",
 			"html": html.get_content() if html else "",
 			"ics_text": ics_text,

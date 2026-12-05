@@ -43,7 +43,7 @@ def test_first_install_fills_the_defaults_and_keeps_the_site_closed(frappe):
 	assert [row.minutes_before for row in doc.reminder_offsets] == [1440, 120]
 	assert doc.default_language == "uk" and doc.business_time_zone == "Europe/Kyiv" and not doc.enabled
 	assert len(doc.email_texts) == 48 and frappe.saved
-	assert [row["role_name"] for row in frappe.inserted] == ["Booking Manager", "Booking Specialist"]
+	assert [row["role_name"] for row in frappe.inserted] == ["Booking Manager", "Booking Resource"]
 
 
 def test_the_default_language_is_en_on_a_site_in_another_language_and_an_unset_zone_stays_empty(frappe):
@@ -112,8 +112,8 @@ def world(frappe, assignment="Customer chooses", roles=("Booking Manager",), nam
 	)
 	frappe.docs[("Booking Availability Schedule", "Weekdays")] = schedule
 	for name in names:
-		frappe.values[("Booking Specialist", name, "active")] = 1
-		frappe.docs[("Booking Specialist", name)] = Row(
+		frappe.values[("Booking Resource", name, "active")] = 1
+		frappe.docs[("Booking Resource", name)] = Row(
 			{
 				"name": name,
 				"schedule": "Weekdays",
@@ -122,7 +122,7 @@ def world(frappe, assignment="Customer chooses", roles=("Booking Manager",), nam
 				"calendar_connections": [Row({"connection": "ics1", "use_for_busy": 1})],
 			}
 		)
-	frappe.docs[("Booking Event Type", "consultation")] = Row(
+	frappe.docs[("Booking Offer", "consultation")] = Row(
 		{
 			"assignment": assignment,
 			"duration_minutes": 30,
@@ -132,12 +132,12 @@ def world(frappe, assignment="Customer chooses", roles=("Booking Manager",), nam
 			"min_notice_minutes": 0,
 			"horizon_days": 0,
 			"daily_limit": 0,
-			"specialists": [Row({"specialist": name}) for name in names],
+			"resources": [Row({"resource": name}) for name in names],
 		}
 	)
 
 
-def test_preview_lists_the_slots_of_the_chosen_specialist(frappe):
+def test_preview_lists_the_slots_of_the_chosen_resource(frappe):
 	world(frappe)
 	result = glue.preview_slots("consultation", str(DAY), "anna", "America/New_York")
 	assert (
@@ -164,7 +164,7 @@ def test_preview_removes_booked_and_busy_time_and_ignores_expired_holds(frappe):
 		Row(
 			{
 				"name": "B1",
-				"specialist": "anna",
+				"resource": "anna",
 				"status": "Confirmed",
 				"hold_expires_at": None,
 				"start_utc": start + timedelta(hours=7),
@@ -176,7 +176,7 @@ def test_preview_removes_booked_and_busy_time_and_ignores_expired_holds(frappe):
 		Row(
 			{
 				"name": "B2",
-				"specialist": "anna",
+				"resource": "anna",
 				"status": "Pending payment",
 				"hold_expires_at": datetime(2020, 1, 1),
 				"start_utc": start + timedelta(hours=8),
@@ -188,7 +188,7 @@ def test_preview_removes_booked_and_busy_time_and_ignores_expired_holds(frappe):
 		Row(
 			{
 				"name": "B3",
-				"specialist": "boris",
+				"resource": "boris",
 				"status": "Pending payment",
 				"hold_expires_at": datetime.now() + live,
 				"start_utc": start + timedelta(hours=8, minutes=30),
@@ -198,7 +198,7 @@ def test_preview_removes_booked_and_busy_time_and_ignores_expired_holds(frappe):
 			}
 		),
 	]
-	frappe.rows["Booking Specialist Row"] = [Row({"parent": "B3", "specialist": "anna"})]
+	frappe.rows["Booking Resource Row"] = [Row({"parent": "B3", "resource": "anna"})]
 	frappe.rows["Booking Calendar Connection"] = [
 		Row({"name": "ics1"})
 	]  # the names `pluck` finds: an enabled connection
@@ -212,17 +212,17 @@ def test_preview_removes_booked_and_busy_time_and_ignores_expired_holds(frappe):
 	assert not offered & taken and start + timedelta(hours=8) in offered
 
 
-def test_a_team_service_previews_every_specialist_and_ignores_the_chosen_one(frappe):
+def test_a_team_service_previews_every_resource_and_ignores_the_chosen_one(frappe):
 	world(frappe, "Collective", names=("anna", "boris"))
 	result = glue.preview_slots("consultation", str(DAY))
-	assert result["slots"] and result["slots"][0]["specialists"] == ["anna", "boris"]
+	assert result["slots"] and result["slots"][0]["resources"] == ["anna", "boris"]
 
 
-def test_inactive_specialists_are_left_out(frappe):
+def test_inactive_resources_are_left_out(frappe):
 	world(frappe, "Round robin", names=("anna", "boris"))
-	frappe.values[("Booking Specialist", "boris", "active")] = 0
+	frappe.values[("Booking Resource", "boris", "active")] = 0
 	result = glue.preview_slots("consultation", str(DAY))
-	assert result["slots"][0]["specialists"] == ["anna"]
+	assert result["slots"][0]["resources"] == ["anna"]
 
 
 def test_preview_refuses_wrong_input(frappe):
@@ -242,7 +242,7 @@ def test_preview_refuses_wrong_input(frappe):
 		glue.preview_slots("consultation", str(DAY), "anna")
 
 
-@pytest.mark.parametrize("roles", [[], ["Booking Specialist"], ["System Manager"]])
+@pytest.mark.parametrize("roles", [[], ["Booking Resource"], ["System Manager"]])
 def test_only_a_booking_manager_may_preview(frappe, roles):
 	world(frappe, roles=roles)
 	with pytest.raises(frappe.PermissionError):

@@ -4,17 +4,17 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "specialist",
+  "resource",
   "cell_start_utc",
   "seat",
   "booking"
  ],
  "fields": [
   {
-   "fieldname": "specialist",
+   "fieldname": "resource",
    "fieldtype": "Link",
-   "label": "Specialist",
-   "options": "Booking Specialist",
+   "label": "Resource",
+   "options": "Booking Resource",
    "reqd": 1,
    "in_list_view": 1
   },
@@ -44,7 +44,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-03 00:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Booking Slot Cell",

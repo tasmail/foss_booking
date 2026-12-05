@@ -43,8 +43,8 @@ def _naive_utc(instant):
 
 
 def _bookings(names, low, high, now, exclude=None):
-	"""Active bookings (live holds only) in the range, as `{specialist: [(start, end, blocked_start, blocked_end)]}`
-	for the specialists `names`; a participant row of a collective booking counts for its specialist too."""
+	"""Active bookings (live holds only) in the range, as `{resource: [(start, end, blocked_start, blocked_end)]}`
+	for the resources `names`; a participant row of a collective booking counts for its resource too."""
 	# every booking whose BLOCKED range overlaps `[low, high]`: a long one that started long before `low` counts too
 	filters = {"status": ["in", ACTIVE], "blocked_start_utc": ["<", high], "blocked_end_utc": [">", low]}
 	if exclude:
@@ -54,7 +54,7 @@ def _bookings(names, low, high, now, exclude=None):
 		filters=filters,
 		fields=[
 			"name",
-			"specialist",
+			"resource",
 			"status",
 			"hold_expires_at",
 			"start_utc",
@@ -64,14 +64,14 @@ def _bookings(names, low, high, now, exclude=None):
 		],
 	)
 	rows = [r for r in rows if not (r.status in HOLDS and r.hold_expires_at and r.hold_expires_at < now)]
-	people = {r.name: {r.specialist} for r in rows}
+	people = {r.name: {r.resource} for r in rows}
 	for row in frappe.get_all(
-		"Booking Specialist Row",
+		"Booking Resource Row",
 		filters={"parent": ["in", list(people)]},
-		fields=["parent", "specialist"],
+		fields=["parent", "resource"],
 		parent_doctype="Booking",
 	):
-		people[row.parent].add(row.specialist)
+		people[row.parent].add(row.resource)
 	result = {name: [] for name in names}
 	for r in rows:
 		for name in people[r.name] & set(names):
@@ -80,7 +80,7 @@ def _bookings(names, low, high, now, exclude=None):
 
 
 def person_schedule(person, business_zone, resolved=None):
-	"""The schedule of a specialist as a document: its own, else the one `resolved` for a rental (see
+	"""The schedule of a resource as a document: its own, else the one `resolved` for a rental (see
 	`schedule/lookup.py`); a Resource with none is available round the clock (every weekday 00:00 to midnight in the
 	business zone), a Person without one has none (`None`)."""
 	name = person.schedule or resolved
@@ -98,8 +98,8 @@ def person_schedule(person, business_zone, resolved=None):
 	)
 
 
-def _busy(specialist, low, high):
-	connections = [row.connection for row in specialist.calendar_connections if row.use_for_busy]
+def _busy(resource, low, high):
+	connections = [row.connection for row in resource.calendar_connections if row.use_for_busy]
 	if connections:  # a disabled connection is not asked
 		connections = frappe.get_all(
 			"Booking Calendar Connection",
@@ -116,17 +116,17 @@ def _busy(specialist, low, high):
 	return [(r.start_utc, r.end_utc) for r in rows]
 
 
-def _member(row, specialist, schedule, bookings, busy):
+def _member(row, resource, schedule, bookings, busy):
 	return {
-		"id": specialist.name,
-		"capacity": specialist.capacity,
+		"id": resource.name,
+		"capacity": resource.capacity,
 		"schedule": {
 			"zone": schedule.time_zone,
 			"weekly": [(r.weekday, r.from_time, r.to_time) for r in schedule.weekly],
 			"overrides": [(r.date, r.unavailable, r.from_time, r.to_time) for r in schedule.overrides],
 			"closed_days": [r.date for r in schedule.closed_days],
 		},
-		"time_off": [(r.from_datetime, r.to_datetime, r.all_day) for r in specialist.time_off],
+		"time_off": [(r.from_datetime, r.to_datetime, r.all_day) for r in resource.time_off],
 		"bookings": bookings,
 		"busy": busy,
 		"override": {key: row.get(field) for key, field in OVERRIDE_FIELDS.items()},
@@ -134,11 +134,11 @@ def _member(row, specialist, schedule, bookings, busy):
 
 
 @frappe.whitelist()
-def preview_slots(event_type, date, specialist=None, visitor_zone=None):
+def preview_slots(offer, date, resource=None, visitor_zone=None):
 	"""Return the slots of a service on a business-zone date (`YYYY-MM-DD`) for a Booking Manager.
 
-	For "Customer chooses" the slots are those of `specialist`; for a team service (round robin, collective) of all its
-	specialists. `visitor_zone` adds the time in that zone to each slot. Read only."""
+	For "Customer chooses" the slots are those of `resource`; for a team service (round robin, collective) of all its
+	resources. `visitor_zone` adds the time in that zone to each slot. Read only."""
 	if "Booking Manager" not in frappe.get_roles():
 		frappe.throw(_("Only a Booking Manager can preview slots."), frappe.PermissionError)
 	settings = frappe.get_cached_doc("Booking Settings")
@@ -152,26 +152,22 @@ def preview_slots(event_type, date, specialist=None, visitor_zone=None):
 		except ValueError as error:
 			raise RuleError(MSG_DATE, date=date) from error
 		check_preview_date(day)
-	event = frappe.get_doc("Booking Event Type", event_type)
-	rows = [
-		row
-		for row in event.specialists
-		if frappe.db.get_value("Booking Specialist", row.specialist, "active")
-	]
+	event = frappe.get_doc("Booking Offer", offer)
+	rows = [row for row in event.resources if frappe.db.get_value("Booking Resource", row.resource, "active")]
 	if event.assignment == CUSTOMER_CHOOSES:
-		if not specialist:
-			frappe.throw(_("Choose a specialist."))
-		if specialist not in [row.specialist for row in rows]:
-			frappe.throw(_("{0} does not offer this service.").format(specialist))
+		if not resource:
+			frappe.throw(_("Choose a resource."))
+		if resource not in [row.resource for row in rows]:
+			frappe.throw(_("{0} does not offer this service.").format(resource))
 	zone = load_zone(settings.business_time_zone)
 	now = datetime.now(timezone.utc)
 	low = _naive_utc(first_instant(zone, datetime.combine(day, time(0, 0))) - timedelta(days=2))
 	high = _naive_utc(next_day_start(zone, day) + timedelta(days=2))
-	names = [row.specialist for row in rows]
+	names = [row.resource for row in rows]
 	booked = _bookings(names, low, high, _naive_utc(now))
 	members = []
 	for row in rows:
-		person = frappe.get_doc("Booking Specialist", row.specialist)
+		person = frappe.get_doc("Booking Resource", row.resource)
 		schedule = person_schedule(person, settings.business_time_zone, schedule_name(person, event))
 		members.append(_member(row, person, schedule, booked[person.name], _busy(person, low, high)))
 	slots = preview(
@@ -191,7 +187,7 @@ def preview_slots(event_type, date, specialist=None, visitor_zone=None):
 		now,
 		visitor_zone,
 		bool(settings.buffers_may_overlap_time_off),
-		specialist,
+		resource,
 	)
 	return {
 		"zone": settings.business_time_zone,

@@ -100,7 +100,7 @@ class _Event(dict):
 def test_the_item_price_wins_and_the_price_field_is_the_fallback(monkeypatch):
 	from foss_booking.rental import rates
 
-	event = _Event(item="CRANE", item_doctype="Item", price=500, currency="UAH", rental_min_hours=2)
+	event = _Event(item="CRANE", price=500, currency="UAH", rental_min_hours=2)
 	monkeypatch.setattr(rates, "item_rate", lambda code: (Decimal(7000), "EUR"))
 	priced = rates.price(event, 90)
 	assert (priced.source, priced.currency, priced.quote.rate, priced.quote.net) == (
@@ -113,8 +113,7 @@ def test_the_item_price_wins_and_the_price_field_is_the_fallback(monkeypatch):
 	priced = rates.price(event, 90)
 	assert (priced.source, priced.currency, priced.quote.net) == ("event", "UAH", Decimal(1000))
 	assert rates.price(_Event(price=0, rental_min_hours=1), 60) is None
-	assert rates.price(_Event(item="CRANE", item_doctype="Item"), 60) is None
-	assert rates.rate_of(_Event(item="X", item_doctype="Website Item", price=5, currency="UAH"))[2] == "event"
+	assert rates.price(_Event(item="CRANE"), 60) is None
 
 
 def test_a_stored_rate_is_used_as_it_is_and_the_item_price_is_not_asked_again(monkeypatch):
@@ -124,7 +123,7 @@ def test_a_stored_rate_is_used_as_it_is_and_the_item_price_is_not_asked_again(mo
 		raise AssertionError("looked up again")
 
 	monkeypatch.setattr(rates, "item_rate", boom)
-	event = _Event(item="CRANE", item_doctype="Item", price=500, currency="UAH", rental_min_hours=1)
+	event = _Event(item="CRANE", price=500, currency="UAH", rental_min_hours=1)
 	priced = rates.price(event, 61, rate=7000, currency="EUR")
 	assert (priced.source, priced.currency, priced.quote.billable_hours, priced.quote.net) == (
 		"snapshot",
@@ -196,7 +195,7 @@ def test_a_failing_lookup_is_logged_and_the_price_field_is_used(monkeypatch):
 		raise RuntimeError("pricing rule failed")
 
 	monkeypatch.setattr(rates, "item_rate", broken)
-	event = _Event(item="CRANE", item_doctype="Item", price=500, currency="UAH", rental_min_hours=1)
+	event = _Event(item="CRANE", price=500, currency="UAH", rental_min_hours=1)
 	priced = rates.price(event, 60)
 	assert (priced.source, priced.quote.net, len(logged)) == ("event", Decimal(500), 1)
 
@@ -204,7 +203,7 @@ def test_a_failing_lookup_is_logged_and_the_price_field_is_used(monkeypatch):
 def test_the_notice_and_the_snapshot_use_what_the_booking_stored():
 	from foss_booking.rental import rates
 
-	event = _Event(item="CRANE", item_doctype="Item", price=500, currency="UAH", rental_min_hours=1)
+	event = _Event(item="CRANE", price=500, currency="UAH", rental_min_hours=1)
 	booking = _Event(rental_billable_hours=3, rate_snapshot=7000, duration_minutes=150, currency="EUR")
 	stored = rates.stored_price(booking, event)
 	assert (stored.source, stored.currency, stored.quote.net) == ("snapshot", "EUR", Decimal(21000))

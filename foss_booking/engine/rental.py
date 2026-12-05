@@ -49,11 +49,11 @@ MSG_SET_MAX = "Maximum hours must be a whole number up to {hours}."
 MSG_SET_ORDER = "Maximum hours must not be below the minimum."
 MSG_PAST = "The start must be in the future."
 MSG_TOO_FAR = "The start is too far ahead to be booked."
-MSG_NO_COLLECTIVE = "A rental cannot be assigned to all specialists at once."
+MSG_NO_COLLECTIVE = "A rental cannot be assigned to all resources at once."
 MSG_CAP = "The longest rental and the buffers together must fit in {days} days."
 MSG_END_REQUIRED = "Choose the end of the rental."
 MSG_END_FOR_APPOINTMENT = "This service has a fixed duration: there is no end to choose."
-MSG_ITEM_USED = "The item {item} is already used by another rental service."
+MSG_ITEM_USED = "The item {item} already has the booking offer {offer}."
 MSG_MODE_LOCKED = "The booking mode cannot be changed while the service has open bookings."
 BY_END = {
 	"start": {"gap": MSG_NO_START, "step": MSG_START_STEP, "bad": MSG_BAD_START},
@@ -232,11 +232,11 @@ def _step_to(anchor, start):
 	return int((start - anchor).total_seconds() // 60)
 
 
-def free_units(rules, specialists, now, start, end, business_zone):
+def free_units(rules, resources, now, start, end, business_zone):
 	"""The ids, in sort order, of the units that can take `[start, end)` (UTC instants, whole minutes).
 
 	`rules`: `Rules` of the product (its `duration` and `step` are ignored: the interval decides; notice, buffers and
-	horizon apply, the daily limit does not). `specialists`: `Specialist`s whose `schedule` is the real one, or
+	horizon apply, the daily limit does not). `resources`: `Resource`s whose `schedule` is the real one, or
 	`always(zone)` for none. Equivalent to the engine's rules on the clone plus `endpoints_ok` and the horizon of the
 	START. The caller has run `check_interval` first: there is no span cap here (the 744 h cap and the step grid are
 	its rules)."""
@@ -245,7 +245,7 @@ def free_units(rules, specialists, now, start, end, business_zone):
 		raise ValueError("a rental is whole minutes and ends after it starts")
 	duration = int((end - start).total_seconds() // 60)
 	free = []
-	for spec in sorted(specialists, key=lambda s: (s.sort_order, s.id)):
+	for spec in sorted(resources, key=lambda s: (s.sort_order, s.id)):
 		own = spec.rules or rules
 		horizon = own.horizon_days
 		if horizon is not None:

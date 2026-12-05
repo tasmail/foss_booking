@@ -10,21 +10,21 @@
  "idx": 0,
  "is_standard": "Yes",
  "json": "",
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
- "name": "Load by Specialist",
+ "name": "Load by Resource",
  "owner": "Administrator",
  "prepared_report": 0,
  "ref_doctype": "Booking",
- "report_name": "Load by Specialist",
+ "report_name": "Load by Resource",
  "report_type": "Script Report",
  "roles": [
   {
    "role": "Booking Manager"
   },
   {
-   "role": "Booking Specialist"
+   "role": "Booking Resource"
   },
   {
    "role": "System Manager"

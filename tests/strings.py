@@ -8,7 +8,7 @@ from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent / "foss_booking"
 CODES = {"uk", "ru", "en"}  # language codes are shown as they are
-EXTRA = {"Online Booking", "Booking Manager", "Booking Specialist"}  # the module and the roles
+EXTRA = {"Online Booking", "Booking Manager", "Booking Resource"}  # the module and the roles
 
 
 def doctype_files():

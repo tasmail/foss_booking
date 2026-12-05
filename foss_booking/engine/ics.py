@@ -16,7 +16,7 @@ PARTSTATS = ("NEEDS-ACTION", "ACCEPTED", "DECLINED", "TENTATIVE")
 
 @dataclass(frozen=True)
 class Attendee:
-	"""A participant. `partstat`: NEEDS-ACTION (booker copy) or ACCEPTED (specialist copy)."""
+	"""A participant. `partstat`: NEEDS-ACTION (booker copy) or ACCEPTED (resource copy)."""
 
 	email: str
 	name: str = ""

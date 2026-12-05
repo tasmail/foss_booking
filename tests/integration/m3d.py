@@ -84,7 +84,7 @@ def scenario_zm():
 		"footer_text_uk",
 		"footer_text_ru",
 		"footer_text_en",
-		"notify_specialist",
+		"notify_resource",
 		"default_language",
 	)
 	set_settings(
@@ -96,12 +96,12 @@ def scenario_zm():
 		footer_text_ru="",
 		footer_text_en="ZZ footer en",
 		default_language="en",
-		notify_specialist=0,
+		notify_resource=0,
 		confirm_by_email=0,
 	)
 	try:
 		who = booker("m3d1", language="uk", time_zone="America/New_York")
-		made = service.book(N["single"], local_slot(12, 10), who, specialist=N["anna"])
+		made = service.book(N["single"], local_slot(12, 10), who, resource=N["anna"])
 		mails = read_mails(made["name"])
 		mine = [m for m in mails if m["to"] == [who["email"]]]
 		owner = [m for m in mails if m["to"] == [OWNER]]
@@ -147,7 +147,7 @@ def scenario_zm():
 			plain[-260:],
 		)
 		ru = booker("m3d3", language="ru")
-		made_ru = service.book(N["single"], local_slot(12, 12), ru, specialist=N["anna"])
+		made_ru = service.book(N["single"], local_slot(12, 12), ru, resource=N["anna"])
 		mail_ru = next(m for m in read_mails(made_ru["name"]) if m["to"] == [ru["email"]])
 		R.check(
 			"zm the footer of a language that has none falls back to the default language (en), not to another one",
@@ -182,34 +182,30 @@ def scenario_zm():
 			and "manage#id" not in o["html"],
 			o["plain"],
 		)
-		# owner data too: a service and a specialist name with a right-to-left override and a line end
-		frappe.db.set_value(
-			"Booking Event Type", N["single"], "title", f"{PREFIX} single\u202e evil\r\nBcc: x"
-		)
-		frappe.db.set_value("Booking Specialist", N["anna"], "title", f"{PREFIX} anna\u202e\r\nspoof")
+		# owner data too: a service and a resource name with a right-to-left override and a line end
+		frappe.db.set_value("Booking Offer", N["single"], "title", f"{PREFIX} single\u202e evil\r\nBcc: x")
+		frappe.db.set_value("Booking Resource", N["anna"], "title", f"{PREFIX} anna\u202e\r\nspoof")
 		frappe.db.commit()
 		frappe.clear_cache()
-		odd = service.book(
-			N["single"], local_slot(12, 13), booker("m3d4", language="en"), specialist=N["anna"]
-		)
+		odd = service.book(N["single"], local_slot(12, 13), booker("m3d4", language="en"), resource=N["anna"])
 		odd_mail = next(
 			m for m in read_mails(odd["name"]) if m["to"] == [f"{PREFIX.lower()}-m3d4@example.com"]
 		)
 		R.check(
-			"zm names of the service and the specialist are cleaned too: no bidi mark, no line end in the summary",
+			"zm names of the service and the resource are cleaned too: no bidi mark, no line end in the summary",
 			"\u202e" not in odd_mail["plain"] + odd_mail["html"]
 			and "single evil Bcc: x" in odd_mail["plain"]
 			and "anna spoof" in odd_mail["plain"],
 			odd_mail["plain"][:400],
 		)
-		frappe.db.set_value("Booking Event Type", N["single"], "title", f"{PREFIX} single")
-		frappe.db.set_value("Booking Specialist", N["anna"], "title", f"{PREFIX} anna")
+		frappe.db.set_value("Booking Offer", N["single"], "title", f"{PREFIX} single")
+		frappe.db.set_value("Booking Resource", N["anna"], "title", f"{PREFIX} anna")
 		frappe.db.commit()
 		frappe.clear_cache()
 		# an hostile name reaches no markup of the stored message
 		evil = booker("m3d2", language="en")
 		evil["name"] = f'{PREFIX} <script>alert(1)</script> "><img src=x onerror=alert(2)>' + "W" * 300
-		bad = service.book(N["single"], local_slot(12, 11), evil, specialist=N["anna"])
+		bad = service.book(N["single"], local_slot(12, 11), evil, resource=N["anna"])
 		hostile = next(m for m in read_mails(bad["name"]) if m["to"] == [evil["email"]])
 		R.check(
 			"zm a hostile name is escaped in the stored message: no script, no image but the logo, one table tree",
@@ -248,7 +244,7 @@ def scenario_zn():
 	from foss_booking.online_booking import preview
 
 	manager = make_user("mgr", "Booking Manager")
-	specialist = make_user("spec", "Booking Specialist")
+	resource = make_user("spec", "Booking Resource")
 	nobody = make_user("none")
 	tables = (
 		"Email Queue",
@@ -307,7 +303,7 @@ def scenario_zn():
 		R.raises(
 			"zn an unknown kind is refused", frappe.ValidationError, preview.preview_email, "nothing", "en"
 		)
-	for who, label in ((specialist, "a Booking Specialist"), (nobody, "a user without a booking role")):
+	for who, label in ((resource, "a Booking Resource"), (nobody, "a user without a booking role")):
 		with as_user(who):
 			R.raises(
 				f"zn {label} cannot preview",
@@ -349,8 +345,8 @@ def make_booking(
 		{
 			"doctype": "Booking",
 			"status": status,
-			"event_type": N[event],
-			"specialist": N[spec],
+			"offer": N[event],
+			"resource": N[spec],
 			"seat": 1,
 			"duration_minutes": minutes,
 			"start_utc": begin,
@@ -362,7 +358,7 @@ def make_booking(
 			"booker_language": "en",
 			"source": source,
 			"created_through": "Desk",
-			"specialist_rows": [{"specialist": N[r], "seat": 1} for r in rows],
+			"resource_rows": [{"resource": N[r], "seat": 1} for r in rows],
 			**extra,
 		}
 	)
@@ -408,21 +404,21 @@ def report_fixture():
 	b["b13"] = make_booking("r13", "night_spec", "2027-03-28 04:00", 60, "Confirmed", event="night", lead=1.0)
 	# a rental of several days and an appointment across midnight, on days no other report of this scenario reads
 	N["zrrent"] = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title=f"{PREFIX} zr hire",
 		is_published=1,
 		booking_mode="Rental",
 		duration_minutes=60,
 		slot_step_minutes=60,
 		rental_min_hours=1,
-		specialists=[{"specialist": N["anna"]}],
+		resources=[{"resource": N["anna"]}],
 	).name
 	b["x1"] = make_booking("rx1", "anna", "2027-04-12 10:00", 4 * 24 * 60, "Confirmed", event="zrrent")
 	b["x2"] = make_booking("rx2", "boris", "2027-04-13 23:30", 60, "Confirmed")
 	for key, value in b.items():
 		N[f"r_{key}"] = value
 	N["r_spec_holiday"] = insert(
-		"Booking Specialist",
+		"Booking Resource",
 		title=f"{PREFIX} holiday",
 		schedule=insert(
 			"Booking Availability Schedule",
@@ -436,7 +432,7 @@ def report_fixture():
 		).name,
 		capacity=1,
 	).name
-	clara = frappe.get_doc("Booking Specialist", N["clara"])
+	clara = frappe.get_doc("Booking Resource", N["clara"])
 	clara.append(
 		"time_off",
 		{"from_datetime": "2027-03-24 00:00:00", "to_datetime": "2027-03-24 23:59:00", "all_day": 1},
@@ -462,12 +458,12 @@ def names_of(result, field="name"):
 def scenario_zr():
 	report_fixture()
 	manager = make_user("mgr", "Booking Manager")
-	anna_user = make_user("anna", "Booking Specialist")
-	boris_user = make_user("boris", "Booking Specialist")
+	anna_user = make_user("anna", "Booking Resource")
+	boris_user = make_user("boris", "Booking Resource")
 	nobody = make_user("none")
-	keep = {k: frappe.db.get_value("Booking Specialist", N[k], "user") for k in ("anna", "boris")}
-	frappe.db.set_value("Booking Specialist", N["anna"], "user", anna_user)
-	frappe.db.set_value("Booking Specialist", N["boris"], "user", boris_user)
+	keep = {k: frappe.db.get_value("Booking Resource", N[k], "user") for k in ("anna", "boris")}
+	frappe.db.set_value("Booking Resource", N["anna"], "user", anna_user)
+	frappe.db.set_value("Booking Resource", N["boris"], "user", boris_user)
 	frappe.db.commit()
 	week = {"from_date": WEEK, "to_date": "2027-03-28"}
 	B = {k[2:]: v for k, v in N.items() if k.startswith("r_b")}
@@ -493,28 +489,28 @@ def scenario_zr():
 		)
 		team = next(r for r in rows["result"] if r["name"] == B["b8"])
 		R.check(
-			"zr ... the collective booking names both specialists",
-			"ZZ anna" in team["specialists"] and "ZZ boris" in team["specialists"],
-			team["specialists"],
+			"zr ... the collective booking names both resources",
+			"ZZ anna" in team["resources"] and "ZZ boris" in team["resources"],
+			team["resources"],
 		)
 		R.check(
-			"zr ... filters: status, source, service, specialist (main or participant)",
+			"zr ... filters: status, source, service, resource (main or participant)",
 			len(run_report(manager, "Booking List", **week, status="Confirmed")["result"]) == 5
 			and names_of(run_report(manager, "Booking List", **week, source="Embed")) == [B["b3"]]
-			and len(run_report(manager, "Booking List", **week, event_type=N["team"])["result"]) == 1
-			and len(run_report(manager, "Booking List", **week, specialist=N["boris"])["result"]) == 6,
+			and len(run_report(manager, "Booking List", **week, offer=N["team"])["result"]) == 1
+			and len(run_report(manager, "Booking List", **week, resource=N["boris"])["result"]) == 6,
 		)
 		with_anna = run_report(anna_user, "Booking List", **week)
 		with_boris = run_report(boris_user, "Booking List", **week)
 		R.check(
-			"zr ... a Booking Specialist sees only own rows (main or participant), the collective one for both",
+			"zr ... a Booking Resource sees only own rows (main or participant), the collective one for both",
 			names_of(with_anna) == sorted(B[k] for k in ("b1", "b2", "b5", "b8", "b9", "b11"))
 			and names_of(with_boris) == sorted(B[k] for k in ("b3", "b4", "b6", "b8", "b10", "b12")),
 			(len(with_anna["result"]), len(with_boris["result"])),
 		)
 		R.check(
-			"zr ... a specialist cannot widen the view with the specialist filter",
-			names_of(run_report(anna_user, "Booking List", **week, specialist=N["boris"])) == [],
+			"zr ... a resource cannot widen the view with the resource filter",
+			names_of(run_report(anna_user, "Booking List", **week, resource=N["boris"])) == [],
 		)
 		R.raises(
 			"zr ... a user without a booking role is refused",
@@ -561,16 +557,16 @@ def scenario_zr():
 		)
 		by_anna = run_report(anna_user, "Bookings by Period", **week, group_by="Week")["result"][0]["total"]
 		R.check(
-			"zr ... a Booking Specialist's counts are their own (5: b1 b2 b5 b8 b11)", by_anna == 5, by_anna
+			"zr ... a Booking Resource's counts are their own (5: b1 b2 b5 b8 b11)", by_anna == 5, by_anna
 		)
 		R.check(
 			"zr ... the report carries a chart and a summary",
 			day["chart"]["type"] == "bar" and day["report_summary"][0]["value"] == 10,
 		)
-		# -- Load by Specialist
-		load = {r["specialist"]: r for r in run_report(manager, "Load by Specialist", **week)["result"]}
+		# -- Load by Resource
+		load = {r["resource"]: r for r in run_report(manager, "Load by Resource", **week)["result"]}
 		R.check(
-			"zr Load by Specialist: anna 2400 available, 180 booked (7.5 %); boris 165 booked (6.9 %)",
+			"zr Load by Resource: anna 2400 available, 180 booked (7.5 %); boris 165 booked (6.9 %)",
 			(
 				load[f"{PREFIX} anna"]["available"],
 				load[f"{PREFIX} anna"]["booked"],
@@ -602,8 +598,8 @@ def scenario_zr():
 			),
 		)
 		autumn = {
-			r["specialist"]: r
-			for r in run_report(manager, "Load by Specialist", from_date="2026-10-19", to_date="2026-10-25")[
+			r["resource"]: r
+			for r in run_report(manager, "Load by Resource", from_date="2026-10-19", to_date="2026-10-25")[
 				"result"
 			]
 		}
@@ -612,10 +608,10 @@ def scenario_zr():
 			autumn[f"{PREFIX} night_spec"]["available"] == 300,
 			autumn[f"{PREFIX} night_spec"]["available"],
 		)
-		mine = run_report(anna_user, "Load by Specialist", **week)["result"]
+		mine = run_report(anna_user, "Load by Resource", **week)["result"]
 		R.check(
-			"zr ... a Booking Specialist sees only own load",
-			[r["specialist"] for r in mine] == [f"{PREFIX} anna"],
+			"zr ... a Booking Resource sees only own load",
+			[r["resource"] for r in mine] == [f"{PREFIX} anna"],
 			mine,
 		)
 		# -- Cancellations and No-shows
@@ -630,7 +626,7 @@ def scenario_zr():
 			summary,
 		)
 		R.check(
-			"zr ... a specialist sees only their own (boris: both rows; anna: none)",
+			"zr ... a resource sees only their own (boris: both rows; anna: none)",
 			len(run_report(boris_user, "Cancellations and No-shows", **week)["result"]) == 2
 			and run_report(anna_user, "Cancellations and No-shows", **week)["result"] == [],
 		)
@@ -665,9 +661,9 @@ def scenario_zr():
 		)
 
 		def booked(day, spec):
-			from foss_booking.online_booking.report.load_by_specialist import load_by_specialist
+			from foss_booking.online_booking.report.load_by_resource import load_by_resource
 
-			rows = load_by_specialist.load_rows(frappe._dict(from_date=day, to_date=day), KYIV)[2]
+			rows = load_by_resource.load_rows(frappe._dict(from_date=day, to_date=day), KYIV)[2]
 			return next(r["booked"] for r in rows if r["name"] == N[spec])
 
 		R.check(
@@ -678,7 +674,7 @@ def scenario_zr():
 			(booked("2027-04-14", "anna"), booked("2027-04-13", "boris"), booked("2027-04-14", "boris")),
 		)
 		R.check(
-			"zr ... for a specialist only their own",
+			"zr ... for a resource only their own",
 			[r["name"] for r in run_report(anna_user, "Upcoming Day List", date="2027-03-28")["result"]]
 			== [B["b5"]],
 		)
@@ -692,7 +688,7 @@ def scenario_zr():
 			attention["result"],
 		)
 		R.check(
-			"zr ... a specialist sees only their own (anna: the flagged one)",
+			"zr ... a resource sees only their own (anna: the flagged one)",
 			names_of(run_report(anna_user, "Needs Attention", **week)) == [B["b11"]],
 		)
 		# -- CSV export
@@ -745,7 +741,7 @@ def scenario_zr():
 	finally:
 		frappe.local.form_dict = frappe._dict()
 		for key, value in keep.items():
-			frappe.db.set_value("Booking Specialist", N[key], "user", value)
+			frappe.db.set_value("Booking Resource", N[key], "user", value)
 		frappe.db.commit()
 
 
@@ -762,7 +758,7 @@ def explain(sql, args):
 def scenario_zx():
 	from foss_booking.reports import data, logic
 
-	frappe.db.sql("delete from `tabBooking Specialist Row` where parent like 'BKG-ZZEXPLAIN-%'")
+	frappe.db.sql("delete from `tabBooking Resource Row` where parent like 'BKG-ZZEXPLAIN-%'")
 	frappe.db.sql("delete from `tabBooking` where name like 'BKG-ZZEXPLAIN-%'")
 	stamp = "2026-01-01 00:00:00"
 	base = datetime(2026, 1, 1)
@@ -790,7 +786,7 @@ def scenario_zx():
 	for at in range(0, len(batch), 2000):
 		frappe.db.sql(
 			"insert into `tabBooking` (name, creation, modified, modified_by, owner, docstatus, idx, public_id, status, "
-			"event_type, specialist, start_utc, end_utc, duration_minutes, source, created_utc, booker_name, mail_failed) values "
+			"offer, resource, start_utc, end_utc, duration_minutes, source, created_utc, booker_name, mail_failed) values "
 			+ ", ".join(
 				[
 					"(%s, %s, %s, 'Administrator', 'Administrator', 0, 0, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
@@ -821,7 +817,7 @@ def scenario_zx():
 	# a collective booking in a tenth of the rows; most participants are other people, as on a real site
 	rows = []
 	for i in range(0, EXPLAIN_ROWS, 10):
-		other = f"ZZ-EXPLAIN-SPECIALIST-{i % 997}"
+		other = f"ZZ-EXPLAIN-RESOURCE-{i % 997}"
 		second = N["anna"] if i % 100 == 0 else N["boris"] if i % 100 == 10 else other
 		rows += [
 			(f"ZZEXPLAINROW-{i}-0", f"BKG-ZZEXPLAIN-{i}", 0, other),
@@ -830,11 +826,11 @@ def scenario_zx():
 	for at in range(0, len(rows), 2000):
 		chunk = rows[at : at + 2000]
 		frappe.db.sql(
-			"insert into `tabBooking Specialist Row` (name, creation, modified, modified_by, owner, docstatus, idx, parent, "
-			"parentfield, parenttype, specialist, seat) values "
+			"insert into `tabBooking Resource Row` (name, creation, modified, modified_by, owner, docstatus, idx, parent, "
+			"parentfield, parenttype, resource, seat) values "
 			+ ", ".join(
 				[
-					"(%s, %s, %s, 'Administrator', 'Administrator', 0, %s, %s, 'specialist_rows', 'Booking', %s, 1)"
+					"(%s, %s, %s, 'Administrator', 'Administrator', 0, %s, %s, 'resource_rows', 'Booking', %s, 1)"
 				]
 				* len(chunk)
 			),
@@ -848,11 +844,11 @@ def scenario_zx():
 		cases = {
 			"date range only": {},
 			"status": {"statuses": ("Confirmed", "Completed")},
-			"service": {"event_type": N["single"]},
+			"service": {"offer": N["single"]},
 			"source": {"source": "Embed"},
-			"specialist": {"names": [N["anna"]]},
-			"specialist and status": {"names": [N["anna"]], "statuses": ("Confirmed",)},
-			"a specialist's own scope (two names)": {"names": [N["anna"], N["boris"]]},
+			"resource": {"names": [N["anna"]]},
+			"resource and status": {"names": [N["anna"]], "statuses": ("Confirmed",)},
+			"a resource's own scope (two names)": {"names": [N["anna"], N["boris"]]},
 			"needs attention (status or failed flags)": {"statuses": ("Needs attention",), "flags": True},
 			"status alone over a month": {"statuses": ("Needs attention",)},
 		}
@@ -887,7 +883,7 @@ def scenario_zx():
 			took,
 		)
 	finally:
-		frappe.db.sql("delete from `tabBooking Specialist Row` where parent like 'BKG-ZZEXPLAIN-%'")
+		frappe.db.sql("delete from `tabBooking Resource Row` where parent like 'BKG-ZZEXPLAIN-%'")
 		frappe.db.sql("delete from `tabBooking` where name like 'BKG-ZZEXPLAIN-%'")
 		frappe.db.commit()
 	R.check(
@@ -904,10 +900,10 @@ def scenario_zw():
 
 	report_fixture()
 	manager = make_user("mgr", "Booking Manager")
-	anna_user = make_user("anna", "Booking Specialist")
+	anna_user = make_user("anna", "Booking Resource")
 	nobody = make_user("none")
-	keep = frappe.db.get_value("Booking Specialist", N["anna"], "user")
-	frappe.db.set_value("Booking Specialist", N["anna"], "user", anna_user)
+	keep = frappe.db.get_value("Booking Resource", N["anna"], "user")
+	frappe.db.set_value("Booking Resource", N["anna"], "user", anna_user)
 	frappe.db.commit()
 	try:
 		workspace = frappe.get_doc("Workspace", "Online Booking")
@@ -926,7 +922,7 @@ def scenario_zw():
 			len(reports) == 7 and all(frappe.db.exists("Report", r) for r in reports),
 			reports,
 		)
-		for user, label in ((manager, "a Booking Manager"), (anna_user, "a Booking Specialist")):
+		for user, label in ((manager, "a Booking Manager"), (anna_user, "a Booking Resource")):
 			with as_user(user):
 				page = get_desktop_page(json.dumps({"name": "Online Booking", "title": "Online Booking"}))
 				R.check(
@@ -983,25 +979,25 @@ def scenario_zw():
 			(before[manager], after[manager]),
 		)
 		R.check(
-			"zw number cards (specialist anna): only her own: +2 today (Confirmed, No-show), the +3 days one upcoming, +0 attention",
+			"zw number cards (resource anna): only her own: +2 today (Confirmed, No-show), the +3 days one upcoming, +0 attention",
 			step[anna_user] == [2, 1 + w1_ahead, 0],
 			(before[anna_user], after[anna_user]),
 		)
 
-		def table_rate(specialist=None):
+		def table_rate(resource=None):
 			first, last = data.last_days(KYIV, 30)
 			low, high = logic.day_bounds(KYIV, first, last)
 			mine = (
-				"and (specialist = %(s)s or name in (select parent from `tabBooking Specialist Row` "
-				"where specialist = %(s)s))"
-				if specialist
+				"and (resource = %(s)s or name in (select parent from `tabBooking Resource Row` "
+				"where resource = %(s)s))"
+				if resource
 				else ""
 			)
 			counts = dict(
 				frappe.db.sql(
 					"select status, count(*) from `tabBooking` where start_utc >= %(low)s and start_utc < %(high)s "
 					f"and status in ('Completed', 'No-show') {mine} group by status",
-					{"low": low, "high": high, "s": specialist},
+					{"low": low, "high": high, "s": resource},
 				)
 			)
 			return logic.no_show_rate(counts.get("Completed", 0), counts.get("No-show", 0))
@@ -1026,20 +1022,20 @@ def scenario_zw():
 		with as_user(manager):
 			per_day = charts.per_day()
 			by_service = charts.by_service()
-			by_specialist = charts.by_specialist()
+			by_resource = charts.by_resource()
 		R.check(
-			"zw charts: 30 days (labels end today), service and specialist counts add up to the booked bookings",
+			"zw charts: 30 days (labels end today), service and resource counts add up to the booked bookings",
 			len(per_day["labels"]) == 30
 			and per_day["labels"][-1] == str(frappe.utils.getdate(today).day)
 			and sum(per_day["datasets"][0]["values"])
 			== sum(by_service["datasets"][0]["values"])
-			== sum(by_specialist["datasets"][0]["values"]),
+			== sum(by_resource["datasets"][0]["values"]),
 			(len(per_day["labels"]), per_day["labels"][-1], sum(per_day["datasets"][0]["values"])),
 		)
 		with as_user(anna_user):
-			mine = charts.by_specialist()
+			mine = charts.by_resource()
 		R.check(
-			"zw ... a specialist's chart names only themselves",
+			"zw ... a resource's chart names only themselves",
 			mine["labels"] in ([f"{PREFIX} anna"], []),
 			mine["labels"],
 		)
@@ -1049,19 +1045,19 @@ def scenario_zw():
 			with as_user(anna_user):
 				allowed = doc.has_permission("read")
 			R.check(
-				f"zw number card '{name}' is Custom, on Booking, readable by a Booking Specialist",
+				f"zw number card '{name}' is Custom, on Booking, readable by a Booking Resource",
 				doc.type == "Custom" and doc.document_type == "Booking" and allowed,
 			)
-		for name in ("Bookings per Day", "Bookings by Service", "Bookings by Specialist"):
+		for name in ("Bookings per Day", "Bookings by Service", "Bookings by Resource"):
 			doc = frappe.get_doc("Dashboard Chart", name)
 			with as_user(anna_user):
 				allowed = doc.has_permission("read")
 			R.check(
-				f"zw chart '{name}' is a Custom source chart readable by a Booking Specialist",
+				f"zw chart '{name}' is a Custom source chart readable by a Booking Resource",
 				doc.chart_type == "Custom" and frappe.db.exists("Dashboard Chart Source", name) and allowed,
 			)
 	finally:
-		frappe.db.set_value("Booking Specialist", N["anna"], "user", keep)
+		frappe.db.set_value("Booking Resource", N["anna"], "user", keep)
 		frappe.db.commit()
 
 
@@ -1076,11 +1072,11 @@ def scenario_zp():
 		pass
 	report_fixture()
 	manager = make_user("mgr", "Booking Manager")
-	anna_user = make_user("anna", "Booking Specialist")
-	boris_user = make_user("boris", "Booking Specialist")
-	keep = {k: frappe.db.get_value("Booking Specialist", N[k], "user") for k in ("anna", "boris")}
-	frappe.db.set_value("Booking Specialist", N["anna"], "user", anna_user)
-	frappe.db.set_value("Booking Specialist", N["boris"], "user", boris_user)
+	anna_user = make_user("anna", "Booking Resource")
+	boris_user = make_user("boris", "Booking Resource")
+	keep = {k: frappe.db.get_value("Booking Resource", N[k], "user") for k in ("anna", "boris")}
+	frappe.db.set_value("Booking Resource", N["anna"], "user", anna_user)
+	frappe.db.set_value("Booking Resource", N["boris"], "user", boris_user)
 	frappe.db.commit()
 	secret = "ZZSECRETTOKENHASH"
 	b5 = N["r_b5"]
@@ -1138,9 +1134,9 @@ def scenario_zp():
 		)
 		with as_user(anna_user):
 			mine = frappe.get_print("Booking", b5, print_format="Booking Day List")
-			R.check("zp a specialist prints the list of their own bookings", "ZZ r5" in mine)
+			R.check("zp a resource prints the list of their own bookings", "ZZ r5" in mine)
 			R.raises(
-				"zp a specialist cannot print the slip of another specialist's booking",
+				"zp a resource cannot print the slip of another resource's booking",
 				frappe.PermissionError,
 				frappe.get_print,
 				"Booking",
@@ -1171,7 +1167,7 @@ def scenario_zp():
 						handle.write(blob)
 	finally:
 		for key, value in keep.items():
-			frappe.db.set_value("Booking Specialist", N[key], "user", value)
+			frappe.db.set_value("Booking Resource", N[key], "user", value)
 		frappe.db.commit()
 
 
@@ -1204,7 +1200,7 @@ def scenario_zo():
 	# the refund ToDo is marked explicitly; a staff ToDo with a role and free text about the booker is removed
 	set_settings(confirm_by_email=0)
 	who = booker("m3dpriv", language="en")
-	made = service.book(N["single"], local_slot(11, 10), who, specialist=N["boris"])
+	made = service.book(N["single"], local_slot(11, 10), who, resource=N["boris"])
 	name = made["name"]
 	frappe.db.set_value(
 		"Booking", name, {"payment_status": "Paid", "price_snapshot": 10}, update_modified=False

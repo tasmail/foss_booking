@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pytest
 
-from foss_booking.engine import Rules, Schedule, Specialist
+from foss_booking.engine import Resource, Rules, Schedule
 
 UTC = ZoneInfo("UTC")
 
@@ -46,7 +46,7 @@ def rules(**kw):
 
 
 def spec(id="a", schedule=None, **kw):
-	return Specialist(id=id, schedule=schedule or week("UTC"), **kw)
+	return Resource(id=id, schedule=schedule or week("UTC"), **kw)
 
 
 EARLY = utc(2020, 1, 1)  # a `now` far before every test range

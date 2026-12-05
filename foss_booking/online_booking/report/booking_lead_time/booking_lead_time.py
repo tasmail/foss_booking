@@ -41,7 +41,7 @@ def columns(zone):
 			"width": 110,
 		},
 		{"label": _("Service"), "fieldname": "service", "fieldtype": "Data", "width": 160},
-		{"label": _("Specialist"), "fieldname": "specialists", "fieldtype": "Data", "width": 160},
+		{"label": _("Resource"), "fieldname": "resources", "fieldtype": "Data", "width": 160},
 	]
 
 
@@ -54,13 +54,13 @@ def execute(filters=None):
 		low,
 		high,
 		statuses=STATUSES,
-		specialist=filters.specialist,
-		event_type=filters.event_type,
+		resource=filters.resource,
+		offer=filters.offer,
 		source=filters.source,
 		fields="b.created_utc",
 	)
-	services = data.titles("Booking Event Type", [r.event_type for r in rows])
-	names = data.titles("Booking Specialist", [r.specialist for r in rows])
+	services = data.titles("Booking Offer", [r.offer for r in rows])
+	names = data.titles("Booking Resource", [r.resource for r in rows])
 	result, days = [], []
 	for r in rows:
 		lead = logic.lead_days(r.created_utc, r.start_utc)
@@ -73,8 +73,8 @@ def execute(filters=None):
 				"created": data.local_text(r.created_utc, zone),
 				"start": data.local_text(r.start_utc, zone),
 				"days": lead,
-				"service": logic.csv_safe(services.get(r.event_type, r.event_type)),
-				"specialists": logic.csv_safe(names.get(r.specialist, r.specialist or "")),
+				"service": logic.csv_safe(services.get(r.offer, r.offer)),
+				"resources": logic.csv_safe(names.get(r.resource, r.resource or "")),
 			}
 		)
 	stats = logic.lead_summary(days)

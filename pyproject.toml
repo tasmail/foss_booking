@@ -1,7 +1,7 @@
 [project]
 name = "foss_booking"
 authors = [{ name = "FOSS-On-Line", email = "foss@foss.ua" }]
-description = "Online booking for Frappe and ERPNext: services, specialists, a public booking page, reminders"
+description = "Online booking for Frappe and ERPNext: services, resources, a public booking page, reminders"
 requires-python = ">=3.10"
 readme = "README.md"
 license = { file = "LICENSE" }

@@ -112,12 +112,11 @@ def _line(item_code, hours, rate, text, delivery):
 def create(name):
 	"""Create the draft Sales Order of the rental `name` when it is due; return its name or None."""
 	doc = frappe.get_doc("Booking", name, for_update=True)
-	event = frappe.get_cached_doc("Booking Event Type", doc.event_type)
+	event = frappe.get_cached_doc("Booking Offer", doc.offer)
 	if (
 		doc.status != logic.CONFIRMED
 		or doc.sales_order
 		or event.booking_mode != "Rental"
-		or event.item_doctype != "Item"
 		or not event.item
 		or not (doc.rental_billable_hours and doc.rate_snapshot)
 	):

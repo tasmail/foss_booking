@@ -1,5 +1,5 @@
 from frappe.model.document import Document
 
 
-class BookingSpecialistConnection(Document):
+class BookingOfferResource(Document):
 	pass

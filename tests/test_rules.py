@@ -138,29 +138,29 @@ def test_languages_are_uk_ru_en():
 	refused(rules.MSG_LANGUAGE, rules.check_default_language, None, ["uk"])
 
 
-def test_a_collective_service_needs_two_specialists_with_one_seat_each():
+def test_a_collective_service_needs_two_resources_with_one_seat_each():
 	team = [("anna", 1), ("boris", 1)]
 	rules.check_team(rules.COLLECTIVE, team)
 	rules.check_team(rules.COLLECTIVE, [("anna", None), ("boris", 1)])  # an empty capacity counts as one
 	refused(rules.MSG_TEAM_MIN, rules.check_team, rules.COLLECTIVE, [("anna", 1)])
 	refused(rules.MSG_TEAM_MIN, rules.check_team, rules.COLLECTIVE, [])
 	error = refused(rules.MSG_TEAM_CAPACITY, rules.check_team, rules.COLLECTIVE, [("anna", 1), ("room", 2)])
-	assert error.params == {"specialist": "room", "seats": 2}
+	assert error.params == {"resource": "room", "seats": 2}
 
 
-def test_other_assignments_take_any_team_and_never_the_same_specialist_twice():
+def test_other_assignments_take_any_team_and_never_the_same_resource_twice():
 	rules.check_team(rules.ROUND_ROBIN, [("anna", 1), ("room", 3)])
 	rules.check_team(rules.CUSTOMER_CHOOSES, [("anna", 1)])
 	rules.check_team(rules.CUSTOMER_CHOOSES, [])
-	refused(rules.MSG_DUPLICATE_SPECIALIST, rules.check_team, rules.ROUND_ROBIN, [("anna", 1), ("anna", 1)])
+	refused(rules.MSG_DUPLICATE_RESOURCE, rules.check_team, rules.ROUND_ROBIN, [("anna", 1), ("anna", 1)])
 
 
-def test_a_published_service_has_a_specialist():
+def test_a_published_service_has_a_resource():
 	rules.check_team(rules.CUSTOMER_CHOOSES, [("anna", 1)], published=True)
-	refused(rules.MSG_NO_SPECIALIST, rules.check_team, rules.CUSTOMER_CHOOSES, [], published=True)
+	refused(rules.MSG_NO_RESOURCE, rules.check_team, rules.CUSTOMER_CHOOSES, [], published=True)
 
 
-def test_a_specialist_has_one_schedule():
+def test_a_resource_has_one_schedule():
 	rules.check_schedule_chosen("Weekdays")
 	refused(rules.MSG_NO_SCHEDULE, rules.check_schedule_chosen, None)
 	refused(rules.MSG_NO_SCHEDULE, rules.check_schedule_chosen, "")
@@ -372,12 +372,12 @@ def test_the_slug_cannot_change_after_the_first_save():
 	refused(rules.MSG_SLUG_CHANGED, rules.check_slug_unchanged, "boris", "anna")
 
 
-def test_a_specialist_of_a_collective_service_keeps_one_seat():
-	rules.check_specialist_seats("anna", 3, [])
-	rules.check_specialist_seats("anna", 1, ["team"])
-	rules.check_specialist_seats("anna", None, ["team"])
-	error = refused(rules.MSG_SPECIALIST_COLLECTIVE, rules.check_specialist_seats, "anna", 2, ["team"])
-	assert error.params == {"specialist": "anna", "service": "team"}
+def test_a_resource_of_a_collective_service_keeps_one_seat():
+	rules.check_resource_seats("anna", 3, [])
+	rules.check_resource_seats("anna", 1, ["team"])
+	rules.check_resource_seats("anna", None, ["team"])
+	error = refused(rules.MSG_RESOURCE_COLLECTIVE, rules.check_resource_seats, "anna", 2, ["team"])
+	assert error.params == {"resource": "anna", "service": "team"}
 
 
 def test_the_preview_date_stays_inside_a_safe_range():

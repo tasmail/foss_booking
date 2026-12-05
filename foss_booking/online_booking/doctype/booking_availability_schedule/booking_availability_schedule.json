@@ -92,7 +92,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-04 00:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Booking Availability Schedule",
@@ -123,7 +123,7 @@
    "report": 1
   },
   {
-   "role": "Booking Specialist",
+   "role": "Booking Resource",
    "read": 1,
    "write": 1
   },

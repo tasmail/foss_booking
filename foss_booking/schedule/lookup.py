@@ -11,7 +11,7 @@ def _erpnext():
 
 def _chain(event):
 	"""The item group of the product's item and its parents (soft: empty without ERPNext or without an item)."""
-	if not (_erpnext() and event.item_doctype == "Item" and event.item):
+	if not (_erpnext() and event.item):
 		return []
 	group = frappe.db.get_value("Item", event.item, "item_group")
 	return pure.group_chain(group, lambda name: frappe.db.get_value("Item Group", name, "parent_item_group"))
@@ -50,12 +50,12 @@ def unit_schedule_name(person):
 	if person.schedule or person.kind != "Resource":
 		return person.schedule
 	events = frappe.get_all(
-		"Booking Event Type Specialist",
-		filters={"specialist": person.name, "parenttype": "Booking Event Type"},
+		"Booking Offer Resource",
+		filters={"resource": person.name, "parenttype": "Booking Offer"},
 		pluck="parent",
 	)
 	for name in sorted(events):
-		event = frappe.get_cached_doc("Booking Event Type", name)
+		event = frappe.get_cached_doc("Booking Offer", name)
 		if event.booking_mode == "Rental":
 			return resolved(person, event)[0]
 	return None

@@ -27,7 +27,7 @@ def csv_rows(code):
 
 
 def test_the_charts_use_the_default_brand_colour():
-	for name in ("bookings_per_day", "bookings_by_service", "bookings_by_specialist"):
+	for name in ("bookings_per_day", "bookings_by_service", "bookings_by_resource"):
 		meta = load(f"online_booking/dashboard_chart/{name}/{name}.json")
 		assert meta["color"] == tokens.LIGHT["brand"]
 
@@ -56,7 +56,7 @@ def test_the_charts_are_full_width_and_the_day_chart_has_day_of_month_labels():
 		for b in json.loads(workspace["content"])
 		if b["type"] == "chart"
 	}
-	assert cols == {"Bookings per Day": 12, "Bookings by Service": 12, "Bookings by Specialist": 12}
+	assert cols == {"Bookings per Day": 12, "Bookings by Service": 12, "Bookings by Resource": 12}
 	rows = [{"start": date(2026, 12, 4), "total": 2}, {"start": date(2026, 12, 5), "total": 0}]
 	assert logic.day_counts(rows) == [("4", 2), ("5", 0)]
 
@@ -83,7 +83,7 @@ def test_text_links_use_the_brand_text_colour_not_the_browser_blue():
 
 
 def test_the_load_report_opens_on_the_last_two_weeks():
-	js = (PACKAGE / "online_booking/report/load_by_specialist/load_by_specialist.js").read_text()
+	js = (PACKAGE / "online_booking/report/load_by_resource/load_by_resource.js").read_text()
 	assert "add_days(frappe.datetime.get_today(), -13)" in js
 
 

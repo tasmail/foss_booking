@@ -44,10 +44,10 @@ WRAP = "word-break:break-word;overflow-wrap:anywhere;"  # a very long word never
 
 @dataclass(frozen=True)
 class Summary:
-	"""What the booking summary block shows. `start`, `end` are aware; `specialists` are names (owner data)."""
+	"""What the booking summary block shows. `start`, `end` are aware; `resources` are names (owner data)."""
 
 	service: str
-	specialists: tuple
+	resources: tuple
 	start: datetime
 	end: datetime
 	booker_zone: str
@@ -199,9 +199,9 @@ def _summary_rows(summary, kind, language):
 	rows = []
 	if summary.service:
 		rows.append((label["service"], summary.service, ""))
-	names = [name for name in summary.specialists if name]
+	names = [name for name in summary.resources if name]
 	if names:
-		key = "machine" if summary.rental else "specialist" if len(names) == 1 else "specialists"
+		key = "machine" if summary.rental else "resource" if len(names) == 1 else "resources"
 		rows.append((label[key], ", ".join(names), ""))
 	fallback = summary.business_zone or "UTC"
 	start = summary.start.astimezone(UTC)

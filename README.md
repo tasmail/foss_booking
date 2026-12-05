@@ -14,9 +14,9 @@ For customers:
 - an embed for another site (one script tag; with a service address it frames that service, without one the list of services), the customer's right to download or delete their data.
 
 For staff:
-- services (duration, buffers, minimum notice, price), specialists with working hours, holidays and time off,
+- services (duration, buffers, minimum notice, price), resources with working hours, holidays and time off,
   teams (the customer chooses, round robin, or all at once), questions per service;
-- on a Booking form a manager or the booking's own specialist can reschedule it (the customer gets the usual
+- on a Booking form a manager or the booking's own resource can reschedule it (the customer gets the usual
   reschedule mail); only a cancelled or completed booking can be deleted;
 - a service can be a rental (Booking mode Rental): the customer picks a start and an end by the hour, up to 31 days;
   the unit (a Resource needs no schedule) is held for the whole span and every rental waits for the owner's approval
@@ -53,12 +53,12 @@ For staff:
 
 ## Requirements
 
-Frappe v15. ERPNext is optional (a lead, a customer link and a calendar entry are made when it is installed). No other
-app is needed. Install it from the Apps tab of your site (or `bench get-app` and `bench install-app` on your own
+Frappe v15 and ERPNext v15 (required: the Item of an Offer is an ERPNext Item; installing the app installs ERPNext on the
+site when it is missing). Webshop is optional. Install it from the Apps tab of your site (or `bench get-app` and `bench install-app` on your own
 bench), then open Booking Settings, choose the business time zone and switch Public booking on. Nothing is public
 while that switch is off. "Create demo data" in Booking Settings (a button for a System Manager or a Booking Manager)
 makes a small sample business (it sends no mail); "Remove demo data" deletes it again, and refuses while a real
-booking uses a demo service or specialist. On a live site the demo overwrites the public settings (business name, brand
+booking uses a demo service or resource. On a live site the demo overwrites the public settings (business name, brand
 colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until removed.
 With ERPNext and Webshop both installed the demo also adds three rental products (mobile cranes of 25, 50 and 100 t, each an
 Item with a published Website Item, specifications and an hourly Item Price in a "Demo rental" price list, with their

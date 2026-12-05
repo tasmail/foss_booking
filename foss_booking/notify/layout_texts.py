@@ -34,8 +34,8 @@ STRINGS = {
 		},
 		"label": {
 			"service": "Послуга",
-			"specialist": "Спеціаліст",
-			"specialists": "Спеціалісти",
+			"resource": "Ресурс",
+			"resources": "Ресурси",
 			"machine": "Техніка",
 			"when": "Дата й час",
 			"when_business": "Час у нашому поясі",
@@ -111,8 +111,8 @@ STRINGS = {
 		},
 		"label": {
 			"service": "Услуга",
-			"specialist": "Специалист",
-			"specialists": "Специалисты",
+			"resource": "Ресурс",
+			"resources": "Ресурсы",
 			"machine": "Техника",
 			"when": "Дата и время",
 			"when_business": "Время в нашем поясе",
@@ -188,8 +188,8 @@ STRINGS = {
 		},
 		"label": {
 			"service": "Service",
-			"specialist": "Specialist",
-			"specialists": "Specialists",
+			"resource": "Resource",
+			"resources": "Resources",
 			"machine": "Machine",
 			"when": "Date and time",
 			"when_business": "Time in our zone",

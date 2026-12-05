@@ -76,16 +76,16 @@ def test_bookers_are_realistic_repeat_customers_use_example_com_and_keep_their_p
 	assert len(people) >= 25 and "Iryna Melnyk" in {r["booker"] for r in rows}
 
 
-def test_the_load_of_the_specialists_in_the_default_period_is_between_a_quarter_and_two_thirds():
-	"""The report "Load by Specialist" opens on the last 14 days (today included); it must not look empty or full."""
+def test_the_load_of_the_resources_in_the_default_period_is_between_a_quarter_and_two_thirds():
+	"""The report "Load by Resource" opens on the last 14 days (today included); it must not look empty or full."""
 	data = plan()
 	low, high = TODAY - timedelta(days=13), TODAY
-	days = {p["slug"]: data["schedules"][p["schedule"]]["days"] for p in data["specialists"]}
+	days = {p["slug"]: data["schedules"][p["schedule"]]["days"] for p in data["resources"]}
 	booked = {slug: 0 for slug in days}
 	for row in data["bookings"]:
 		if low <= row["start"].date() <= high and row["outcome"] in ("done", "noshow", "ok", "attention"):
 			length, _step, _after, _price, _mode, team = demo.SERVICES[row["service"]]
-			for slug in team if row["specialist"] is None else (row["specialist"],):
+			for slug in team if row["resource"] is None else (row["resource"],):
 				booked[slug] += length
 	for slug, minutes_booked in booked.items():
 		available = sum(
@@ -98,14 +98,14 @@ def test_the_load_of_the_specialists_in_the_default_period_is_between_a_quarter_
 
 def test_nobody_is_booked_twice_at_once_or_outside_the_working_hours_or_on_a_day_off():
 	data = plan()
-	schedules = {p["slug"]: data["schedules"][p["schedule"]]["days"] for p in data["specialists"]}
+	schedules = {p["slug"]: data["schedules"][p["schedule"]]["days"] for p in data["resources"]}
 	off = set(data["holidays"])
 	first, last = data["time_off"]
 	busy = {}
 	for row in data["bookings"]:
 		minutes_long, _step, after, _price, _mode, team = demo.SERVICES[row["service"]]
-		people = team if row["specialist"] is None else (row["specialist"],)
-		assert row["specialist"] in (None, *team), row
+		people = team if row["resource"] is None else (row["resource"],)
+		assert row["resource"] in (None, *team), row
 		start = row["start"]
 		assert start.date() not in off and start.weekday() < 5
 		begin = start.hour * 60 + start.minute
@@ -140,7 +140,7 @@ def test_the_schedules_are_monday_to_friday_nine_to_six_with_a_short_wednesday_a
 
 def test_the_services_and_people_are_what_the_brief_says_and_valid():
 	data = plan()
-	assert [slug for slug, _title in demo.SPECIALISTS] == [
+	assert [slug for slug, _title in demo.RESOURCES] == [
 		"olena-kovalenko",
 		"andriy-shevchenko",
 		"maria-bondar",
@@ -148,7 +148,7 @@ def test_the_services_and_people_are_what_the_brief_says_and_valid():
 	for slug, (long, step, after, price, mode, team) in demo.SERVICES.items():
 		check_slug(slug)
 		assert long % 5 == 0 and step % 5 == 0 and after % 5 == 0 and price > 0
-		assert set(team) <= {slug for slug, _title in demo.SPECIALISTS}
+		assert set(team) <= {slug for slug, _title in demo.RESOURCES}
 		assert (mode == "Collective") == (slug == "workshop") and (mode != "Collective" or len(team) >= 2)
 	assert (
 		demo.SERVICES["consultation"][0:1] == (30,)

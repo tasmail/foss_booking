@@ -3,7 +3,7 @@ from datetime import timedelta
 import pytest
 from conftest import EARLY, needs_tzdata, rules, spec, starts, utc, week
 
-from foss_booking.engine import Booked, get_slots, pick_specialist
+from foss_booking.engine import Booked, get_slots, pick_resource
 
 MON = utc(2026, 6, 1)
 RNG = (MON, MON + timedelta(days=1))
@@ -13,9 +13,9 @@ def team(mode, members, r=None, rng=RNG):
 	return get_slots(r or rules(), members, mode, EARLY, rng[0], rng[1], "UTC")
 
 
-def test_single_lists_each_specialist_separately():
+def test_single_lists_each_resource_separately():
 	got = team("single", [spec("a", week("UTC", "09:00", "10:00")), spec("b", week("UTC", "09:00", "11:00"))])
-	assert [(s.start.hour, s.specialists) for s in got] == [(9, ("a",)), (9, ("b",)), (10, ("b",))]
+	assert [(s.start.hour, s.resources) for s in got] == [(9, ("a",)), (9, ("b",)), (10, ("b",))]
 
 
 def test_round_robin_offers_a_slot_when_any_is_free_in_sort_order():
@@ -27,12 +27,12 @@ def test_round_robin_offers_a_slot_when_any_is_free_in_sort_order():
 	)
 	b = spec("b", week("UTC", "10:00", "12:00"), sort_order=1)
 	got = team("round_robin", [a, b])
-	assert [(s.start.hour, s.specialists) for s in got] == [(10, ("b", "a")), (11, ("b", "a"))]
+	assert [(s.start.hour, s.resources) for s in got] == [(10, ("b", "a")), (11, ("b", "a"))]
 	only_a = [
 		spec("a", week("UTC", "09:00", "11:00")),
 		spec("b", week("UTC", "10:00", "11:00"), sort_order=-1),
 	]
-	assert [(s.start.hour, s.specialists) for s in team("round_robin", only_a)] == [
+	assert [(s.start.hour, s.resources) for s in team("round_robin", only_a)] == [
 		(9, ("a",)),
 		(10, ("b", "a")),
 	]
@@ -45,22 +45,22 @@ def test_round_robin_seats_left_is_the_best_candidate():
 	assert team("round_robin", [spec("a", capacity=3), b])[0].seats_left == 3
 
 
-def test_pick_specialist_least_recently_booked_then_sort_order():
+def test_pick_resource_least_recently_booked_then_sort_order():
 	last = {"a": utc(2026, 5, 30), "b": utc(2026, 5, 20), "c": utc(2026, 5, 20)}
-	assert pick_specialist(["a", "b", "c"], last) == "b"
-	assert pick_specialist(["a", "b", "c"], last, {"b": 5, "c": 1}) == "c"
-	assert pick_specialist(["a", "b"], {"a": None, "b": utc(2026, 1, 1)}) == "a"  # never booked goes first
-	assert pick_specialist(["x", "y"], {}, {"y": -1}) == "y"
-	assert pick_specialist(["y", "x"], {}) == "x"  # full tie: the id, deterministic
+	assert pick_resource(["a", "b", "c"], last) == "b"
+	assert pick_resource(["a", "b", "c"], last, {"b": 5, "c": 1}) == "c"
+	assert pick_resource(["a", "b"], {"a": None, "b": utc(2026, 1, 1)}) == "a"  # never booked goes first
+	assert pick_resource(["x", "y"], {}, {"y": -1}) == "y"
+	assert pick_resource(["y", "x"], {}) == "x"  # full tie: the id, deterministic
 	with pytest.raises(ValueError):
-		pick_specialist([], {})
+		pick_resource([], {})
 
 
 def test_round_robin_rotation_is_deterministic():
 	"""Simulate bookings: every pick becomes the latest booking, so the order rotates a, b, c, a, b, c."""
 	last, order, picks = {}, {"a": 0, "b": 1, "c": 2}, []
 	for day in range(6):
-		who = pick_specialist(["c", "a", "b"], last, order)
+		who = pick_resource(["c", "a", "b"], last, order)
 		picks.append(who)
 		last[who] = utc(2026, 6, 1) + timedelta(days=day)
 	assert picks == ["a", "b", "c", "a", "b", "c"]
@@ -71,7 +71,7 @@ def test_collective_needs_all_free_at_once():
 	b = spec("b", week("UTC", "11:00", "15:00"), busy=((utc(2026, 6, 1, 12), utc(2026, 6, 1, 13)),))
 	assert [s.start.hour for s in team("collective", [a, b])] == [11]
 	got = team("collective", [a, b])
-	assert got[0].specialists == ("a", "b") and got[0].seats_left == 1
+	assert got[0].resources == ("a", "b") and got[0].seats_left == 1
 
 
 def test_collective_each_participant_applies_its_own_rules():

@@ -189,7 +189,7 @@ def test_hostile_booker_data_cannot_break_the_layout(name, kind):
 		footer_text=values["business_name"],
 		summary=layout.Summary(
 			service=values["event_title"],
-			specialists=(values["specialist"],),
+			resources=(values["resource"],),
 			start=NOW,
 			end=NOW,
 			booker_zone="Europe/Kyiv",
@@ -320,7 +320,7 @@ def test_the_summary_has_one_time_when_the_zones_give_the_same_wall_time():
 	assert built.text.count("Date and time:") == 1 and "Time in our zone" not in built.text
 	same = layout.Summary("S", ("B", "C"), NOW, NOW, "Europe/Athens", "Europe/Kyiv", 0)
 	rows = layout._summary_rows(same, "owner_new", "en")
-	assert [label for label, _v, _h in rows] == ["Service", "Specialists", "Date and time"]
+	assert [label for label, _v, _h in rows] == ["Service", "Resources", "Date and time"]
 
 
 def test_a_video_link_is_clickable_only_when_it_is_an_https_address_of_the_owner():

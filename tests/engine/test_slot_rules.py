@@ -159,7 +159,7 @@ def test_capacity_seats():
 	assert [s.seats_left for s in slots(rules(), spec(schedule=sch))] == [1, 1]
 
 
-def test_specialist_rules_override_but_keep_event_duration_and_step():
+def test_resource_rules_override_but_keep_event_duration_and_step():
 	sp = spec(rules=Rules(duration=5, step=5, buffer_after=60))
 	got = slots(rules(duration=60, step=60), sp)
 	assert hours(got) == [9, 10, 11, 12, 13, 14, 15, 16]
@@ -167,14 +167,14 @@ def test_specialist_rules_override_but_keep_event_duration_and_step():
 	assert 10 not in hours(slots(rules(), spec(rules=Rules(60, 60, buffer_after=1), busy=busy)))
 
 
-def test_each_specialist_keeps_its_own_horizon_boundary():
-	"""Range is cut to the LATEST horizon, so the per-specialist check must exclude a slot at its own boundary."""
+def test_each_resource_keeps_its_own_horizon_boundary():
+	"""Range is cut to the LATEST horizon, so the per-resource check must exclude a slot at its own boundary."""
 	sch = Schedule("UTC", weekly=((1, time(0), time(2)),))
 	now = utc(2026, 6, 1, 10)
 	short = spec("a", sch, rules=Rules(60, 60, horizon_days=0))
 	long_ = spec("b", sch, rules=Rules(60, 60, horizon_days=1))
 	got = get_slots(rules(), [short, long_], "single", now, now, now + timedelta(days=5), "UTC")
-	assert [(s.specialists, s.start.hour) for s in got] == [(("b",), 0), (("b",), 1)]
+	assert [(s.resources, s.start.hour) for s in got] == [(("b",), 0), (("b",), 1)]
 
 
 def test_validation_errors():
@@ -268,7 +268,7 @@ def test_non_utc_aware_input_is_accepted():
 	assert len(got) == 8 and got[0].start.utcoffset() == timedelta(0)
 
 
-def test_no_specialists_and_empty_range():
+def test_no_resources_and_empty_range():
 	assert slots(rules(), []) == []
 	assert slots(rules(), [], mode="collective") == []
 	assert slots(rules(), spec(), rng=(MON, MON)) == []

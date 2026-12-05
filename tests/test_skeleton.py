@@ -18,7 +18,7 @@ SETTINGS = PACKAGE / "online_booking" / "doctype" / "booking_settings" / "bookin
 def test_hooks_name_the_app_and_hooks_that_exist():
 	hooks = importlib.import_module("foss_booking.hooks")
 	assert hooks.app_name == "foss_booking"
-	assert hooks.required_apps == ["frappe"]
+	assert hooks.required_apps == ["frappe", "erpnext"]
 	for path in [*hooks.after_install, *hooks.after_migrate]:
 		module, function = path.rsplit(".", 1)
 		assert callable(getattr(importlib.import_module(module), function))
@@ -40,7 +40,7 @@ def test_the_roles_are_made_once(frappe):
 	install.ensure_roles()
 	install.ensure_roles()
 
-	assert [row["role_name"] for row in frappe.inserted] == ["Booking Manager", "Booking Specialist"]
+	assert [row["role_name"] for row in frappe.inserted] == ["Booking Manager", "Booking Resource"]
 
 
 def test_the_translations_cover_every_visible_string_of_the_app():

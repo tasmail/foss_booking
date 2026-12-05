@@ -151,9 +151,9 @@ def test_the_cheap_limits_run_before_the_database_in_the_page_and_in_the_core():
 	assert interval.index("rental.check_span(") < interval.index('return values, "", (start, end)')
 	core = read("booking_core/service.py")
 	quote = core[core.index("def rental_quote") : core.index("def _book_once")]
-	assert quote.index("_check_span(event_type, start, end, now)") < quote.index("load_context(")
+	assert quote.index("_check_span(offer, start, end, now)") < quote.index("load_context(")
 	once = core[core.index("def _book_once") : core.index("def _recount_daily")]
-	assert once.index("_check_span(event_type, start, end, now, override)") < once.index("load_context(")
+	assert once.index("_check_span(offer, start, end, now, override)") < once.index("load_context(")
 
 
 def test_the_core_refuses_an_end_for_an_appointment_before_it_loads_anything():
@@ -185,7 +185,7 @@ def test_the_list_rental_button_theme_machine_wording_and_the_script_guard():
 def test_a_staff_override_keeps_the_structural_limits_only_and_the_horizon_is_the_loosest():
 	core = read("booking_core/service.py")
 	once = core[core.index("def _book_once") : core.index("def _recount_daily")]
-	assert "_check_span(event_type, start, end, now, override)" in once
+	assert "_check_span(offer, start, end, now, override)" in once
 	check = core[core.index("def _check_span") : core.index("def _check_product_requests")]
 	assert "structural=override" in check and "rental.loosest_horizon(fields.horizon_days, rows)" in check
 	page = read("pages/service.py")

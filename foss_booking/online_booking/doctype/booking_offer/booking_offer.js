@@ -13,7 +13,7 @@ const INHERITED = [
 const SOURCES = {
 	unit: (group) => __("chosen on the machine"),
 	person: (group) => __("chosen on the person"),
-	product: (group) => __("this product"),
+	offer: (group) => __("this offer"),
 	group: (group) => __("item group {0}", [group]),
 	default: (group) => __("default for all products"),
 	none: (group) => __("around the clock"),
@@ -24,8 +24,8 @@ function show_working_hours(frm) {
 		return;
 	}
 	frappe.call({
-		method: "foss_booking.online_booking.doctype.booking_event_type.booking_event_type.working_hours_in_effect",
-		args: { event_type: frm.doc.name },
+		method: "foss_booking.online_booking.doctype.booking_offer.booking_offer.working_hours_in_effect",
+		args: { offer: frm.doc.name },
 		callback: (response) => {
 			const lines = (response.message || []).map(
 				(row) => `${frappe.utils.escape_html(row.unit)}: ${frappe.utils.escape_html(row.schedule || __("no schedule"))} (${frappe.utils.escape_html(SOURCES[row.source](row.group))})`
@@ -37,7 +37,7 @@ function show_working_hours(frm) {
 	});
 }
 
-frappe.ui.form.on("Booking Event Type", {
+frappe.ui.form.on("Booking Offer", {
 	refresh(frm) {
 		show_working_hours(frm);
 	},

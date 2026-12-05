@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from conftest import local, needs_tzdata, utc
 
-from foss_booking.engine import Booked, Rules, Schedule, Specialist, rental
+from foss_booking.engine import Booked, Resource, Rules, Schedule, rental
 from foss_booking.engine.rental import RentalError
 
 pytestmark = needs_tzdata
@@ -208,7 +208,7 @@ RULES = Rules(duration=60, step=60)
 
 
 def unit(name, schedule=None, **kwargs):
-	return Specialist(name, schedule or rental.always("Europe/Kyiv"), **kwargs)
+	return Resource(name, schedule or rental.always("Europe/Kyiv"), **kwargs)
 
 
 def free(units, start, end, rules=RULES, now=NOW):
@@ -342,7 +342,7 @@ def test_the_composition_agrees_with_the_reference_on_random_cases():
 			return (a, a + timedelta(minutes=30 * rng.randrange(1, 2 * max_hours)))
 
 		bookings = tuple(Booked(*span(30)) for _ in range(rng.randrange(0, 3)))
-		spec = Specialist(
+		spec = Resource(
 			"u",
 			WEEKDAYS if rng.random() < 0.5 else rental.always("Europe/Kyiv"),
 			bookings=bookings,

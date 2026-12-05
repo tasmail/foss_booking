@@ -31,7 +31,7 @@ from foss_booking.privacy import logic as privacy_logic
 
 APP = Path(__file__).resolve().parent.parent
 TEMPLATES = APP / "templates"
-KEEP = ("theme", "month", "day", "specialist", "tz")  # the parameters a language link keeps
+KEEP = ("theme", "month", "day", "resource", "tz")  # the parameters a language link keeps
 
 
 @functools.lru_cache(maxsize=1)
@@ -192,13 +192,15 @@ def _service_context(event, lang, embed, params, values=None, error="", errors=N
 	"""The context of a service page; the picker is for the visitor's zone, the month and the day asked."""
 	s = service.settings()
 	query = {"lang": lang, "theme": logic.clean_theme(params.get("theme"))}
-	specialists = service.specialists(event, lang)
-	choose = event.assignment == "Customer chooses" and len(specialists) > 1
+	resources = service.resources(event, lang)
+	choose = event.assignment == "Customer chooses" and len(resources) > 1
 	chosen = (
-		params.get("specialist") if params.get("specialist") in [x["slug"] for x in specialists] else None
+		logic.resource_param(params)
+		if logic.resource_param(params) in [x["slug"] for x in resources]
+		else None
 	)
-	if event.assignment == "Customer chooses" and not chosen and specialists:
-		chosen = specialists[0]["slug"]
+	if event.assignment == "Customer chooses" and not chosen and resources:
+		chosen = resources[0]["slug"]
 	if event.assignment != "Customer chooses":
 		chosen = None
 	zone_name = logic.visitor_zone(params.get("tz"), s.business_time_zone)
@@ -214,21 +216,21 @@ def _service_context(event, lang, embed, params, values=None, error="", errors=N
 	path = f"/{service.route()}/{'embed/' if embed else ''}{event.name}"
 	full = params.get("zones") == "all"
 	desc_head, desc_rest = logic.split_text(
-		service.translated("Booking Event Type", event.name, "description", lang)
+		service.translated("Booking Offer", event.name, "description", lang)
 	)
 	return {
 		"p": picker,
 		"result": result,
 		"s": {
-			"title": service.translated("Booking Event Type", event.name, "title", lang),
-			"description": service.translated("Booking Event Type", event.name, "description", lang),
+			"title": service.translated("Booking Offer", event.name, "title", lang),
+			"description": service.translated("Booking Offer", event.name, "description", lang),
 			"duration": logic.duration_text(event.duration_minutes, lang),
 			"price": logic.price_text(event.price, event.currency),
 			"action": path,
-			"choose_specialist": choose,
-			"specialists": specialists,
-			"specialist": chosen or "",
-			"team": ", ".join(x["title"] for x in specialists)
+			"choose_resource": choose,
+			"resources": resources,
+			"resource": chosen or "",
+			"team": ", ".join(x["title"] for x in resources)
 			if event.assignment != "Customer chooses"
 			else "",
 			"zones": service.zone_choices(zone_name, service.settings().business_time_zone, full),
@@ -248,7 +250,7 @@ def _service_context(event, lang, embed, params, values=None, error="", errors=N
 				"ts": service.form_stamp(event.name),
 				"month": picker["month"],
 				"day": picker["day"],
-				**({"specialist": chosen} if chosen else {}),
+				**({"resource": chosen} if chosen else {}),
 				**({"theme": query["theme"]} if query["theme"] else {}),
 			},
 		},
@@ -261,13 +263,15 @@ def _rental_context(event, lang, embed, params, values=None, error="", errors=No
 	sent with `Check`), and the details form. Same shape as `_service_context`."""
 	s = service.settings()
 	query = {"lang": lang, "theme": logic.clean_theme(params.get("theme"))}
-	specialists = service.specialists(event, lang)
-	choose = event.assignment == "Customer chooses" and len(specialists) > 1
+	resources = service.resources(event, lang)
+	choose = event.assignment == "Customer chooses" and len(resources) > 1
 	chosen = (
-		params.get("specialist") if params.get("specialist") in [x["slug"] for x in specialists] else None
+		logic.resource_param(params)
+		if logic.resource_param(params) in [x["slug"] for x in resources]
+		else None
 	)
 	if choose and not chosen:
-		chosen = specialists[0]["slug"]
+		chosen = resources[0]["slug"]
 	path = f"/{service.route()}/{'embed/' if embed else ''}{event.name}"
 	check = (
 		service.rental_check(event, params, lang)
@@ -275,14 +279,14 @@ def _rental_context(event, lang, embed, params, values=None, error="", errors=No
 		else {"values": {}, "error": "", "lines": [], "free": None}
 	)
 	desc_head, desc_rest = logic.split_text(
-		service.translated("Booking Event Type", event.name, "description", lang)
+		service.translated("Booking Offer", event.name, "description", lang)
 	)
 	return {
 		"result": result,
 		"s": {
 			"slug": event.name,
-			"title": service.translated("Booking Event Type", event.name, "title", lang),
-			"description": service.translated("Booking Event Type", event.name, "description", lang),
+			"title": service.translated("Booking Offer", event.name, "title", lang),
+			"description": service.translated("Booking Offer", event.name, "description", lang),
 			"from_text": service.rental_from_text(event, lang),
 			"action": path,
 			"zone_text": layout.zone_label(load_zone(s.business_time_zone), datetime.now(UTC)),
@@ -291,9 +295,9 @@ def _rental_context(event, lang, embed, params, values=None, error="", errors=No
 				"fields": check["values"],
 				"times": logic.time_options(event.slot_step_minutes),
 			},
-			"choose_specialist": choose,
-			"specialists": specialists,
-			"specialist": chosen or "",
+			"choose_resource": choose,
+			"resources": resources,
+			"resource": chosen or "",
 			"desc_head": desc_head,
 			"desc_rest": desc_rest,
 			"errors": errors or {},
@@ -374,8 +378,8 @@ def _done_view(event, lang, kind, epoch, number, params):
 		"hold": kind == "hold",
 		"waiting": kind == "waiting",
 		"hold_minutes": s.email_confirmation_hold_minutes or 15,
-		"service": service.translated("Booking Event Type", event.name, "title", lang),
-		"specialist_names": [],
+		"service": service.translated("Booking Offer", event.name, "title", lang),
+		"resource_names": [],
 		"when": layout.format_when(start, zone, business or "UTC", lang),
 		"when_business": "",
 		"duration": logic.duration_text(event.duration_minutes, lang),
@@ -516,13 +520,13 @@ def _reschedule_picker(view, params, lang):
 	"""The picker of the manage page. Its month and day controls are POST buttons that carry the booking number and the
 	token in the form (never in an address), so they work without a script; a month button (`goto`) or a day button
 	(`pick`) says what to show."""
-	event = frappe.get_cached_doc("Booking Event Type", view["slug"])
-	specialist = view["specialist"] if event.assignment == "Customer chooses" else None
+	event = frappe.get_cached_doc("Booking Offer", view["slug"])
+	resource = view["resource"] if event.assignment == "Customer chooses" else None
 	goto = params.get("goto")
 	month = goto or params.get("month")
 	day = None if goto else (params.get("pick") or params.get("day"))
 	picker = service.picker(
-		event, specialist, month, day, view["zone"], lang, query={"lang": lang}, form="fb-move"
+		event, resource, month, day, view["zone"], lang, query={"lang": lang}, form="fb-move"
 	)
 	picker["post"] = {"id": view["public_id"], "t": view["token"], "lang": lang, "do": "reschedule"}
 	picker["post_action"] = f"/{service.route()}/manage"

@@ -48,7 +48,7 @@ ICS_NAME = "invite.ics"
 
 
 def _translated(doctype, name, field, language):
-	"""A field of a service or a specialist in a language (its `Booking Translation` rows), else the plain field."""
+	"""A field of a service or a resource in a language (its `Booking Translation` rows), else the plain field."""
 	doc = frappe.get_cached_doc(doctype, name)
 	for row in doc.get("translations") or []:
 		if row.language == language and row.field == field and (row.text or "").strip():
@@ -57,18 +57,18 @@ def _translated(doctype, name, field, language):
 
 
 def _participants(name, only=None):
-	"""`[(specialist, title, e-mail of its user or None)]` of the booking, each specialist once; `only` names the
-	specialists to describe instead (those that left after a reschedule)."""
+	"""`[(resource, title, e-mail of its user or None)]` of the booking, each resource once; `only` names the
+	resources to describe instead (those that left after a reschedule)."""
 	from foss_booking.booking_core.service import participants
 
 	found, seen = [], set()
-	for specialist, _seat in [(n, 1) for n in only] if only is not None else participants(name):
-		if specialist in seen:
+	for resource, _seat in [(n, 1) for n in only] if only is not None else participants(name):
+		if resource in seen:
 			continue
-		seen.add(specialist)
-		title, user = frappe.db.get_value("Booking Specialist", specialist, ["title", "user"])
+		seen.add(resource)
+		title, user = frappe.db.get_value("Booking Resource", resource, ["title", "user"])
 		email = frappe.db.get_value("User", user, "email") if user else None
-		found.append((specialist, title or specialist, email))
+		found.append((resource, title or resource, email))
 	return found
 
 
@@ -86,7 +86,7 @@ def _organizer(settings):
 def _staff_recipients(settings, people, owner=True):
 	"""The owner (contact address) and, when the setting is on, every participant that has a user address."""
 	addresses = [settings.contact_email] if owner and settings.contact_email else []
-	if settings.notify_specialist:
+	if settings.notify_resource:
 		addresses += [email for _name, _title, email in people if email]
 	unique, seen = [], set()
 	for address in addresses:
@@ -176,7 +176,7 @@ def _design(settings, language):
 def _context(doc, settings, kind, audience, language, links, names, zones, own_prefix):
 	"""The `layout.MailContext` of a mail: tokens, footer, summary of the booking and the policy of its service."""
 	tokens, footer = _design(settings, language)
-	event = frappe.get_cached_doc("Booking Event Type", doc.event_type)
+	event = frappe.get_cached_doc("Booking Offer", doc.offer)
 	place = doc.location_snapshot or ""
 	video = place if event.location_type == "Video link" else ""
 	start, end = (
@@ -195,8 +195,8 @@ def _context(doc, settings, kind, audience, language, links, names, zones, own_p
 		priced = rates.stored_price(doc, event)  # only the price of the request, never a new lookup
 		total = money_text(priced.quote.net, priced.currency) if priced else ""
 	summary = layout.Summary(
-		service=content.clean_line(_translated("Booking Event Type", doc.event_type, "title", language)),
-		specialists=tuple(content.clean_line(name) for name in names),
+		service=content.clean_line(_translated("Booking Offer", doc.offer, "title", language)),
+		resources=tuple(content.clean_line(name) for name in names),
 		start=start,
 		end=end,
 		booker_zone=zones[0],
@@ -217,7 +217,7 @@ def _context(doc, settings, kind, audience, language, links, names, zones, own_p
 	return layout.MailContext(
 		language=language,
 		business_name=content.clean_line(settings.business_name),
-		contact_email=content.clean_line(settings.contact_email),
+		contact_email=content.reply_address(event.contact_email, settings.contact_email),
 		footer_text=footer,
 		tokens=tokens,
 		summary=summary,
@@ -236,8 +236,8 @@ def _context(doc, settings, kind, audience, language, links, names, zones, own_p
 
 def send_for(name, kind, token=None, left=None):
 	"""Queue the mails of one text kind of a booking (`rules.KINDS`); returns the names of the Email Queue rows.
-	Raises when the queue refuses a mail; the booking core calls `notify`, which never raises. `left` (specialist
-	names that no longer take part, after a reschedule) limits the mail to those specialists, who are named in it."""
+	Raises when the queue refuses a mail; the booking core calls `notify`, which never raises. `left` (resource
+	names that no longer take part, after a reschedule) limits the mail to those resources, who are named in it."""
 	if kind not in KINDS:
 		raise ValueError(f"unknown kind: {kind!r}")
 	doc = frappe.get_doc("Booking", name)
@@ -291,23 +291,25 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 	)
 	values = content.text_values(
 		doc.booker_name,
-		_translated("Booking Event Type", doc.event_type, "title", lang),
+		_translated("Booking Offer", doc.offer, "title", lang),
 		content.format_local(start, zone, business_zone or "UTC", lang),
 		doc.location_snapshot,
-		", ".join(_translated("Booking Specialist", s, "title", lang) for s, _t, _e in people),
+		", ".join(_translated("Booking Resource", s, "title", lang) for s, _t, _e in people),
 		settings.business_name,
 		links["manage_link"],
 		links["confirm_link"],
 	)
 	rows = [(r.kind, r.language, r.subject, r.body) for r in settings.email_texts]
 	own_prefix = f"{frappe.utils.get_url().rstrip('/')}/{(settings.public_route or 'book').strip('/')}/"
-	names = [_translated("Booking Specialist", s, "title", lang) for s, _t, _e in people]
+	names = [_translated("Booking Resource", s, "title", lang) for s, _t, _e in people]
 	context = _context(
 		doc, settings, kind, audience, lang, links, names, (zone, business_zone or "UTC"), own_prefix
 	)
 	mail = content.build_mail(rows, kind, language, values, context)
 	ics = _calendar_file(doc, settings, kind, audience, people, values, mail.body, lang, links, start, end)
-	reply_to = settings.contact_email if audience == content.BOOKER else None
+	reply_to = content.mail_reply_to(
+		audience, frappe.get_cached_doc("Booking Offer", doc.offer).contact_email, settings.contact_email
+	)
 	queued = []
 	for recipient in recipients:
 		row = _queue(recipient, mail, ("Booking", doc.name), reply_to, ics, live)
@@ -323,7 +325,7 @@ def _calendar_file(doc, settings, kind, audience, people, values, plain, lang, l
 	organizer = _organizer(settings)
 	if not organizer[1]:
 		return None
-	rental = frappe.get_cached_doc("Booking Event Type", doc.event_type).booking_mode == "Rental"
+	rental = frappe.get_cached_doc("Booking Offer", doc.offer).booking_mode == "Rental"
 	title = values["event_title"]
 	attendees = content.attendee_list(doc.booker_name, doc.booker_email, [(t, e) for _s, t, e in people])
 	event = content.build_event(
@@ -419,7 +421,7 @@ def notify(name, stage, token=None, rental=None):
 	if rental is None:
 		rental = (
 			frappe.db.get_value(
-				"Booking Event Type", frappe.db.get_value("Booking", name, "event_type"), "booking_mode"
+				"Booking Offer", frappe.db.get_value("Booking", name, "offer"), "booking_mode"
 			)
 			== "Rental"
 		)
@@ -433,7 +435,7 @@ def notify(name, stage, token=None, rental=None):
 
 
 def notify_left(name, left):
-	"""After a reschedule that changed the specialist: the specialists that left get the cancellation (CANCEL file)."""
+	"""After a reschedule that changed the resource: the resources that left get the cancellation (CANCEL file)."""
 	try:
 		send_for(name, "owner_cancelled", left=left)
 		frappe.db.commit()
@@ -493,7 +495,7 @@ def after_approve(name):
 
 def after_reschedule(result):
 	"""After `reschedule_booking`: the new time (Confirmed), or the new token (the old link died with the move); the
-	specialists that left the booking get the cancellation. A move to the same time (`changed` false) sends nothing."""
+	resources that left the booking get the cancellation. A move to the same time (`changed` false) sends nothing."""
 	if not result.get("changed", True):
 		return
 	if result.get("left"):

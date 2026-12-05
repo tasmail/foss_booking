@@ -24,8 +24,8 @@
 {% macro summary(view, page) %}
 <dl class="fb-facts">
 	<div><dt>{{ _("Service") }}</dt><dd>{{ view.service }}</dd></div>
-	{% if view.specialist_names %}
-	<div><dt>{{ _("Machine") if view.rental else (_("Specialists") if view.specialist_names|length > 1 else _("Specialist")) }}</dt><dd>{{ view.specialist_names|join(", ") }}</dd></div>
+	{% if view.resource_names %}
+	<div><dt>{{ _("Machine") if view.rental else (_("Resources") if view.resource_names|length > 1 else _("Resource")) }}</dt><dd>{{ view.resource_names|join(", ") }}</dd></div>
 	{% endif %}
 	<div><dt>{{ _("From") if view.until else _("Date and time") }}</dt><dd>{{ view.when }}</dd></div>
 	{% if view.until %}<div><dt>{{ _("Until") }}</dt><dd>{{ view.until }}</dd></div>{% endif %}

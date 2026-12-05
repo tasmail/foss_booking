@@ -586,3 +586,12 @@ def answers_from_form(form, questions):
 			value = value if value in allowed else ""
 		given.append({"question": name, "value": value})
 	return given
+
+
+# the name of the query and form value before PR1; old links and forms keep working
+OLD_RESOURCE_PARAM = "specialist"
+
+
+def resource_param(values):
+	"""The resource a link or a form names: `resource`, else the old `specialist`, else None."""
+	return values.get("resource") or values.get(OLD_RESOURCE_PARAM) or None

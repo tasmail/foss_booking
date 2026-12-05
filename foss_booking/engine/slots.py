@@ -3,7 +3,7 @@
 All times that cross the API are timezone-aware datetimes in UTC; all durations are whole minutes. The functions are
 deterministic: the same input gives the same output. The DST policy is in `foss_booking.engine.tz`.
 
-Rules per candidate start `s` of a specialist (service = `[s, s + duration)`, extended = `[s - buffer_before,
+Rules per candidate start `s` of a resource (service = `[s, s + duration)`, extended = `[s - buffer_before,
 s + duration + buffer_after)`):
 - the service lies inside a working window (weekly rows, replaced per date by an override, minus closed days);
 - `s >= now + min_notice`; `s <` the start of the business-zone date `today + horizon_days + 1`;
@@ -13,8 +13,8 @@ s + duration + buffer_after)`):
 - fewer than `daily_limit` bookings start on the same local date of the schedule zone.
 Candidates step in UTC from the start of each merged window, so the grid never shifts.
 
-Team modes: `single` (each specialist separately), `round_robin` (a slot is offered if ANY specialist is free; the
-booking picks one with `pick_specialist`), `collective` (a slot is offered only if ALL specialists are free at once; the
+Team modes: `single` (each resource separately), `round_robin` (a slot is offered if ANY resource is free; the
+booking picks one with `pick_resource`), `collective` (a slot is offered only if ALL resources are free at once; the
 candidates are generated inside the intersection of all their windows, each one then checks its own rules).
 """
 
@@ -40,7 +40,7 @@ _NEVER = datetime.min.replace(tzinfo=UTC)
 
 @dataclass(frozen=True)
 class Rules:
-	"""Rules of an event type, all in minutes except `horizon_days` (days).
+	"""Rules of an offer, all in minutes except `horizon_days` (days).
 
 	`duration` and `step` are positive; `min_notice`, the buffers, `daily_limit` and `horizon_days` must not be
 	negative (`ValueError`). `daily_limit` None or 0 = no limit; `horizon_days` None = no horizon, 0 = today only
@@ -100,10 +100,10 @@ class Booked:
 
 
 @dataclass(frozen=True)
-class Specialist:
-	"""A specialist for the engine. `time_off` and `busy` are tuples of `(start_utc, end_utc)`; `bookings` are
+class Resource:
+	"""A resource for the engine. `time_off` and `busy` are tuples of `(start_utc, end_utc)`; `bookings` are
 	`Booked`; `capacity` = seats per slot; `rules` optionally overrides buffers, notice, horizon, daily limit (the
-	duration and step always come from the event type)."""
+	duration and step always come from the offer)."""
 
 	id: str
 	schedule: Schedule
@@ -122,12 +122,12 @@ class Specialist:
 
 @dataclass(frozen=True)
 class Slot:
-	"""An offered start (UTC) and the specialists free then, in sort order (one for `single`, the free candidates for
-	`round_robin`, all for `collective`). `seats_left` = free seats: of that specialist for `single`, the largest among
+	"""An offered start (UTC) and the resources free then, in sort order (one for `single`, the free candidates for
+	`round_robin`, all for `collective`). `seats_left` = free seats: of that resource for `single`, the largest among
 	the candidates for `round_robin`, the smallest among all for `collective`."""
 
 	start: datetime
-	specialists: tuple
+	resources: tuple
 	seats_left: int = 1
 
 
@@ -194,7 +194,7 @@ def _candidates(windows, rules, range_start, range_end):
 
 
 def _seats_left(spec, rules, start, now, horizon_end):
-	"""Return free seats (>= 1) when `start` is allowed for the specialist, otherwise 0. Rules: see module docstring."""
+	"""Return free seats (>= 1) when `start` is allowed for the resource, otherwise 0. Rules: see module docstring."""
 	if start < now + timedelta(minutes=rules.min_notice):
 		return 0
 	if horizon_end is not None and start >= horizon_end:
@@ -224,12 +224,12 @@ def _effective_rules(base, spec):
 	return replace(spec.rules, duration=base.duration, step=base.step)
 
 
-def get_slots(rules, specialists, mode, now, range_start, range_end, business_zone):
+def get_slots(rules, resources, mode, now, range_start, range_end, business_zone):
 	"""Return the offered `Slot`s with start in `[range_start, range_end)`, sorted by start (then sort order).
 
 	`rules.duration`/`rules.step` are minutes; `now`, `range_start`, `range_end` are aware datetimes (converted to
-	UTC). The range is cut to start no earlier than `now`, to end no later than the latest horizon of the specialists
-	(when all have one) and to span at most `MAX_RANGE` (366 days), so a huge range is cheap and never overflows; `business_zone` is the IANA zone whose date `today` defines the booking horizon. `specialists` are the
+	UTC). The range is cut to start no earlier than `now`, to end no later than the latest horizon of the resources
+	(when all have one) and to span at most `MAX_RANGE` (366 days), so a huge range is cheap and never overflows; `business_zone` is the IANA zone whose date `today` defines the booking horizon. `resources` are the
 	candidates: for `single` each one is listed separately (the caller passes the one the customer chose, or several to
 	list all); for the team modes they are the team. Unknown `mode` raises `ValueError`.
 	"""
@@ -240,7 +240,7 @@ def get_slots(rules, specialists, mode, now, range_start, range_end, business_zo
 		require_utc(range_start, "range_start"),
 		require_utc(range_end, "range_end"),
 	)
-	ordered = sorted(specialists, key=lambda s: (s.sort_order, s.id))
+	ordered = sorted(resources, key=lambda s: (s.sort_order, s.id))
 	horizons = {}
 	range_start = max(range_start, now)  # nothing can be offered in the past
 	if range_end - range_start > MAX_RANGE:
@@ -260,9 +260,9 @@ def get_slots(rules, specialists, mode, now, range_start, range_end, business_zo
 
 	ends = [horizon_end(_effective_rules(rules, s).horizon_days) for s in ordered]
 	if ends and None not in ends:
-		range_end = min(range_end, max(ends))  # no specialist offers anything beyond its horizon
+		range_end = min(range_end, max(ends))  # no resource offers anything beyond its horizon
 	windows = {s.id: expand_windows(s.schedule, range_start, range_end) for s in ordered}
-	found = {}  # start -> {specialist id: seats}
+	found = {}  # start -> {resource id: seats}
 	if mode == "collective":
 		common = None
 		for spec in ordered:
@@ -289,10 +289,10 @@ def get_slots(rules, specialists, mode, now, range_start, range_end, business_zo
 	return result
 
 
-def pick_specialist(candidates, last_booked, sort_order=None):
+def pick_resource(candidates, last_booked, sort_order=None):
 	"""Round robin: return the id of the candidate booked LEAST recently.
 
-	`candidates`: ids free for the slot; `last_booked`: `{id: start of the latest active booking of the event type
+	`candidates`: ids free for the slot; `last_booked`: `{id: start of the latest active booking of the offer
 	(aware datetime) or None}`; a missing id or None counts as never booked (picked first). Ties go to the lowest
 	`sort_order` (`{id: int}`, missing = 0), then to the id, so the result is deterministic. Empty input raises
 	`ValueError`."""
@@ -305,13 +305,13 @@ def pick_specialist(candidates, last_booked, sort_order=None):
 __all__ = [
 	"MODES",
 	"Booked",
+	"Resource",
 	"Rules",
 	"Schedule",
 	"Slot",
-	"Specialist",
 	"expand_windows",
 	"get_slots",
 	"intersect_intervals",
 	"merge_intervals",
-	"pick_specialist",
+	"pick_resource",
 ]

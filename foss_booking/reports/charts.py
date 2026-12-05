@@ -1,5 +1,5 @@
 """The charts of the Workspace "Online Booking" (Dashboard Chart Source methods): the last 30 days, counted for the
-user who looks (a Booking Specialist sees their own bookings). Needs a site: covered by `tests/integration`."""
+user who looks (a Booking Resource sees their own bookings). Needs a site: covered by `tests/integration`."""
 
 import frappe
 from frappe import _
@@ -35,15 +35,15 @@ def per_day(**kwargs):
 def by_service(**kwargs):
 	"""Bookings per service, the last 30 days."""
 	_zone, _first, _last, rows = _last_rows()
-	names = data.titles("Booking Event Type", [r.event_type for r in rows])
-	counts = logic.count_by_key(names.get(r.event_type, r.event_type) for r in rows)
+	names = data.titles("Booking Offer", [r.offer for r in rows])
+	counts = logic.count_by_key(names.get(r.offer, r.offer) for r in rows)
 	return _chart(counts, _("Bookings"))
 
 
 @frappe.whitelist()
-def by_specialist(**kwargs):
-	"""Bookings per specialist (the main one of a collective booking), the last 30 days."""
+def by_resource(**kwargs):
+	"""Bookings per resource (the main one of a collective booking), the last 30 days."""
 	_zone, _first, _last, rows = _last_rows()
-	names = data.titles("Booking Specialist", [r.specialist for r in rows])
-	counts = logic.count_by_key(names.get(r.specialist, r.specialist) for r in rows)
+	names = data.titles("Booking Resource", [r.resource for r in rows])
+	counts = logic.count_by_key(names.get(r.resource, r.resource) for r in rows)
 	return _chart(counts, _("Bookings"))

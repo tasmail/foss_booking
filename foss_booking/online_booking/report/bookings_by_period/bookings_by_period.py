@@ -39,8 +39,8 @@ def count(filters, zone):
 		low,
 		high,
 		statuses=logic.STATUSES,
-		specialist=filters.specialist,
-		event_type=filters.event_type,
+		resource=filters.resource,
+		offer=filters.offer,
 		source=filters.source,
 	)
 	return logic.count_by_period([(r.start_utc, r.status) for r in rows], zone, first, last, group)

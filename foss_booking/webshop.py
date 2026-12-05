@@ -26,8 +26,8 @@ def rental_slug(item_code):
 	if not item_code:
 		return None
 	slug = frappe.db.get_value(
-		"Booking Event Type",
-		{"item_doctype": "Item", "item": item_code, "booking_mode": "Rental", "is_published": 1},
+		"Booking Offer",
+		{"item": item_code, "booking_mode": "Rental", "is_published": 1},
 		"name",
 	)
 	return slug if slug and SLUG.match(slug) else None

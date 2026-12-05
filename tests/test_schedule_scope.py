@@ -15,7 +15,7 @@ from foss_booking.schedule import lookup
 from foss_booking.schedule import resolve as pure
 
 ROWS = [
-	("Weekdays", "Product", "crane"),
+	("Weekdays", "Offer", "crane"),
 	("Saturdays", "Item Group", "Cranes"),
 	("Everything", "Item Group", "Machines"),
 ]
@@ -38,7 +38,7 @@ def test_the_unit_link_beats_everything_and_only_rental_resources_are_resolved()
 
 
 def test_precedence_product_then_nearest_group_then_default_then_none():
-	assert pick(chain=["Cranes", "Machines"], default="Def") == ("Weekdays", "product")
+	assert pick(chain=["Cranes", "Machines"], default="Def") == ("Weekdays", "offer")
 	assert pick(event="loader", chain=["Cranes", "Machines"], default="Def") == ("Saturdays", "group")
 	assert pick(event="loader", chain=["Tower cranes", "Cranes", "Machines"]) == ("Saturdays", "group")
 	assert pick(event="loader", chain=["Machines"]) == ("Everything", "group")
@@ -52,7 +52,7 @@ def test_the_nearest_ancestor_wins_and_the_group_that_matched_is_named():
 
 
 def test_a_product_row_of_another_product_and_a_missing_group_row_are_ignored():
-	assert pick(event="loader", rows=[("A", "Product", "crane")], chain=["Cranes"]) == (None, "none")
+	assert pick(event="loader", rows=[("A", "Offer", "crane")], chain=["Cranes"]) == (None, "none")
 	assert pick(event="loader", rows=[("A", "Item Group", "Gone")], chain=["Cranes"], default="D") == (
 		"D",
 		"default",
@@ -77,14 +77,14 @@ def refused(own, elsewhere=None, erpnext=True, flag=False, other=None):
 
 
 def test_the_same_product_or_group_twice_in_one_schedule_is_refused():
-	assert refused([("Product", "crane"), ("Product", "crane")]).template == pure.MSG_TWICE
+	assert refused([("Offer", "crane"), ("Offer", "crane")]).template == pure.MSG_TWICE
 	pure.check_scopes(
-		[("Product", "crane"), ("Item Group", "crane")], {}, True, False, None
+		[("Offer", "crane"), ("Item Group", "crane")], {}, True, False, None
 	)  # not the same scope
 
 
 def test_a_product_or_group_of_another_schedule_is_refused_naming_that_schedule():
-	error = refused([("Product", "crane")], {("Product", "crane"): "Weekdays"})
+	error = refused([("Offer", "crane")], {("Offer", "crane"): "Weekdays"})
 	assert error.template == pure.MSG_OTHER and error.params["other"] == "Weekdays"
 	assert refused([("Item Group", "Cranes")], {("Item Group", "Cranes"): "Sat"}).params["other"] == "Sat"
 
@@ -95,7 +95,7 @@ def test_a_parent_and_a_child_group_in_different_schedules_are_allowed():
 
 def test_item_groups_need_erpnext_and_one_default_only():
 	assert refused([("Item Group", "Cranes")], erpnext=False).template == pure.MSG_NEEDS_ERPNEXT
-	pure.check_scopes([("Product", "crane")], {}, False, False, None)  # a product needs no ERPNext
+	pure.check_scopes([("Offer", "crane")], {}, False, False, None)  # a product needs no ERPNext
 	error = refused([], flag=True, other="Main")
 	assert error.template == pure.MSG_TWO_DEFAULTS and error.params["other"] == "Main"
 	pure.check_scopes([], {}, True, True, None)
@@ -125,7 +125,7 @@ def schedule(frappe, monkeypatch, rows=(), default=False, others=(), other_defau
 def row(kind, target):
 	return {
 		"scope_type": kind,
-		"product": target if kind == "Product" else None,
+		"offer": target if kind == "Offer" else None,
 		"item_group": target if kind == "Item Group" else None,
 		"target": None,
 	}
@@ -139,17 +139,17 @@ def test_a_release_1_schedule_reads_nothing_about_scopes(frappe, monkeypatch):
 
 def test_the_target_of_a_row_follows_its_type_and_a_row_needs_one(frappe, monkeypatch):
 	frappe.apps = ["erpnext"]
-	doc, _calls = schedule(frappe, monkeypatch, rows=[row("Product", "crane"), row("Item Group", "Cranes")])
+	doc, _calls = schedule(frappe, monkeypatch, rows=[row("Offer", "crane"), row("Item Group", "Cranes")])
 	doc.validate()
 	assert [r.target for r in doc.applies_to] == ["crane", "Cranes"]
-	empty, _ = schedule(frappe, monkeypatch, rows=[row("Product", None)])
+	empty, _ = schedule(frappe, monkeypatch, rows=[row("Offer", None)])
 	with pytest.raises(frappe.ValidationError):
 		empty.validate()
 
 
 def test_the_controller_names_the_other_schedule(frappe, monkeypatch):
-	others = [types.SimpleNamespace(parent="Weekdays", scope_type="Product", target="crane")]
-	doc, _ = schedule(frappe, monkeypatch, rows=[row("Product", "crane")], others=others)
+	others = [types.SimpleNamespace(parent="Weekdays", scope_type="Offer", target="crane")]
+	doc, _ = schedule(frappe, monkeypatch, rows=[row("Offer", "crane")], others=others)
 	with pytest.raises(frappe.ValidationError) as caught:
 		doc.validate()
 	assert "Weekdays" in str(caught.value)
@@ -174,7 +174,7 @@ def unit(kind="Resource", schedule=None):
 
 
 def event(mode="Rental", name="loader", item="L-1"):
-	return types.SimpleNamespace(booking_mode=mode, name=name, item_doctype="Item", item=item)
+	return types.SimpleNamespace(booking_mode=mode, name=name, item=item)
 
 
 def test_only_a_resource_of_a_rental_without_its_own_schedule_asks_the_database(frappe, monkeypatch):
@@ -241,15 +241,15 @@ def test_the_schedule_has_the_scope_table_and_the_default_flag_for_managers_only
 	)
 	assert child["istable"] == 1
 	by_name = {f["fieldname"]: f for f in child["fields"]}
-	assert by_name["scope_type"]["options"].split("\n") == ["Product", "Item Group"]
+	assert by_name["scope_type"]["options"].split("\n") == ["Offer", "Item Group"]
 	assert (
 		by_name["item_group_doctype"]["hidden"] == 1
 		and by_name["item_group"]["options"] == "item_group_doctype"
 	)
 
 
-def test_the_event_type_form_shows_the_hours_in_effect_for_a_rental():
-	js = (PACKAGE / "online_booking/doctype/booking_event_type/booking_event_type.js").read_text()
+def test_the_offer_form_shows_the_hours_in_effect_for_a_rental():
+	js = (PACKAGE / "online_booking/doctype/booking_offer/booking_offer.js").read_text()
 	assert "working_hours_in_effect" in js and "Working hours in effect" in js
 	assert 'frm.doc.booking_mode !== "Rental"' in js
 
@@ -262,17 +262,17 @@ def test_the_scope_word_of_a_message_is_translated(frappe):
 
 	frappe.translated.update(
 		{
-			"Product": "Товар",
+			"Offer": "Товар",
 			pure.MSG_TWICE: "{scope} {target} вказано двічі.",
 		}
 	)
 	with pytest.raises(frappe.ValidationError) as caught, rule_errors():
-		pure.check_scopes([("Product", "crane"), ("Product", "crane")], {}, True, False, None)
+		pure.check_scopes([("Offer", "crane"), ("Offer", "crane")], {}, True, False, None)
 	assert str(caught.value) == "Товар crane вказано двічі."
 
 
 def test_the_load_report_counts_a_rental_machine_by_the_template_it_uses():
-	body = (PACKAGE / "online_booking/report/load_by_specialist/load_by_specialist.py").read_text()
+	body = (PACKAGE / "online_booking/report/load_by_resource/load_by_resource.py").read_text()
 	assert "person_schedule(person, zone, unit_schedule_name(person))" in body
 
 
@@ -289,7 +289,7 @@ def test_a_resource_without_a_schedule_takes_the_template_of_its_first_rental_se
 	events = {"b-rental": event("Rental", "b-rental"), "a-appt": event("Appointment", "a-appt")}
 	monkeypatch.setattr(frappe, "get_all", lambda *a, **k: ["b-rental", "a-appt"], raising=False)
 	monkeypatch.setattr(frappe, "get_cached_doc", lambda doctype, name: events[name], raising=False)
-	monkeypatch.setattr(lookup, "resolved", lambda person, ev: (f"template-of-{ev.name}", "product", None))
+	monkeypatch.setattr(lookup, "resolved", lambda person, ev: (f"template-of-{ev.name}", "offer", None))
 	person = unit("Resource")
 	person.name = "crane"
 	assert lookup.unit_schedule_name(person) == "template-of-b-rental"
@@ -298,7 +298,7 @@ def test_a_resource_without_a_schedule_takes_the_template_of_its_first_rental_se
 
 
 def test_the_hours_line_shows_only_what_the_user_may_read_and_names_a_person_correctly(frappe, monkeypatch):
-	from foss_booking.online_booking.doctype.booking_event_type import booking_event_type as module
+	from foss_booking.online_booking.doctype.booking_offer import booking_offer as module
 
 	people = {
 		"crane": types.SimpleNamespace(kind="Resource", title="Crane", name="crane", schedule=None),
@@ -306,9 +306,9 @@ def test_the_hours_line_shows_only_what_the_user_may_read_and_names_a_person_cor
 		"secret": types.SimpleNamespace(kind="Resource", title="Secret", name="secret", schedule=None),
 	}
 	doc = types.SimpleNamespace(
-		booking_mode="Rental", specialists=[types.SimpleNamespace(specialist=n) for n in people]
+		booking_mode="Rental", resources=[types.SimpleNamespace(resource=n) for n in people]
 	)
-	allowed = {("Booking Event Type", "ev"), ("Booking Specialist", "crane"), ("Booking Specialist", "anna")}
+	allowed = {("Booking Offer", "ev"), ("Booking Resource", "crane"), ("Booking Resource", "anna")}
 	denied_schedules = {"Template", "Office"}
 
 	def has_permission(doctype, ptype, name=None, throw=False):
@@ -323,23 +323,23 @@ def test_the_hours_line_shows_only_what_the_user_may_read_and_names_a_person_cor
 	monkeypatch.setattr(
 		frappe,
 		"get_doc",
-		lambda doctype, name: doc if doctype == "Booking Event Type" else people[name],
+		lambda doctype, name: doc if doctype == "Booking Offer" else people[name],
 		raising=False,
 	)
 	monkeypatch.setattr(
 		lookup,
 		"resolved",
-		lambda person, ev: (person.schedule or "Template", "unit" if person.schedule else "product", None),
+		lambda person, ev: (person.schedule or "Template", "unit" if person.schedule else "offer", None),
 	)
 	lines = module.working_hours_in_effect("ev")
 	assert [line["unit"] for line in lines] == ["Crane", "Anna"]  # the unit the user may not read is left out
 	assert lines[0] == {
 		"unit": "Crane",
 		"schedule": None,
-		"source": "product",
+		"source": "offer",
 		"group": None,
 	}  # schedule not readable
 	assert lines[1]["source"] == "person"
-	allowed.discard(("Booking Event Type", "ev"))
+	allowed.discard(("Booking Offer", "ev"))
 	with pytest.raises(frappe.PermissionError):
 		module.working_hours_in_effect("ev")

@@ -19,14 +19,14 @@ BUDGET_SECONDS = 150
 
 
 def due_connections(now, limit=None):
-	"""The names of the connections to fetch: an enabled ICS feed that a specialist uses for busy time and whose
+	"""The names of the connections to fetch: an enabled ICS feed that a resource uses for busy time and whose
 	`next_refresh_at` has come (never fetched counts as due), the oldest first."""
 	limit = limit or BATCH
 	return frappe.db.sql_list(
 		"""select c.name from `tabBooking Calendar Connection` c
 		where c.provider = %(ics)s and c.status != %(off)s and (c.next_refresh_at is null or c.next_refresh_at <= %(now)s)
-		and exists (select 1 from `tabBooking Specialist Connection` sc
-			where sc.connection = c.name and sc.use_for_busy = 1 and sc.parenttype = 'Booking Specialist')
+		and exists (select 1 from `tabBooking Resource Connection` sc
+			where sc.connection = c.name and sc.use_for_busy = 1 and sc.parenttype = 'Booking Resource')
 		order by c.next_refresh_at limit %(limit)s""",
 		{"ics": connections.ICS, "off": connections.DISABLED, "now": now, "limit": limit},
 	)

@@ -7,13 +7,13 @@ slot rules.
 from foss_booking.engine.ics import Attendee, IcsEvent, parse_ics, write_ics
 from foss_booking.engine.slots import (
 	Booked,
+	Resource,
 	Rules,
 	Schedule,
 	Slot,
-	Specialist,
 	expand_windows,
 	get_slots,
-	pick_specialist,
+	pick_resource,
 )
 from foss_booking.engine.tokens import IssuedToken, hash_token, issue_token, new_token, verify_token
 from foss_booking.engine.tz import first_instant, load_zone, resolve_zone
@@ -23,10 +23,10 @@ __all__ = [
 	"Booked",
 	"IcsEvent",
 	"IssuedToken",
+	"Resource",
 	"Rules",
 	"Schedule",
 	"Slot",
-	"Specialist",
 	"expand_windows",
 	"first_instant",
 	"get_slots",
@@ -35,7 +35,7 @@ __all__ = [
 	"load_zone",
 	"new_token",
 	"parse_ics",
-	"pick_specialist",
+	"pick_resource",
 	"resolve_zone",
 	"verify_token",
 	"write_ics",

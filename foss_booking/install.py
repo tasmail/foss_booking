@@ -3,7 +3,7 @@ import frappe
 from foss_booking.booking_core.cells import ensure_schema
 from foss_booking.default_texts import missing_texts
 
-ROLES = ("Booking Manager", "Booking Specialist")
+ROLES = ("Booking Manager", "Booking Resource")
 LANGUAGES = ("uk", "ru", "en")
 OFFSETS = (1440, 120)
 

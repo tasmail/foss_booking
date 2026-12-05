@@ -146,7 +146,7 @@ def _iso(value):
 
 def export_document(generated_at, bookings):
 	"""The JSON-ready export. `bookings` are dicts of ONE booker's rows (`privacy.service.export_rows`). Only the
-	booker's own data goes in: the specialists by title, the answers, the consent; never a token, a hash, a link to a
+	booker's own data goes in: the resources by title, the answers, the consent; never a token, a hash, a link to a
 	record, a staff reason or another person's data."""
 	return {
 		"format": "foss_booking.my_data",
@@ -156,8 +156,8 @@ def export_document(generated_at, bookings):
 			{
 				"id": b["public_id"],
 				"status": b["status"],
-				"service": b["event_type"],
-				"specialists": list(b["specialists"]),
+				"service": b["offer"],
+				"resources": list(b["resources"]),
 				"start_utc": _iso(b["start_utc"]),
 				"end_utc": _iso(b["end_utc"]),
 				"name": b["booker_name"],

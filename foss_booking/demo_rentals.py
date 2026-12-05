@@ -14,15 +14,15 @@ def conflicts(rplan, prefix):
 		code = demo.item_code(prefix, crane["key"])
 		if frappe.db.exists("Item", code):
 			return code
-		for kind in ("Booking Event Type",):
+		for kind in ("Booking Offer",):
 			if frappe.db.exists(kind, prefix + crane["key"]) or frappe.db.exists(
 				kind, {"slug": prefix + crane["key"]}
 			):
 				return prefix + crane["key"]
 		for number in range(1, len(crane["units"]) + 1):
 			slug = f"{prefix}{crane['key']}-{number}"
-			if frappe.db.exists("Booking Specialist", slug) or frappe.db.exists(
-				"Booking Specialist", {"slug": slug}
+			if frappe.db.exists("Booking Resource", slug) or frappe.db.exists(
+				"Booking Resource", {"slug": slug}
 			):
 				return slug
 	title = rplan["schedule"]["title"]
@@ -103,7 +103,7 @@ def make(reg, rplan, prefix, zone, currency):
 		for number, title in enumerate(crane["units"], start=1):
 			unit = demo._insert(
 				reg,
-				"Booking Specialist",
+				"Booking Resource",
 				title=title,
 				slug=f"{prefix}{crane['key']}-{number}",
 				kind="Resource",
@@ -113,7 +113,7 @@ def make(reg, rplan, prefix, zone, currency):
 			people.append(unit.name)
 		event = demo._insert(
 			reg,
-			"Booking Event Type",
+			"Booking Offer",
 			title=crane["title"],
 			slug=prefix + crane["key"],
 			is_published=1,
@@ -131,9 +131,8 @@ def make(reg, rplan, prefix, zone, currency):
 			price=crane["rate"],
 			currency=currency,
 			payment_mode="None",
-			item_doctype="Item",
 			item=code,
-			specialists=[{"specialist": name} for name in people],
+			resources=[{"resource": name} for name in people],
 			translations=[
 				{"language": lang, "field": field, "text": text}
 				for lang, (title, description) in crane["translations"].items()
@@ -151,7 +150,7 @@ def make(reg, rplan, prefix, zone, currency):
 			{"weekday": WEEKDAYS[day], "from_time": start, "to_time": end}
 			for day, (start, end) in sorted(spec["days"].items())
 		],
-		applies_to=[{"scope_type": "Product", "product": events[spec["applies_to"]]}],
+		applies_to=[{"scope_type": "Offer", "offer": events[spec["applies_to"]]}],
 	)
 	frappe.db.commit()
 
