@@ -437,12 +437,8 @@ def before_validate(doc, method=None):
 		if row.item_code not in offers:
 			row.is_bookable = 0
 			continue
-		if not row.get("booking"):
-			frappe.throw(
-				_(orders.rules.MSG_CART_PERIOD).format(row=row.idx, item=row.item_name or row.item_code),
-				title=_("Rental period"),
-			)
 		offer = orders._offer(offers, row)
+		# a line without a period (grid, list, wishlist): "choose the period on the product page"
 		_start, _end, minutes = orders._period(doc, row, offer)
 		row.is_bookable, row.qty = 1, orders._quantity(offer, minutes)
 
