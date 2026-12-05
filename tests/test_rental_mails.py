@@ -4,25 +4,13 @@ total, no promise to the customer, no reschedule button, the calendar file of a 
 from datetime import datetime, timezone
 
 import pytest
+from mail_sample import mail
 from strings import PACKAGE
 
-from foss_booking.notify import content, layout
-from foss_booking.notify.layout_texts import STRINGS
-from foss_booking.notify.sample import sample_mail
+from foss_booking.notify import content, templates
+from foss_booking.notify.wording import STRINGS
 from foss_booking.reports import logic as reports_logic
 from foss_booking.rules import KINDS, LANGUAGES
-
-FIXED = {
-	"business_name": "Acme Studio",
-	"contact_email": "hello@example.com",
-	"footer_text": "Open Monday to Friday",
-	"zone": "Europe/Kyiv",
-	"now": datetime(2027, 2, 26, 12, 0, tzinfo=timezone.utc),
-}
-
-
-def mail(kind, language="en", **extra):
-	return sample_mail(kind, language, **{**FIXED, **extra})
 
 
 def read(path):
@@ -61,45 +49,41 @@ def test_a_rental_summary_says_from_and_until_and_a_request_promises_nothing(lan
 	words = STRINGS[language]["label"]
 	for kind in ("rental_received", "confirmation"):
 		built = mail(kind, language, rental=True)
-		assert f"{words['from']}: " in built.text and f"{words['until']}: " in built.text
-		assert words["when"] + ":" not in built.text  # not a single date and time
-		assert STRINGS[language]["days"].format(n=3) in built.text  # the length in days
+		assert words["from"] in built.rows and words["until"] in built.rows
+		assert words["when"] not in built.rows  # not a single date and time
+		assert STRINGS[language]["days"].format(n=3) in built.rows[words["duration"]]  # the length in days
 		assert (
-			words["total"] not in built.text and words["billed"] not in built.text
+			words["total"] not in built.rows and words["billed"] not in built.rows
 		)  # no price to the customer
 		assert "VAT" not in built.text and "ПДВ" not in built.text and "НДС" not in built.text
 
 
 def test_the_owner_gets_the_hours_the_total_and_a_desk_button_and_the_customer_does_not():
 	owner = mail("owner_rental_new")
-	assert "Billed hours: 77" in owner.text and "Total (without VAT): 539 000 UAH" in owner.text
-	assert "Open in the Desk: https://example.com/app/booking/SAMPLE" in owner.text
-	assert "Until:" in owner.text and "From:" in owner.text
+	assert owner.rows["Billed hours"] == "77" and owner.rows["Total (without VAT)"] == "539\u00a0000 UAH"
+	assert owner.buttons == {"Open in the Desk": "https://example.com/app/booking/SAMPLE"}
+	assert "Until" in owner.rows and "From" in owner.rows
 	assert "Desk" not in mail("rental_received").text
 
 
 def test_a_rental_mail_offers_no_reschedule_and_says_nothing_about_a_policy():
 	rental = mail("confirmation", rental=True)
 	plain = mail("confirmation")
-	assert "Reschedule booking" in plain.text and "You can cancel or reschedule" in plain.text
-	assert "Reschedule booking" not in rental.text and "You can cancel or reschedule" not in rental.text
-	assert (
-		"Cancel booking" in rental.text and "Manage booking" in rental.text
-	)  # the customer can still cancel
-	assert (
-		"Cancel booking" in mail("rental_received").text and "Reschedule" not in mail("rental_received").text
-	)
+	assert "Reschedule booking" in plain.buttons and "You can cancel or reschedule" in plain.text
+	assert "Reschedule booking" not in rental.buttons and "You can cancel or reschedule" not in rental.text
+	assert set(rental.buttons) == {"Manage booking", "Cancel booking"}  # the customer can still cancel
+	assert set(mail("rental_received").buttons) == {"Manage booking", "Cancel booking"}
 
 
 def test_a_declined_request_is_neutral_in_words_and_red_in_tone():
 	built = mail("rental_declined")
-	assert "declined" in built.subject.lower() and "fb-accent-danger" in built.html
-	assert "Manage booking" not in built.text and "confirmed" not in built.text.lower().replace("nothing", "")
+	assert "declined" in built.subject.lower() and templates.indicator("rental_declined") == "red"
+	assert not built.buttons and "confirmed" not in built.text.lower().replace("nothing", "")
 
 
 def test_an_ordinary_booking_summary_is_unchanged():
 	plain = mail("confirmation")
-	assert "Date and time:" in plain.text and "From:" not in plain.text and "Until:" not in plain.text
+	assert "Date and time" in plain.rows and "From" not in plain.rows and "Until" not in plain.rows
 
 
 def test_the_calendar_file_of_a_multi_day_rental_ends_when_the_rental_ends_and_keeps_its_identity():
@@ -175,7 +159,11 @@ def test_the_desk_form_shows_the_billed_hours_of_a_rental_only():
 	)
 	body = read("online_booking/doctype/booking/booking.py")
 	assert 'if mode != "Rental":' in body and "billable_hours(self.duration_minutes, minimum or 1)" in body
-	assert layout.BOOKING_KINDS >= {"rental_received", "rental_declined", "owner_rental_new"}
+	assert not templates.DATA_KINDS & {
+		"rental_received",
+		"rental_declined",
+		"owner_rental_new",
+	}  # with a summary
 
 
 def test_the_reports_and_the_slip_see_a_rental_that_is_on_during_the_range():
@@ -222,15 +210,13 @@ def test_only_a_range_past_the_midnight_shows_the_date_of_its_end():
 
 def test_a_rental_names_its_unit_a_machine_everywhere_and_an_appointment_a_resource():
 	for language, word, old in (
-		("en", "Machine:", "Resource:"),
-		("uk", "Техніка:", "Ресурс:"),
-		("ru", "Техника:", "Ресурс:"),
+		("en", "Machine", "Resource"),
+		("uk", "Техніка", "Ресурс"),
+		("ru", "Техника", "Ресурс"),
 	):
 		rental = mail("rental_received", language, rental=True)
-		assert word in rental.text and old not in rental.text
-	assert (
-		"Resource:" in mail("confirmation", "en").text and "Machine:" not in mail("confirmation", "en").text
-	)
+		assert word in rental.rows and old not in rental.rows
+	assert "Resource" in mail("confirmation", "en").rows and "Machine" not in mail("confirmation", "en").rows
 	assert STRINGS["uk"]["label"]["machine"] == "Техніка" and STRINGS["ru"]["label"]["machine"] == "Техника"
 	macros = read("templates/booking/_macros.html")
 	assert '_("Machine") if view.rental else' in macros  # the result and manage pages

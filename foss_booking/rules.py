@@ -4,15 +4,13 @@ Every check raises `RuleError` with an English message TEMPLATE (a `MSG_*` const
 controllers translate the template with `_()` and format it, so each message is a translatable source string with an
 entry in `translations/uk.csv` and `translations/ru.csv`.
 
-E-mail texts are data typed by the owner and are NEVER rendered with Jinja (`frappe.render_template`): `check_template`
-refuses everything but the documented `{{ name }}` placeholders when a text is saved, and M3 must render a text only with
-`render_text`, which substitutes plain values (HTML-escaped for an HTML body).
+The e-mail texts are Email Template records (`notify/templates.py`): the values of `PLACEHOLDERS` are their context,
+escaped before Frappe renders the template.
 """
 
 import itertools
 import re
 from datetime import date, datetime, time, timedelta
-from html import escape
 
 from foss_booking.design.tokens import has_image_type, is_safe_address, valid_brand_colour
 from foss_booking.engine.tz import load_zone
@@ -44,7 +42,7 @@ PLACEHOLDERS = (
 	"confirm_link",
 	"data_link",
 )
-# Old names of placeholders that texts edited by an owner may still hold; they are filled like the new name.
+# Old names of placeholders that texts edited by an owner may still hold; the mail context fills them like the new name.
 PLACEHOLDER_ALIASES = {"specialist": "resource"}
 OLD_RESERVED_ROUTES = frozenset(
 	"""admin api app assets cart checkout desk error files login logout me method orders private products
@@ -80,7 +78,6 @@ KINDS = (
 	"owner_rental_new",
 	"rental_expired",
 )
-DATA_LINK_KINDS = ("export_link", "erase_link")  # their texts must hold the one-time link
 CUSTOMER_CHOOSES, ROUND_ROBIN, COLLECTIVE = "Customer chooses", "Round robin", "Collective"
 ENGINE_MODES = {CUSTOMER_CHOOSES: "single", ROUND_ROBIN: "round_robin", COLLECTIVE: "collective"}
 
@@ -112,9 +109,6 @@ MSG_SLUG_EMPTY = "Enter the address part (slug); it cannot be made from this tit
 MSG_SLUG_RESERVED = "{slug} is used by the booking pages; choose another address part."
 MSG_NEEDS_ZONE = "Choose the business time zone before the public pages are opened."
 MSG_REMINDER = "A reminder must be a positive number of minutes before the start, and each one only once."
-MSG_DATA_LINK_REQUIRED = "The text of {kind} must contain the placeholder {placeholder}."
-MSG_EMAIL_KIND = "{kind} is not a kind of e-mail text."
-MSG_EMAIL_DUPLICATE = "There is more than one {kind} text for the language {language}."
 MSG_ORIGIN = "{origin} is not a site address like https://example.com."
 MSG_BOOKING_ORDER = "A booking must end after it starts."
 MSG_BLOCKED_RANGE = "The blocked time must contain the booking."
@@ -123,9 +117,6 @@ MSG_DATE = "{date} is not a date."
 MSG_DATE_RANGE = "The date must be between the years {first} and {last}."
 MSG_TOO_BIG = "{field} must not be more than {maximum}."
 MSG_TIME_MINUTES = "A time must be a whole minute, without seconds."
-MSG_TEMPLATE = (
-	"A text may contain only these placeholders in double braces, written like {{{{ name }}}}: {names}."
-)
 MSG_SLUG_CHANGED = "The address part cannot be changed after the first save."
 MSG_ROUTE_EMPTY = "Enter the public address."
 MSG_ROUTE_RESERVED = "{route} is reserved by the site; choose another public address."
@@ -326,50 +317,6 @@ def check_reminders(offsets):
 		raise RuleError(MSG_REMINDER)
 	for value in offsets:
 		check_minutes(MSG_REMINDER_LABEL, value, maximum=MAX_REMINDER_MINUTES)
-
-
-_PLACEHOLDER = re.compile(r"\{\{[ \t]*(" + "|".join((*PLACEHOLDERS, *PLACEHOLDER_ALIASES)) + r")[ \t]*\}\}")
-
-
-def check_template(text):
-	"""A text may hold only the documented placeholders `{{ name }}` and plain text. Everything else that Jinja
-	would act on (`{%`, `{#`, an attribute, a call, a filter, an unknown name, an unclosed tag) is refused, so a
-	stored text can never run code."""
-	rest = _PLACEHOLDER.sub("", text or "")
-	if any(mark in rest for mark in ("{{", "}}", "{%", "%}", "{#", "#}")):
-		raise RuleError(MSG_TEMPLATE, names=", ".join(PLACEHOLDERS))
-
-
-def render_text(text, values, html=False):
-	"""Fill the placeholders of a text that passed `check_template`; the ONLY way the app renders an e-mail text
-	(M3 must use it, never `frappe.render_template`). Values are inserted as plain text in one pass, so a value is
-	never read as a placeholder; with `html=True` they are HTML-escaped. A known placeholder without a value is empty."""
-
-	def fill(match):
-		name = match.group(1)
-		value = str(values.get(PLACEHOLDER_ALIASES.get(name, name)) or "")
-		return escape(value) if html else value
-
-	return _PLACEHOLDER.sub(fill, text or "")
-
-
-def check_email_texts(rows):
-	"""Rows are `(kind, language, subject, body)`: a known kind, a known language, each pair once, and a subject
-	and a body that obey `check_template`."""
-	seen = set()
-	for kind, language, subject, body in rows:
-		if kind not in KINDS:
-			raise RuleError(MSG_EMAIL_KIND, kind=kind)
-		check_languages([language])
-		if (kind, language) in seen:
-			raise RuleError(MSG_EMAIL_DUPLICATE, kind=kind, language=language)
-		seen.add((kind, language))
-		check_template(subject)
-		check_template(body)
-		if kind in DATA_LINK_KINDS and not any(
-			m.group(1) == "data_link" for m in _PLACEHOLDER.finditer(body or "")
-		):
-			raise RuleError(MSG_DATA_LINK_REQUIRED, kind=kind, placeholder="{{ data_link }}")
 
 
 _ORIGIN = re.compile(r"https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?", re.IGNORECASE)

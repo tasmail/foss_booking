@@ -392,6 +392,20 @@ def read_mails(booking):
 	return out
 
 
+def summary(mail):
+	"""The booking summary of a parsed mail (`read_mails`) as `{label: value}`, read from the HTML table of the
+	template (the text part is Frappe's conversion of the HTML)."""
+	import re
+	from html import unescape
+
+	cells = re.findall(
+		r"<td[^>]*>([^<]*)</td>\s*<td[^>]*>\s*<strong[^>]*>(.*?)</strong>", mail["html"], re.DOTALL
+	)
+	return {
+		unescape(label).strip(): unescape(re.sub(r"<[^>]+>", "", value)).strip() for label, value in cells
+	}
+
+
 def queue_count():
 	return frappe.db.count("Email Queue")
 
