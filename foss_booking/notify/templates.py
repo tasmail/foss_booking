@@ -37,6 +37,11 @@ INDICATOR = {  # the colour of the header line of the standard wrapper; every ot
 	"rental_expired": "orange",
 }
 SIGNATURE = "{{ business_name }}"
+HELP = (  # a Jinja comment at the top of a shipped template: not rendered, read by the owner in the editor
+	"{# Values of this mail: booker_name, event_title, start_local, location, resource, business_name, manage_link, "
+	"confirm_link, cancel_link, reschedule_link, data_link, desk_link, summary (label, value, link rows), policy. "
+	"Any other name, a field of the Booking too, is printed as it is written. #}\n"
+)
 _LINK_PLACEHOLDER = re.compile(r"\{\{\s*(manage_link|confirm_link|data_link)\s*\}\}")
 _SUMMARY = (
 	"{% if summary %}\n"
@@ -81,8 +86,8 @@ def buttons(kind, language):
 		return _button("confirm_link", label["confirm"], True, address)
 	if kind == "owner_rental_new":
 		return _button("desk_link", label["desk"], True, address)
-	if kind in DATA_KINDS:
-		return _button("data_link", label["export" if kind == "export_link" else "erase"], True, address)
+	if kind in DATA_KINDS:  # the shipped text already shows the address of a data mail
+		return _button("data_link", label["export" if kind == "export_link" else "erase"], True)
 	if kind in MANAGE_KINDS:
 		return (
 			_button("manage_link", label["manage"], True, address)
@@ -117,7 +122,7 @@ def build(kind, language, subject, body):
 	signature = ""
 	if text.endswith("\n\n" + SIGNATURE):
 		text, signature = text[: -len(SIGNATURE)].rstrip(), f"<p>{SIGNATURE}</p>\n"
-	blocks = [text_to_html(text)]
+	blocks = [HELP, text_to_html(text)]
 	if kind not in DATA_KINDS:
 		blocks.append(_SUMMARY)
 	blocks.append(buttons(kind, language))
@@ -191,10 +196,16 @@ def render(subject, body, context, render_template):
 	return clean_line(render_template(subject, safe)), render_template(body, safe)
 
 
-def render_mail(kind, language, template, context, render_template):
-	"""`(subject, html)` of a mail from its template `(subject, body)`. The one-time link is the whole point of a data
-	mail: an edited text that lost it is replaced by the shipped one."""
-	subject, html = render(*template, context, render_template)
+def render_mail(kind, language, template, context, render_template, on_error=None):
+	"""`(subject, html)` of a mail from its template `(subject, body)`. An edited template that fails to render is
+	replaced by the shipped one (`on_error` is called with the exception, to log it), so the customer still gets the
+	mail; so is a data mail whose edited text lost its one-time link (the whole point of that mail)."""
+	try:
+		subject, html = render(*template, context, render_template)
+	except Exception as error:  # noqa: BLE001 - an owner's template must not cost the customer the mail
+		if on_error:
+			on_error(error)
+		return render(*default_template(kind, language), context, render_template)
 	link = context.get("data_link")
 	if kind in DATA_KINDS and link and escaped(link) not in html:
 		subject, html = render(*default_template(kind, language), context, render_template)

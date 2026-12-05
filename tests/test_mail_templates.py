@@ -258,12 +258,37 @@ def test_the_footer_of_the_pages_falls_back_to_the_default_language():
 
 def test_the_address_of_the_main_button_is_also_text_for_the_plain_part():
 	"""Frappe derives the text part from the HTML and keeps only the words of a link: the address is shown as text."""
-	for kind, variable in (
-		("confirm_link", "confirm_link"),
-		("confirmation", "manage_link"),
-		("export_link", "data_link"),
-	):
+	for kind, variable in (("confirm_link", "confirm_link"), ("confirmation", "manage_link")):
 		_subject, html = sample_mail(kind, "uk")
 		link = sample_context(kind, "uk")[variable].replace("&", "&amp;")
 		assert f"Якщо кнопка не працює, відкрийте цю адресу: {link}</p>" in html, kind
 	assert mail("cancelled").html.count('text-muted">If the button') == 0
+
+
+def test_a_data_mail_shows_its_link_as_text_once_and_has_its_button():
+	built = mail("export_link")
+	link = sample_context("export_link", "en")["data_link"]
+	assert "If the button" not in built.html and built.buttons == {"Download my data": link}
+	assert built.text.count(link) == 1  # the sentence of the shipped text; the button's address is not text
+
+
+def test_a_template_that_fails_to_render_is_replaced_by_the_shipped_one_and_reported():
+	errors = []
+	broken = ("Mine", "<p>{{ manage_link.nope() }}</p>")
+	subject, html = sample_mail("confirmation", "en", template=broken, on_error=errors.append)
+	assert subject == TEXTS["en"]["confirmation"][0] and "Manage booking" in html
+	assert len(errors) == 1
+	assert (
+		sample_mail("confirmation", "en", template=broken)[0] == subject
+	)  # no reporter: still the shipped mail
+
+
+def test_every_shipped_template_names_its_values_in_a_comment_that_is_not_rendered():
+	for _name, _subject, html in templates.missing_templates([]):
+		assert html.startswith(templates.HELP)
+		for name in ("booker_name", "manage_link", "summary", "policy"):
+			assert name in templates.HELP
+	assert (
+		"{#" not in sample_mail("confirmation", "en")[1]
+		and "Values of this mail" not in sample_mail("reminder")[1]
+	)

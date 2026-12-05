@@ -13,6 +13,9 @@ frappe.ui.form.on("Booking Settings", {
 		}
 		if (frappe.user.has_role("Booking Manager") || frappe.user.has_role("System Manager")) {
 			frm.add_custom_button(__("Preview slots"), () => preview_slots(frm));
+		}
+		if (frappe.model.can_write("Email Template")) {
+			// the mail texts are standard Email Templates: written by who may write them (a System Manager)
 			frm.add_custom_button(__("E-mail templates"), () =>
 				frappe.set_route("List", "Email Template", { name: ["like", "Booking: %"] })
 			);

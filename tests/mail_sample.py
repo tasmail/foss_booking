@@ -79,11 +79,16 @@ def sample_context(kind, language, *, rental=False, booker=None, token="preview"
 	)
 
 
-def sample_mail(kind, language="en", template=None, **extra):
+def sample_mail(kind, language="en", template=None, on_error=None, **extra):
 	"""`(subject, html)` of the shipped template of `kind` (or `template`) for the sample context."""
 	context = sample_context(kind, language, **extra)
 	return templates.render_mail(
-		kind, language, template or templates.default_template(kind, language), context, render_template
+		kind,
+		language,
+		template or templates.default_template(kind, language),
+		context,
+		render_template,
+		on_error=on_error,
 	)
 
 

@@ -1027,9 +1027,7 @@ def scenario_zp():
 		with as_user(manager):
 			slip = frappe.get_print("Booking", b5, print_format="Booking Confirmation Slip")
 			day = frappe.get_print("Booking", b5, print_format="Booking Day List")
-		body = slip[
-			slip.index('<div class="fb-slip">') : slip.index("<script>")
-		]  # Frappe adds a comment with the user
+		body = slip[slip.index("<h2>") : slip.index("<script>")]  # Frappe adds a comment with the user
 		R.check(
 			"zp the slip: customer language (uk), safe fields, both zones; no token, no hash, no staff note, no e-mail, no phone",
 			"Підтвердження запису" in body
@@ -1051,8 +1049,34 @@ def scenario_zp():
 			and "ZZ r6" not in day
 			and "Sunday, 28 March 2027" in day
 			and "ZZ anna" in day,
-			day[day.index('<div class="fb-day">') : day.index("<script>")],
+			day[day.index("<h2>") : day.index("<script>")],
 		)
+		# both formats print the site's Letter Head and its footer (no own header of the app)
+		head = "ZZ PR3 Letter Head"
+		if not frappe.db.exists("Letter Head", head):
+			insert(
+				"Letter Head",
+				letter_head_name=head,
+				source="HTML",
+				content="<div>ZZ LETTER HEAD TEXT</div>",
+				footer_source="HTML",
+				footer="<div>ZZ LETTER FOOTER TEXT</div>",
+			)
+			frappe.db.commit()
+		try:
+			with as_user(manager):
+				printed = [
+					frappe.get_print("Booking", b5, print_format=fmt, letterhead=head)
+					for fmt in ("Booking Confirmation Slip", "Booking Day List")
+				]
+			R.check(
+				"zp the slip and the day list print the Letter Head and its footer, with no own style block",
+				all("ZZ LETTER HEAD TEXT" in out and "ZZ LETTER FOOTER TEXT" in out for out in printed)
+				and all("fb-slip" not in out and "fb-day" not in out for out in printed),
+			)
+		finally:
+			frappe.delete_doc("Letter Head", head, force=True, ignore_permissions=True)
+			frappe.db.commit()
 		with as_user(anna_user):
 			mine = frappe.get_print("Booking", b5, print_format="Booking Day List")
 			R.check("zp a resource prints the list of their own bookings", "ZZ r5" in mine)

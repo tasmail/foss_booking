@@ -25,6 +25,7 @@ else none (the sender is the default outgoing Email Account).
 
 import hashlib
 import inspect
+import logging
 from datetime import datetime, timezone
 from html import escape
 
@@ -35,6 +36,18 @@ from foss_booking.notify import content, templates, wording
 from foss_booking.rules import KINDS
 
 UTC = timezone.utc
+
+
+class _WrapStyleKnown(logging.Filter):
+	"""Frappe inlines the mail style sheet with premailer, whose CSS parser (cssutils) does not know the two wrap
+	properties of the address line under the main button and warns on every mail: drop only that warning."""
+
+	def filter(self, record):
+		text = record.getMessage()
+		return not ("Unknown Property name" in text and ("word-break" in text or "overflow-wrap" in text))
+
+
+logging.getLogger("CSSUTILS").addFilter(_WrapStyleKnown())
 ICS_NAME = "invite.ics"
 
 
@@ -120,12 +133,24 @@ def _template(kind, language):
 	if not frappe.db.exists("Email Template", name):
 		return templates.default_template(kind, language)
 	doc = frappe.get_cached_doc("Email Template", name)
-	return doc.subject, (doc.response_html if doc.use_html else doc.response) or ""
+	body = doc.response_html if doc.use_html or not doc.response else doc.response
+	if not (body or "").strip() or not (doc.subject or "").strip():  # an emptied record: the shipped text
+		return templates.default_template(kind, language)
+	return doc.subject, body
 
 
 def render(kind, language, context):
 	"""`(subject, html)` of a kind rendered with `context` (`templates.context`)."""
-	return templates.render_mail(kind, language, _template(kind, language), context, frappe.render_template)
+
+	def log(error):
+		frappe.log_error(
+			title="Booking: e-mail template failed, the shipped text was sent",
+			message=f"{templates.template_name(kind, language)}\n{error!r}",
+		)
+
+	return templates.render_mail(
+		kind, language, _template(kind, language), context, frappe.render_template, on_error=log
+	)
 
 
 def _queue(recipient, kind, subject, html, reference, reply_to, ics, live_link):
