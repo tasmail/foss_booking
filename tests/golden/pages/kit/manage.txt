@@ -1,0 +1,17 @@
+meta robots: noindex, nofollow
+meta robots: noindex, nofollow
+meta referrer: no-referrer
+link stylesheet: /assets/frappe/dist/css/website.bundle.css
+link stylesheet: /assets/website_kit/css/wk.css
+link stylesheet: /files/wk-theme.css
+link stylesheet: /assets/foss_booking/css/booking.css
+header.wk-header
+nav.wk-header__nav
+nav.wk-header__nav
+main.container
+div.fb.fb-shell
+h1
+footer.wk-footer
+script: /assets/frappe/dist/js/frappe-web.bundle.js
+script: /assets/foss_booking/js/booking.js
+h1: 1
