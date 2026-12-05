@@ -299,11 +299,12 @@ def _rental_checks(R, demo, service):
 		(units, scope),
 	)
 	R.check(
-		"da the price list setting points to the Demo rental list while it was empty, the Item Group and list are registered",
-		(
-			frappe.db.get_single_value("Booking Settings", "rental_price_list") == "Demo rental"
-			if demo.registry()["before"].get("rental_price_list") == ""
-			else True
+		"da the price list setting points to the Demo rental list while it was empty (a set one stays), the Item Group and list are registered",
+		frappe.db.get_single_value("Booking Settings", "rental_price_list")
+		== (
+			"Demo rental"
+			if not demo.registry()["before"].get("rental_price_list")
+			else demo.registry()["before"]["rental_price_list"]
 		)
 		and "Website Item" in names
 		and "Item Price" in names

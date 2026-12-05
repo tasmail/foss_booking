@@ -17,7 +17,7 @@ LANGUAGES = ("uk", "ru", "en")
 MSG_EXISTS = (
 	"A service, a specialist or a schedule named {name} already exists. The demo data was not created."
 )
-MSG_IN_USE = "Real bookings use the demo services or specialists. The demo data was not removed."
+MSG_IN_USE = "Real bookings or orders use the demo services, specialists or rental products. The demo data was not removed."
 MARK = "[foss_booking:demo]"  # the staff note of every demo booking
 REGISTRY = "foss_booking_demo"
 ZONE = "Europe/Kyiv"

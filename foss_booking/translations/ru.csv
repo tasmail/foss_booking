@@ -608,7 +608,7 @@ Your bookings,Ваши записи
 Ask for a new link,Запросить новую ссылку
 "Create a small demo business with services, specialists and sample bookings? It sends no mail.","Создать небольшой демонстрационный бизнес с услугами, специалистами и образцами записей? Письма не отправляются."
 Create demo data,Создать демонстрационные данные
-"Delete all demo data? The demo bookings, services and specialists are removed and the settings are put back.","Удалить все демонстрационные данные? Демонстрационные записи, услуги и специалисты будут удалены, а настройки возвращены."
+"Delete all demo data? The demo bookings, services, specialists and rental products are removed and the settings are put back. It is refused while a real booking or order uses them.","Удалить все демонстрационные данные? Демонстрационные записи, услуги, специалисты и товары для аренды будут удалены, а настройки возвращены. Это отклоняется, пока их использует реальная запись или заказ."
 Demo data,Демонстрационные данные
 Demo data created.,Демонстрационные данные созданы.
 Demo data removed.,Демонстрационные данные удалены.
@@ -624,9 +624,9 @@ Booked (min),Занято (мин)
 Free (min),Свободно (мин)
 Duration (min),Длительность (мин)
 "A service, a specialist or a schedule named {name} already exists. The demo data was not created.","Услуга, специалист или расписание с названием {name} уже существует. Демо-данные не созданы."
-Real bookings use the demo services or specialists. The demo data was not removed.,Реальные записи используют демо-услуги или специалистов. Демо-данные не удалены.
+"Real bookings or orders use the demo services, specialists or rental products. The demo data was not removed.","Реальные записи или заказы используют демо-услуги, специалистов или товары для аренды. Демо-данные не удалены."
 The confirmation was not understood.,Подтверждение не распознано.
-"This site already has real bookings. Creating the demo data on a live site overwrites the public settings (business name, brand colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until you remove it. The real bookings stay as they are. Create it anyway?","На этом сайте уже есть реальные записи. Создание демо-данных на рабочем сайте перезаписывает публичные настройки (название бизнеса, цвет бренда, текст согласия, подвал, контактную почту, язык по умолчанию) и публикует три услуги, доступные для записи, пока вы их не удалите. Реальные записи не меняются. Всё равно создать?"
+"This site already has real bookings. Creating the demo data on a live site overwrites the public settings (business name, brand colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until you remove it. When ERPNext and Webshop are installed, it also publishes three rental services and three shop products with prices. The real bookings stay as they are. Create it anyway?","На этом сайте уже есть реальные записи. Создание демо-данных на рабочем сайте перезаписывает публичные настройки (название бизнеса, цвет бренда, текст согласия, подвал, контактную почту, язык по умолчанию) и публикует три услуги, доступные для записи, пока вы их не удалите. Если установлены ERPNext и Webshop, также публикуются три услуги аренды и три товара в магазине с ценами. Реальные записи не меняются. Всё равно создать?"
 The number the customer sees on the booking page and in the mails.,"Номер, который клиент видит на странице записи и в письмах."
 Only a cancelled or completed booking can be deleted.,Удалить можно только отменённую или выполненную запись.
 Reschedule booking,Перенести запись
