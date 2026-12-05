@@ -110,11 +110,6 @@ def negotiate_language(query, site, accept, offered, default):
 	return default if default in offered else offered[0]
 
 
-def clean_theme(value):
-	"""`light` or `dark`; `auto`, empty and anything else is no theme (the page follows the visitor's scheme)."""
-	return value if value in ("light", "dark") else ""
-
-
 def split_text(text, limit=280):
 	"""`(head, rest)` of a long text cut at a word end: the head is shown, the rest sits behind a "more" toggle."""
 	text = str(text or "").strip()

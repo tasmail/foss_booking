@@ -148,7 +148,7 @@ def render_page(page, chrome):
 def _service_context(event, lang, embed, params, values=None, error="", errors=None, result=None):
 	"""The context of a service page; the picker is for the visitor's zone, the month and the day asked."""
 	s = service.settings()
-	query = {"lang": lang, "theme": logic.clean_theme(params.get("theme"))}
+	query = {"lang": lang}
 	resources = service.resources(event, lang)
 	choose = event.assignment == "Customer chooses" and len(resources) > 1
 	chosen = (
@@ -200,7 +200,7 @@ def _service_context(event, lang, embed, params, values=None, error="", errors=N
 			"questions": service.questions(event, lang),
 			"consent": service.consent(lang),
 			"form": values or {},
-			"filter_state": {k: v for k, v in {"lang": lang, "theme": query["theme"]}.items() if v},
+			"filter_state": {"lang": lang},
 			"post_state": {
 				"slug": event.name,
 				"lang": lang,
@@ -208,7 +208,6 @@ def _service_context(event, lang, embed, params, values=None, error="", errors=N
 				"month": picker["month"],
 				"day": picker["day"],
 				**({"resource": chosen} if chosen else {}),
-				**({"theme": query["theme"]} if query["theme"] else {}),
 			},
 		},
 		"page": {"error": error},
@@ -219,7 +218,6 @@ def _rental_context(event, lang, embed, params, values=None, error="", errors=No
 	"""The context of a rental page: the product, the rate, the form for the interval (checked again here when it was
 	sent with `Check`), and the details form. Same shape as `_service_context`."""
 	s = service.settings()
-	query = {"lang": lang, "theme": logic.clean_theme(params.get("theme"))}
 	resources = service.resources(event, lang)
 	choose = event.assignment == "Customer chooses" and len(resources) > 1
 	chosen = (
@@ -261,12 +259,11 @@ def _rental_context(event, lang, embed, params, values=None, error="", errors=No
 			"questions": service.questions(event, lang),
 			"consent": service.consent(lang),
 			"form": values or {},
-			"filter_state": {k: v for k, v in {"lang": lang, "theme": query["theme"]}.items() if v},
+			"filter_state": {"lang": lang},
 			"post_state": {
 				"slug": event.name,
 				"lang": lang,
 				"ts": service.form_stamp(event.name),
-				**({"theme": query["theme"]} if query["theme"] else {}),
 			},
 		},
 		"page": {"error": error},
@@ -275,12 +272,11 @@ def _rental_context(event, lang, embed, params, values=None, error="", errors=No
 
 def route_list(params, lang, embed=False):
 	"""The list of services. The framed variant (`/<route>/embed`) is never indexed, and every link inside it stays
-	in the frame: it points to `/<route>/embed/<slug>` (with the theme) and opens in the frame itself."""
+	in the frame: it points to `/<route>/embed/<slug>` and opens in the frame itself."""
 	rows = service.services(lang)
 	prefix = f"/{service.route()}" + ("/embed" if embed else "")
-	theme = f"&theme={params['theme']}" if embed and params.get("theme") else ""
 	for row in rows:
-		row["href"] = f"{prefix}/{row['slug']}?lang={lang}{theme}"
+		row["href"] = f"{prefix}/{row['slug']}?lang={lang}"
 	indexable = bool(service.settings().allow_indexing) and not embed
 	chrome = _chrome(
 		lang,
@@ -372,8 +368,6 @@ def route_service(slug, params, lang, embed, post):
 			}
 			if params.get("tz"):
 				query["tz"] = params["tz"]
-			if logic.clean_theme(params.get("theme")):
-				query["theme"] = params["theme"]
 			return Response(status=303, headers={"Location": f"{path}?{urlencode(query)}"}), None
 	elif params.get("done"):
 		checked = logic.check_done(service.secret(), params.get("done"), slug)
@@ -612,8 +606,12 @@ def _data_page(lang, path, step, answer=""):
 	return page, chrome
 
 
-def _error_page(lang, status, message, code="", back="", label=""):
-	chrome = _chrome(lang, logic.TOKEN, False, _("Something went wrong"), path="/" + service.route())
+def _error_page(lang, status, message, code="", back="", label="", embed=False):
+	"""The neutral error page: on the site shell, or inside the embed document for a path of the embed (a frame of
+	another site could not show the shell page: it may only be framed by this site)."""
+	chrome = _chrome(lang, logic.TOKEN, embed, _("Something went wrong"), path="/" + service.route())
+	if embed and not back:
+		back, label = f"/{service.route()}/embed?lang={lang}", _("Back to the booking page")
 	page = Page(
 		"booking/error.html",
 		status=status,
@@ -663,7 +661,6 @@ def dispatch(path):
 	post = method == "POST"
 	params = _params()
 	embed = name in ("embed", "embed_list")
-	params["theme"] = logic.clean_theme(params.get("theme"))
 	lang = service.request_language(explicit_language(params), use_site=not embed)
 	if name in ("list", "embed_list"):
 		return route_list(params, lang, embed)
@@ -700,14 +697,24 @@ class BookingPageRenderer(BaseTemplatePage):
 			frappe.log_error(title="Booking: public page failed")
 			frappe.db.commit()
 			failure = (500, _("The booking system could not answer. Please try again in a moment."), "")
-		return self._respond(*_error_page(service.request_language(explicit_language(_params())), *failure))
+		lang = service.request_language(explicit_language(_params()))
+		return self._respond(*_error_page(lang, *failure, embed=self._is_embed()))
+
+	def _is_embed(self):
+		found = logic.match_route(self.path[len(service.route()) :].strip("/"))
+		return bool(found) and found[0] in ("embed", "embed_list")
 
 	def _respond(self, result, chrome):
 		if isinstance(result, Response):
 			return self._seal(result)
 		body, head = render_page(result, chrome)
 		headers = logic.response_headers(result.kind, chrome["origins"], result.indexable)
-		if chrome["embed"]:
+		if chrome[
+			"embed"
+		]:  # also an error inside the embed: the frame rule of the embed, never stored if a token page
+			headers = logic.response_headers(logic.EMBED, chrome["origins"])
+			if result.kind == logic.TOKEN:
+				headers["Cache-Control"] = "no-store"
 			html = jinja().get_template("booking/embed.html").render(**chrome, fb_html=body)
 			response = self.build_response(html, result.status, headers)
 			frappe.local.cookie_manager.cookies.clear()  # a page framed by another site needs no cookie
@@ -727,6 +734,8 @@ class BookingPageRenderer(BaseTemplatePage):
 				"fb_head": head,
 				"fb_css_url": chrome["css_url"],
 				"fb_js_url": chrome["js_url"],
+				# the robots tag goes in Frappe's meta tags, so a site-wide one (the kit's) does not add a second
+				"metatags": {"robots": chrome["robots"]},
 			}
 		)
 		self.template_path = SHELL

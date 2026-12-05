@@ -49,7 +49,7 @@ def test_the_website_cache_is_cleared_only_when_the_link_changes(frappe, monkeyp
 	from foss_booking import install
 
 	menu = []
-	monkeypatch.setattr(install, "sync_menu_entry", lambda *args: menu.append(args))
+	monkeypatch.setattr(install, "sync_menu_from_settings", lambda: menu.append(1))
 	doc = BookingSettings(enabled=1, public_route="reserve", _before=BookingSettings(public_route="/book/"))
 	doc.on_update()
 	assert not calls and not menu
@@ -60,7 +60,7 @@ def test_the_website_cache_is_cleared_only_when_the_link_changes(frappe, monkeyp
 	doc._changed = {"contact_email": True, "business_name": True}  # unrelated fields: no new clear
 	doc.on_update()
 	assert len(calls) == 3
-	assert menu == [(1, "reserve", "book")] * 2  # the menu entry follows the switch and the route only
+	assert menu == [1, 1]  # the menu entry follows the switch and the route only
 
 
 def test_a_fresh_install_turns_the_lead_on_only_with_erpnext(frappe, monkeypatch):

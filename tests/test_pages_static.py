@@ -278,19 +278,10 @@ def test_the_route_of_the_pages_cannot_take_a_page_the_site_already_has():
 	check_route("reserve")
 
 
-def test_the_theme_and_the_text_helpers():
+def test_the_text_helpers():
 	from foss_booking.notify import content
 	from foss_booking.pages import logic
 
-	assert [logic.clean_theme(v) for v in ("light", "dark", "auto", "", None, '"><x>', "LIGHT")] == [
-		"light",
-		"dark",
-		"",
-		"",
-		"",
-		"",
-		"",
-	]
 	assert logic.split_text("short") == ("short", "") and logic.split_text("", 10) == ("", "")
 	head, rest = logic.split_text("word " * 100, 60)
 	assert (
@@ -446,5 +437,23 @@ def test_the_shell_is_one_small_child_of_web_html_and_the_body_a_div_root():
 def test_the_script_works_inside_its_root_and_sends_the_session_token():
 	script = read(PUBLIC / "js" / "booking.js")
 	assert 'document.querySelector("[data-fb-root]")' in script and "document.body" not in script
+	assert (
+		script.count("document.querySelector") == 1 and "getElementById" not in script
+	)  # all else inside the root
 	assert '"X-Frappe-CSRF-Token"' in script and script.count("headers: headers()") == 3
 	assert 'field.name = "csrf_token"' in script and script.count("csrfFields();") >= 3
+
+
+def test_the_patch_drops_the_stored_look_values(frappe):
+	from foss_booking.patches import drop_look_fields
+
+	calls = []
+	frappe.db.delete = lambda doctype, filters: calls.append((doctype, filters))
+	try:
+		drop_look_fields.execute()
+	finally:
+		del frappe.db.delete
+	assert calls == [("Singles", {"doctype": "Booking Settings", "field": ("in", drop_look_fields.FIELDS)})]
+	assert "foss_booking.patches.drop_look_fields" in read(strings.PACKAGE / "patches.txt")
+	meta = json.loads(read(strings.PACKAGE / "online_booking/doctype/booking_settings/booking_settings.json"))
+	assert not {f["fieldname"] for f in meta["fields"]} & set(drop_look_fields.FIELDS)

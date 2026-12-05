@@ -247,15 +247,6 @@ def test_the_policy_line_from_the_cutoffs(cancel, move, expected):
 	assert wording.policy_line("en", cancel, move) == expected
 
 
-def test_the_footer_of_the_pages_falls_back_to_the_default_language():
-	from foss_booking.notify import content
-
-	texts = {"uk": "Графік роботи", "en": " Open  daily "}
-	assert content.pick_footer(texts, "uk", "en") == "Графік роботи"
-	assert content.pick_footer(texts, "ru", "en") == "Open daily"
-	assert content.pick_footer({}, "en", "en") == ""
-
-
 def test_the_address_of_the_main_button_is_also_text_for_the_plain_part():
 	"""Frappe derives the text part from the HTML and keeps only the words of a link: the address is shown as text."""
 	for kind, variable in (("confirm_link", "confirm_link"), ("confirmation", "manage_link")):

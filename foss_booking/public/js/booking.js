@@ -8,15 +8,15 @@
 	var root = document.documentElement;
 	root.classList.add("fb-js");
 
-	var T = {};
-	try {
-		T = JSON.parse(document.getElementById("fb-i18n").textContent);
-	} catch (error) {
-		T = {};
-	}
 	var shell = document.querySelector("[data-fb-root]");
 	if (!shell) {
 		return;
+	}
+	var T = {};
+	try {
+		T = JSON.parse(shell.querySelector("#fb-i18n").textContent);
+	} catch (error) {
+		T = {};
 	}
 	var api = shell.getAttribute("data-fb-api") || "";
 	var embedded = shell.classList.contains("fb-embed");
@@ -52,7 +52,7 @@
 	}
 
 	function say(text) {
-		var region = document.getElementById("fb-status");
+		var region = shell.querySelector("#fb-status");
 		if (region) {
 			region.textContent = text || "";
 		}
@@ -94,7 +94,7 @@
 	}
 
 	function tokenForms() {
-		var form = document.querySelector("[data-fb-token-form]");
+		var form = shell.querySelector("[data-fb-token-form]");
 		if (!form) {
 			return;
 		}
@@ -102,7 +102,7 @@
 		if (!data.id) {
 			return;
 		}
-		var number = document.querySelector("[data-fb-newlink-id]");
+		var number = shell.querySelector("[data-fb-newlink-id]");
 		if (number && !number.value) {
 			number.value = data.id;
 		}
@@ -113,7 +113,7 @@
 		form.querySelector("[data-fb-token]").value = data.t;
 		form.querySelector("[data-fb-do]").value = data.do || "";
 		form.hidden = false;
-		Array.prototype.forEach.call(document.querySelectorAll("[data-fb-nolink]"), function (node) {
+		Array.prototype.forEach.call(shell.querySelectorAll("[data-fb-nolink]"), function (node) {
 			node.hidden = true;
 		});
 		if (form.hasAttribute("data-fb-auto")) {
@@ -124,12 +124,12 @@
 	/* --- the picker ------------------------------------------------------------------------------------------------ */
 
 	function picker() {
-		return document.querySelector("[data-fb-picker]");
+		return shell.querySelector("[data-fb-picker]");
 	}
 
 	function currentParams(extra) {
 		var box = picker();
-		var filter = document.querySelector("[data-fb-filter]");
+		var filter = shell.querySelector("[data-fb-filter]");
 		var values = {
 			slug: box.getAttribute("data-slug"),
 			lang: box.getAttribute("data-lang"),
@@ -151,11 +151,11 @@
 
 	/* one tab stop in the calendar (the selected day, else the first); the arrow keys move inside it */
 	function roving(active) {
-		var days = Array.prototype.slice.call(document.querySelectorAll(".fb-day[data-fb-day]"));
+		var days = Array.prototype.slice.call(shell.querySelectorAll(".fb-day[data-fb-day]"));
 		if (!days.length) {
 			return;
 		}
-		var keep = active || document.querySelector(".fb-day.is-selected") || days[0];
+		var keep = active || shell.querySelector(".fb-day.is-selected") || days[0];
 		days.forEach(function (link) {
 			link.setAttribute("tabindex", link === keep ? "0" : "-1");
 		});
@@ -168,11 +168,11 @@
 		var fresh = holder.firstElementChild;
 		box.parentNode.replaceChild(fresh, box);
 		csrfFields();
-		var zone = document.querySelector("[data-fb-tz-field]");
+		var zone = shell.querySelector("[data-fb-tz-field]");
 		if (zone) {
 			zone.value = fresh.getAttribute("data-tz");
 		}
-		var select = document.querySelector("[data-fb-tz]");
+		var select = shell.querySelector("[data-fb-tz]");
 		if (select) {  // the select follows the name the server settled on (a renamed zone, or one not in the short list)
 			var wanted = fresh.getAttribute("data-tz");
 			var have = Array.prototype.filter.call(select.options, function (option) {
@@ -194,7 +194,7 @@
 				}
 			});
 		}
-		var wrap = document.querySelector("[data-fb-book-wrap]");
+		var wrap = shell.querySelector("[data-fb-book-wrap]");
 		if (wrap) {
 			wrap.hidden = !fresh.querySelector(".fb-slot");
 		}
@@ -268,7 +268,7 @@
 			return;
 		}
 		if (event.key === "PageUp" || event.key === "PageDown") {
-			var month = document.querySelector('.fb-nav[data-fb-dir="' + (event.key === "PageUp" ? "prev" : "next") + '"]');
+			var month = shell.querySelector('.fb-nav[data-fb-dir="' + (event.key === "PageUp" ? "prev" : "next") + '"]');
 			if (month) {
 				event.preventDefault();
 				month.click();
@@ -276,7 +276,7 @@
 			return;
 		}
 		var steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
-		var cells = Array.prototype.slice.call(document.querySelectorAll(".fb-grid td"));
+		var cells = Array.prototype.slice.call(shell.querySelectorAll(".fb-grid td"));
 		var here = cells.indexOf(day.parentNode);
 		var found = null;
 		if (event.key in steps) {
@@ -287,7 +287,7 @@
 				}
 			}
 		} else if (event.key === "Home" || event.key === "End") {
-			var days = Array.prototype.slice.call(document.querySelectorAll(".fb-day[data-fb-day]"));
+			var days = Array.prototype.slice.call(shell.querySelectorAll(".fb-day[data-fb-day]"));
 			found = event.key === "Home" ? days[0] : days[days.length - 1];
 		} else {
 			return;
@@ -300,7 +300,7 @@
 	});
 
 	function detectZone() {
-		var select = document.querySelector("[data-fb-tz]");
+		var select = shell.querySelector("[data-fb-tz]");
 		if (!select || /(^|&|\?)tz=/.test(window.location.search)) {
 			return;
 		}
@@ -330,7 +330,7 @@
 	/* --- the booking form -------------------------------------------------------------------------------------------- */
 
 	function bookForm() {
-		var form = document.querySelector("[data-fb-book]");
+		var form = shell.querySelector("[data-fb-book]");
 		if (!form) {
 			return;
 		}
@@ -340,7 +340,7 @@
 		function clearErrors() {
 			errorBox.hidden = true;
 			errorBox.textContent = "";
-			Array.prototype.forEach.call(document.querySelectorAll(".fb-err[data-js]"), function (node) {
+			Array.prototype.forEach.call(shell.querySelectorAll(".fb-err[data-js]"), function (node) {
 				node.parentNode.removeChild(node);
 			});
 			Array.prototype.forEach.call(form.querySelectorAll("[aria-invalid]"), function (node) {
@@ -380,8 +380,8 @@
 					first = first || field;
 				}
 			});
-			if (!document.querySelector("input[name=start]:checked")) {
-				var slots = document.querySelector("[data-fb-slots-live]");
+			if (!shell.querySelector("input[name=start]:checked")) {
+				var slots = shell.querySelector("[data-fb-slots-live]");
 				if (slots) {
 					var note = document.createElement("p");
 					note.className = "fb-err";
@@ -389,7 +389,7 @@
 					note.id = "fb-err-start";
 					note.textContent = T.v_slot;
 					slots.appendChild(note);
-					var radio = document.querySelector("input[name=start]");
+					var radio = shell.querySelector("input[name=start]");
 					if (radio) {
 						radio.setAttribute("aria-describedby", "fb-err-start");
 						radio.setAttribute("aria-invalid", "true");
@@ -441,7 +441,7 @@
 				})
 				.then(function (result) {
 					if (result.ok && result.data.html) {
-						var flow = document.querySelector("[data-fb-flow]");
+						var flow = shell.querySelector("[data-fb-flow]");
 						flow.innerHTML = result.data.html;
 						csrfFields();
 						var shown = flow.querySelector("[data-fb-result]");
@@ -469,7 +469,7 @@
 	/* --- a rental: the interval fields are copied into the details form and the quote is asked for ------------------ */
 
 	function rentalForm() {
-		var root = document.querySelector("[data-fb-rental]");
+		var root = shell.querySelector("[data-fb-rental]");
 		if (!root || !window.fetch) {
 			return;
 		}

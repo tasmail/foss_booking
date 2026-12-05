@@ -426,7 +426,6 @@ The note the booker typed. It is exported to the booker on request and erased wi
 3 to 8 days,От 3 до 8 дней
 31 days or more,31 день и больше
 8 to 31 days,От 8 до 31 дня
-A public image: it is shown in the header of every e-mail.,Публичное изображение: оно показывается в шапке каждого письма.
 Average (days),Среднее (дней)
 Booking Confirmation Slip,Подтверждение записи (талон)
 Booking Day List,Список записей дня
@@ -439,14 +438,12 @@ Bookings by Service,Записи по услугам
 Bookings by Resource,Записи по ресурсам
 Bookings per Day,Записи по дням
 Bookings today,Записи на сегодня
-Brand colour,Цвет бренда
 Cancellations and No-shows,Отмены и неявки
 Choose a range of at most {days} days.,Выберите период не длиннее {days} дней.
 Choose the business time zone in Booking Settings first.,Сначала выберите часовой пояс бизнеса в настройках записи.
 Created ({0}),Создано ({0})
 Date and time,Дата и время
 Day list,Записи на день
-Design,Дизайн
 Free (minutes),Свободно (минут)
 From date,С даты
 Group by,Группировать по
@@ -456,7 +453,6 @@ Lead time (days),Заблаговременность (дней)
 Less than 1 day,Меньше 1 дня
 Load (%),Загрузка (%)
 Load by Resource,Загрузка ресурсов
-Logo,Логотип
 Median (days),Медиана (дней)
 Needs Attention,Требует внимания
 No-show rate (%),Доля неявок (%)
@@ -469,7 +465,6 @@ Shortcuts,Ярлыки
 Start ({0}),Начало ({0})
 The ERPNext link failed,Не удалось связать с ERPNext
 The e-mail was not sent,Письмо не отправлено
-The logo must be a public image: an address starting with https:// or a file of this site.,Логотип должен быть публичным изображением: адрес на https:// или файл этого сайта.
 The time zone rules changed,Изменились правила часового пояса
 Time in your zone,Время в вашем поясе
 To date,До даты
@@ -479,13 +474,6 @@ Upcoming 7 days,Ближайшие 7 дней
 Upcoming Day List,Записи на день
 You are not allowed to print this booking.,Вам не разрешено печатать эту запись.
 You are not allowed to read the booking reports.,Вам не разрешено читать отчёты записи.
-{colour} is not a colour like #b3261e.,"{colour} не похож на цвет, например #b3261e."
-Footer text (English),Текст в подвале письма (на английском)
-Footer text (Russian),Текст в подвале письма (на русском)
-Footer text (Ukrainian),Текст в подвале письма (на украинском)
-"Shown at the bottom of every e-mail in that language. If a language is empty, the text of the default language is used.","Показывается внизу каждого письма на этом языке. Если для языка ничего не вписано, берётся текст языка по умолчанию."
-The logo file is too large; use an image of at most 1 MB.,Файл логотипа слишком большой; используйте изображение до 1 МБ.
-"The logo must be a PNG, JPG, GIF or WEBP image; mail programs do not show SVG.","Логотип должен быть изображением PNG, JPG, GIF или WEBP; почтовые программы не показывают SVG."
 Duration,Длительность
 Add to calendar,Добавить в календарь
 Allow search engines to index the list of services,Разрешить поисковым системам индексировать список услуг
@@ -533,7 +521,6 @@ Send a new link,Отправить новую ссылку
 Send me my data,Отправить мне мои данные
 Sending...,Отправка…
 Show times,Показать время
-Skip to the content,Перейти к содержимому
 Some parts of this page work better with JavaScript turned on.,Часть этой страницы работает лучше с включённым JavaScript.
 Something went wrong,Что-то пошло не так
 Something went wrong. Please try again.,Что-то пошло не так. Попробуйте ещё раз.
@@ -740,4 +727,3 @@ This item already has a booking offer.,У этого товара уже ест�
 Make rentable,Сдавать в аренду
 This item is not rented out.,Этот товар не сдаётся в аренду.
 The booking offer {0} was made.,Услуга записи {0} создана.
-Book online,Онлайн-запись

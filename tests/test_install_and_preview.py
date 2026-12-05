@@ -74,21 +74,39 @@ def settings_doc(frappe, **extra):
 
 def test_the_menu_entry_is_a_top_bar_item_that_follows_the_switch_and_the_route(frappe, website_cache):
 	website = WebsiteSettings(frappe, [{"label": "Products", "url": "/all-products", "name": "p"}])
-	frappe.values[("System Settings", "System Settings", "language")] = "uk"
-	frappe.translated["Book online"] = "Запис онлайн"
 	install.sync_menu_entry(0, "book")
 	assert website.menu() == [("Products", "/all-products")] and not frappe.saved  # off: nothing to add
 	install.sync_menu_entry(1, "book")
-	assert website.menu() == [("Products", "/all-products"), ("Запис онлайн", "/book")]
+	assert website.menu() == [
+		("Products", "/all-products"),
+		("Online booking", "/book"),
+	]  # translated per visitor
 	assert frappe.defaults[install.MENU_ROW] == website.top_bar_items[1].name and website_cache == [1]
+	assert frappe.defaults[install.MENU_ROUTE] == "/book"
 	install.sync_menu_entry(1, "book")
 	assert len(website.menu()) == 2 and len(frappe.saved) == 1  # already there: no second row, no save
 	website.top_bar_items[1].label = "Book a visit"  # the owner edits the label of the app's row
-	install.sync_menu_entry(1, "reserve", "book")
+	install.sync_menu_entry(1, "reserve")
 	assert website.menu() == [("Products", "/all-products"), ("Book a visit", "/reserve")]
 	install.sync_menu_entry(0, "reserve")
 	assert website.menu() == [("Products", "/all-products")]  # off: the app's row would lead to a 404
 	assert not frappe.defaults[install.MENU_ROW] and len(website_cache) == 3
+
+
+def test_a_row_the_owner_deleted_stays_deleted_until_the_address_or_the_switch_changes(frappe):
+	website = WebsiteSettings(frappe)
+	install.sync_menu_entry(1, "book")
+	website.top_bar_items.clear()  # the owner deletes the app's row
+	install.sync_menu_entry(1, "book")
+	install.sync_menu_entry(1, "book")  # every migrate
+	assert website.menu() == [] and len(frappe.saved) == 1
+	install.sync_menu_entry(1, "reserve")  # a new address: a new row
+	assert website.menu() == [("Online booking", "/reserve")]
+	website.top_bar_items.clear()
+	install.sync_menu_entry(0, "reserve")  # switched off: the app forgets its deleted row ...
+	assert not frappe.defaults[install.MENU_ROW]
+	install.sync_menu_entry(1, "reserve")  # ... and switching on again makes one
+	assert website.menu() == [("Online booking", "/reserve")]
 
 
 def test_the_menu_entry_never_touches_a_row_the_owner_made(frappe):
@@ -98,18 +116,45 @@ def test_the_menu_entry_never_touches_a_row_the_owner_made(frappe):
 	assert website.menu() == [("Our booking", "/book")] and not frappe.saved  # no duplicate
 	install.sync_menu_entry(0, "book")
 	assert website.menu() == [("Our booking", "/book")] and not frappe.saved  # not removed: not the app's
-	install.sync_menu_entry(1, "reserve", "book")
-	assert website.menu() == [("Our booking", "/book"), ("Book online", "/reserve")]  # not moved: a new row
+	install.sync_menu_entry(1, "reserve")
+	assert website.menu() == [
+		("Our booking", "/book"),
+		("Online booking", "/reserve"),
+	]  # not moved: a new row
 	website.top_bar_items[0].url = "/reserve"  # the owner points their own row at the booking pages too
 	install.sync_menu_entry(1, "reserve")
 	assert website.menu() == [("Our booking", "/reserve")]  # the app's row would be a duplicate: removed
+
+
+def test_uninstall_removes_only_the_apps_row(frappe):
+	website = WebsiteSettings(frappe, [{"label": "Our link", "url": "/book", "name": "mine"}])
+	install.sync_menu_entry(1, "reserve")
+	install.before_uninstall()
+	assert website.menu() == [("Our link", "/book")] and not frappe.defaults[install.MENU_ROW]
+
+
+def test_a_menu_error_is_logged_and_never_stops_a_migrate(frappe):
+	settings_doc(frappe, enabled=1, public_route="book")
+	website = WebsiteSettings(frappe)
+
+	def refuse(ignore_permissions=False):
+		raise frappe.ValidationError("Enable Google API in Google Settings.")
+
+	website.save = refuse
+	logged = []
+	frappe.log_error = lambda title=None, **kwargs: logged.append(title)
+	try:
+		install.sync_menu_from_settings()
+	finally:
+		del frappe.log_error
+	assert logged == ["Booking: menu entry not synced"]
 
 
 def test_migrate_puts_the_menu_entry_in_line_with_the_settings(frappe):
 	settings_doc(frappe, enabled=1, public_route="/reserve/")
 	website = WebsiteSettings(frappe)
 	install.sync_menu_from_settings()
-	assert website.menu() == [("Book online", "/reserve")]
+	assert website.menu() == [("Online booking", "/reserve")]
 
 
 def test_first_install_fills_the_defaults_and_keeps_the_site_closed(frappe):

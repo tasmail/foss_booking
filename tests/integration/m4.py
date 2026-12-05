@@ -378,9 +378,8 @@ def scenario_pa():
 		framed[:200],
 	)
 	R.check(
-		"pa the framed list keeps the theme in its links and is noindex",
-		f'href="/book/embed/{slug}?lang=en&amp;theme=dark"'
-		in http_call("GET", "/book/embed?lang=en&theme=dark").text
+		"pa the framed list links stay in the frame without the old theme parameter, and it is noindex",
+		f'href="/book/embed/{slug}?lang=en"' in http_call("GET", "/book/embed?lang=en&theme=dark").text
 		and "noindex" in http_call("GET", "/book/embed").headers.get("x-robots-tag", ""),
 	)
 	script = http_call("GET", "/book/embed.js")
@@ -2867,20 +2866,23 @@ def scenario_ps():
 		frappe.db.set_default(install.MENU_ROW, keep_default or "")
 		frappe.db.commit()
 		set_settings(enabled=1, public_route="book")
-	# a signed-in visitor: the session token is required by Frappe for every POST, the page script sends it
+	# a signed-in desk user (the session keeps a token once the desk was opened): Frappe refuses every POST without
+	# the token, the page carries it and the page script sends it (header on fetch, field in every POST form)
 	password = frappe.generate_hash(length=20)
 	user = insert(
 		"User",
 		email=f"{PREFIX.lower()}-m4-shell@example.com",
 		first_name="ZZ shell",
-		user_type="Website User",
+		user_type="System User",
 		send_welcome_email=0,
 		new_password=password,
+		roles=[{"role": "Booking Manager"}],
 	)
 	frappe.db.commit()
 	try:
 		login = http_call("POST", "/api/method/login", {"usr": user.name, "pwd": password})
 		sid = next((c.split(";")[0] for c in login.cookies if c.startswith("sid=")), "")
+		http_call("GET", "/app", headers={"Cookie": sid})  # the desk gives the session its token
 		page = http_call("GET", "/book/manage?lang=en", headers={"Cookie": sid})
 		token = re.search(r'frappe\.csrf_token = "([^"]+)"', page.text)
 		token = token.group(1) if token else ""
@@ -2896,11 +2898,11 @@ def scenario_ps():
 			headers={"Cookie": sid},
 		)
 		R.check(
-			"ps signed in: the page carries the session token, and a POST with it (header or form field) reaches "
-			"the app (Frappe refuses one without it once the session keeps a token)",
+			"ps signed in: Frappe refuses a POST without the session token; the page carries it and a POST with it "
+			"(header or form field) reaches the app",
 			login.status == 200
-			and bool(token)
-			and without.status in (400, 403, 404, 417)
+			and token not in ("", "None")
+			and without.status in (400, 403, 417)
 			and with_header.status == 404
 			and form.status == 404
 			and REFERRER_META in form.text,
@@ -2914,3 +2916,77 @@ def scenario_ps():
 	finally:
 		frappe.delete_doc("User", user.name, force=True, ignore_permissions=True)
 		frappe.db.commit()
+
+
+# --- pm: the menu entry through a migrate: a row the owner deleted, a Website Settings that does not validate, uninstall
+
+
+def scenario_pm():
+	from foss_booking import install
+
+	keep_default = (frappe.db.get_default(install.MENU_ROW), frappe.db.get_default(install.MENU_ROUTE))
+	before = {row.name for row in menu_rows()}
+	google = frappe.db.get_single_value("Website Settings", "enable_google_indexing")
+
+	def app_rows():
+		return [row for row in menu_rows() if row.name not in before]
+
+	try:
+		save_settings(enabled=0)
+		save_settings(enabled=1)
+		R.check("pm booking on: the app's row is there", [r.url for r in app_rows()] == ["/book"], app_rows())
+		website = frappe.get_single("Website Settings")
+		website.top_bar_items = [row for row in website.top_bar_items if row.name in before]
+		website.save(ignore_permissions=True)
+		frappe.db.commit()
+		install.after_migrate()
+		frappe.db.commit()
+		R.check("pm a row the owner deleted stays deleted after a migrate", not app_rows(), app_rows())
+		# a Website Settings that does not validate any more must not stop the migrate
+		frappe.db.set_single_value("Website Settings", "enable_google_indexing", 1)
+		frappe.db.set_value("Booking Settings", None, "public_route", "zz-menu")
+		frappe.db.commit()
+		frappe.clear_cache()
+		since = frappe.utils.now()
+		try:
+			install.after_migrate()
+			ran = True
+		except Exception:  # noqa: BLE001
+			ran = False
+		frappe.db.commit()
+		logged = frappe.db.count(
+			"Error Log", {"method": "Booking: menu entry not synced", "creation": (">=", since)}
+		)
+		R.check(
+			"pm a Website Settings validation error is logged and the migrate goes on",
+			ran and logged >= 1,
+			logged,
+		)
+		frappe.db.set_single_value("Website Settings", "enable_google_indexing", google or 0)
+		frappe.db.set_value("Booking Settings", None, "public_route", "book")
+		frappe.db.commit()
+		frappe.clear_cache()
+		# uninstall: only the app's row goes
+		owner = frappe.get_single("Website Settings")
+		owner.append("top_bar_items", {"label": "ZZ owner book", "url": "/book"})
+		owner.save(ignore_permissions=True)
+		save_settings(enabled=0)
+		save_settings(public_route="zz-menu2", enabled=1)
+		made = [r.url for r in app_rows() if r.label != "ZZ owner book"]
+		install.before_uninstall()
+		frappe.db.commit()
+		left = [(r.label, r.url) for r in app_rows()]
+		R.check(
+			"pm uninstall removes the app's row and keeps the owner's",
+			made == ["/zz-menu2"] and left == [("ZZ owner book", "/book")],
+			(made, left),
+		)
+	finally:
+		frappe.db.set_single_value("Website Settings", "enable_google_indexing", google or 0)
+		owner = frappe.get_single("Website Settings")
+		owner.top_bar_items = [row for row in owner.top_bar_items if row.name in before]
+		owner.save(ignore_permissions=True)
+		frappe.db.set_default(install.MENU_ROW, keep_default[0] or "")
+		frappe.db.set_default(install.MENU_ROUTE, keep_default[1] or "")
+		frappe.db.commit()
+		set_settings(enabled=1, public_route="book")

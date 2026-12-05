@@ -55,14 +55,9 @@ class BookingSettings(Document):
 		are cached: drop them when the link changes. `bench` or `db_set` edits do not run this; clear the website cache
 		by hand after them (the next migrate puts the menu entry right)."""
 		if self.has_value_changed("enabled") or self.has_value_changed("public_route"):
-			from foss_booking.install import sync_menu_entry
+			from foss_booking.install import sync_menu_from_settings
 
-			before = self.get_doc_before_save()
-			sync_menu_entry(
-				self.enabled,
-				(self.public_route or "book").strip("/"),
-				(before.public_route or "").strip("/") if before else None,
-			)
+			sync_menu_from_settings()
 		if any(self.has_value_changed(name) for name in ("enabled", "public_route", "allow_indexing")):
 			from frappe.website.utils import clear_website_cache
 
