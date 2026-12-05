@@ -238,3 +238,57 @@ def test_the_force_flag_is_parsed_safely():
 def test_an_unclear_force_is_refused_before_anything_is_made():
 	answer = demo.create_demo_data("maybe")
 	assert answer["status"] == "refused" and answer["reason"] == "force" and answer["message"]
+
+
+def test_the_rental_plan_has_three_cranes_with_prices_specifications_and_machines():
+	for language, names in (
+		("en", ["Mobile crane 25 t", "Mobile crane 50 t", "Mobile crane 100 t"]),
+		("uk", ["Автокран 25 т", "Автокран 50 т", "Автокран 100 т"]),
+	):
+		rental = demo.rental_plan(language)
+		cranes = rental["cranes"]
+		assert [c["title"] for c in cranes] == names
+		assert [c["key"] for c in cranes] == ["crane-25", "crane-50", "crane-100"]
+		assert [(c["min_hours"], c["max_hours"]) for c in cranes] == [(1, 72), (2, 72), (4, 72)]
+		assert [c["rate"] for c in cranes] == [3500, 6500, 12000] and all(c["rate"] > 0 for c in cranes)
+		assert [len(c["units"]) for c in cranes] == [1, 2, 1]  # two machines for the 50 t
+		assert all(len(c["specs"]) == 3 and c["description"] and "<" not in c["description"] for c in cranes)
+	assert demo.rental_plan("ru")["cranes"][1]["specs"][0] == ("Грузоподъёмность", "50 т")
+	assert demo.rental_plan("de") == demo.rental_plan("en")  # an unknown language is English
+
+
+def test_the_rental_working_hours_apply_to_the_smallest_crane_only():
+	schedule = demo.rental_plan("en")["schedule"]
+	assert schedule["applies_to"] == "crane-25"
+	assert schedule["days"] == {d: ("08:00", "20:00") for d in range(5)}  # Monday to Friday
+	assert schedule["title"] == "Demo working hours"
+	# the other two cranes have no template: they work round the clock, which shows both modes
+	assert [c["key"] for c in demo.rental_plan("en")["cranes"] if c["key"] != schedule["applies_to"]] == [
+		"crane-50",
+		"crane-100",
+	]
+
+
+def test_the_translations_of_a_crane_are_the_other_two_languages():
+	crane = demo.rental_plan("uk")["cranes"][0]
+	assert set(crane["translations"]) == {"en", "ru"}
+	assert crane["translations"]["en"][0] == "Mobile crane 25 t"
+
+
+def test_the_release_1_demo_plan_is_untouched_by_the_rentals():
+	plan = demo.demo_plan("en", TODAY)
+	assert "rentals" not in plan and set(plan["services"]) == {"consultation", "haircut", "workshop"}
+
+
+def test_the_rental_demo_is_skipped_without_erpnext_and_webshop_and_says_so():
+	import frappe
+
+	assert demo.item_code("d-", "crane-25") == "D-DEMO-CRANE-25"
+	frappe.apps = []
+	assert demo.rentals_available() is False
+	frappe.apps = ["erpnext"]
+	assert demo.rentals_available() is False  # Webshop is missing too
+	frappe.apps = ["erpnext", "webshop"]
+	assert demo.rentals_available() is True
+	source = (__import__("pathlib").Path(demo.__file__)).read_text()
+	assert '"rentals_skipped": not rentals' in source and "if rplan:" in source

@@ -115,7 +115,7 @@ def make_fixtures():
 			"buffer_before": 0,
 			"buffer_after": 0,
 			"min_notice_minutes": 0,
-			"horizon_days": 90,
+			"horizon_days": 100,  # week 12 of the scenarios is up to 92 days away, whatever weekday today is
 			"daily_limit": 0,
 			"cancel_cutoff_hours": 0,
 			"reschedule_cutoff_hours": 0,

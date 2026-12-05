@@ -38,6 +38,7 @@ omit = [
 	"foss_booking/booking_core/jobs.py",
 	"foss_booking/booking_core/loader.py",
 	"foss_booking/booking_core/order.py",
+	"foss_booking/demo_rentals.py",
 	"foss_booking/booking_core/service.py",
 	"foss_booking/booking_core/tzrecheck.py",
 	"foss_booking/calendars/actions.py",

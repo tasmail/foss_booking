@@ -23,6 +23,25 @@ DOCTYPES = (
 )
 
 
+EXTRA = (
+	"Item",
+	"Website Item",
+	"Item Price",
+	"Price List",
+	"Item Group",
+)  # the rental demo (ERPNext and Webshop)
+
+
+def _doctypes():
+	apps = frappe.get_installed_apps()
+	return DOCTYPES + EXTRA if "erpnext" in apps and "webshop" in apps else DOCTYPES
+
+
+def _rentals():
+	apps = frappe.get_installed_apps()
+	return "erpnext" in apps and "webshop" in apps
+
+
 def bind(report, names):
 	global R, N
 	R, N = report, names
@@ -42,10 +61,10 @@ def scenario_da():
 			specialist=N["anna"],
 		)
 		frappe.db.commit()
-	demo_rows = {d: frappe.db.count(d) for d in DOCTYPES}
+	demo_rows = {d: frappe.db.count(d) for d in _doctypes()}
 	keep = {
 		k: frappe.db.get_single_value("Booking Settings", k)
-		for k in ("business_name", "brand_colour", "footer_text_uk")
+		for k in ("business_name", "brand_colour", "footer_text_uk", "rental_price_list")
 	}
 	mails = count("Email Queue")
 	refused = demo.create_demo(prefix="d-")
@@ -70,8 +89,10 @@ def scenario_da():
 		made["status"] == "created"
 		and made["bookings"] == len(plan["bookings"])
 		and frappe.db.count("Booking", {"staff_notes": demo.MARK}) == len(plan["bookings"])
-		and frappe.db.count("Booking Event Type") == demo_rows["Booking Event Type"] + 3
-		and frappe.db.count("Booking Specialist") == demo_rows["Booking Specialist"] + 3,
+		and frappe.db.count("Booking Event Type")
+		== demo_rows["Booking Event Type"] + 3 + (3 if _rentals() else 0)
+		and frappe.db.count("Booking Specialist")
+		== demo_rows["Booking Specialist"] + 3 + (4 if _rentals() else 0),
 		made,
 	)
 	statuses = {
@@ -90,9 +111,11 @@ def scenario_da():
 	R.check(
 		"da the second call does nothing", demo.create_demo(prefix="d-", force=True)["status"] == "exists"
 	)
+	if _rentals():
+		_rental_checks(R, demo, service)
 	services = frappe.get_all(
 		"Booking Event Type",
-		filters={"slug": ["like", "d-%"]},
+		filters={"slug": ["like", "d-%"], "booking_mode": "Appointment"},
 		fields=["title", "description", "duration_minutes", "assignment"],
 	)
 	R.check(
@@ -130,13 +153,13 @@ def scenario_da():
 		],
 	)
 	frappe.db.commit()
-	before = {d: frappe.db.count(d) for d in DOCTYPES}
+	before = {d: frappe.db.count(d) for d in _doctypes()}
 	guarded = demo.remove_demo()
 	R.check(
 		"da removing is refused while a real booking uses a demo service: nothing is deleted",
 		guarded["status"] == "refused"
 		and guarded["message"]
-		and {d: frappe.db.count(d) for d in DOCTYPES} == before
+		and {d: frappe.db.count(d) for d in _doctypes()} == before
 		and demo.registry(),
 		guarded,
 	)
@@ -189,7 +212,7 @@ def scenario_da():
 	R.check(
 		"da the no-mail flag does not leak after the removal", not frappe.flags.get("foss_booking_no_mail")
 	)
-	after = {d: frappe.db.count(d) for d in DOCTYPES}
+	after = {d: frappe.db.count(d) for d in _doctypes()}
 	expected = dict(demo_rows)
 	R.check(
 		"da removing it deletes every demo record, the cells too",
@@ -207,9 +230,227 @@ def scenario_da():
 	R.check("da removing it twice is harmless", demo.remove_demo()["status"] == "removed")
 	_scan(R, demo, plan_all, [real_demo_use["name"], survivor["name"], (made_booking or {}).get("name")])
 	_same_slug(R, demo, service)
+	if _rentals():
+		_rental_safety(R, demo)
 	if made_booking:
 		service.cancel_booking(made_booking["name"], by="Staff")
 		frappe.db.commit()
+
+
+def _rental_checks(R, demo, service):
+	"""The rental part of the demo: products, prices, machines, the schedule of the 25 t, the settings, a real booking on a
+	demo rental service blocks the removal."""
+	names = demo.registry()["names"]
+	events = frappe.get_all(
+		"Booking Event Type",
+		filters={"slug": ["like", "d-crane-%"]},
+		fields=[
+			"name",
+			"booking_mode",
+			"item",
+			"rental_min_hours",
+			"rental_max_hours",
+			"confirm_mode",
+			"is_published",
+		],
+		order_by="slug",
+	)
+	R.check(
+		"da three rental services (minimum 1, 2 and 4 hours, at most 72, owner approves, published) linked to three Items",
+		[
+			(e.rental_min_hours, e.rental_max_hours, e.confirm_mode, e.is_published, e.booking_mode)
+			for e in events
+		]
+		== [
+			(4, 72, "Owner approves", 1, "Rental"),  # by slug: crane-100, crane-25, crane-50
+			(1, 72, "Owner approves", 1, "Rental"),
+			(2, 72, "Owner approves", 1, "Rental"),
+		]
+		and sorted(e.item for e in events) == ["D-DEMO-CRANE-100", "D-DEMO-CRANE-25", "D-DEMO-CRANE-50"],
+		events,
+	)
+	web = frappe.get_all(
+		"Website Item", filters={"item_code": ["like", "D-DEMO-%"]}, fields=["name", "published"]
+	)
+	specs = frappe.db.count("Item Website Specification", {"parent": ["in", [w.name for w in web]]})
+	prices = frappe.get_all(
+		"Item Price", filters={"item_code": ["like", "D-DEMO-%"]}, fields=["price_list", "price_list_rate"]
+	)
+	R.check(
+		"da each crane is an Item with a published Website Item, three specifications and an hourly price in the Demo rental list",
+		len(web) == 3
+		and all(w.published for w in web)
+		and specs == 9
+		and len(prices) >= 3
+		and {p.price_list_rate for p in prices} >= {3500, 6500, 12000}
+		and "Demo rental" in {p.price_list for p in prices},
+		(web, specs, prices),
+	)
+	units = frappe.db.count("Booking Specialist", {"slug": ["like", "d-crane-%"], "kind": "Resource"})
+	hours = frappe.db.get_value("Booking Availability Schedule", {"title": "Demo working hours"}, "name")
+	scope = (
+		frappe.get_all("Booking Schedule Scope", filters={"parent": hours}, fields=["scope_type", "product"])
+		if hours
+		else []
+	)
+	R.check(
+		"da four machines (two for the 50 t) and a working-hours template that applies to the 25 t service only",
+		units == 4 and scope and [(s.scope_type, s.product) for s in scope] == [("Product", "d-crane-25")],
+		(units, scope),
+	)
+	R.check(
+		"da the price list setting points to the Demo rental list while it was empty (a set one stays), the Item Group and list are registered",
+		frappe.db.get_single_value("Booking Settings", "rental_price_list")
+		== (
+			"Demo rental"
+			if not demo.registry()["before"].get("rental_price_list")
+			else demo.registry()["before"]["rental_price_list"]
+		)
+		and "Website Item" in names
+		and "Item Price" in names
+		and "Item" in names,
+		names.keys(),
+	)
+	from datetime import timedelta
+
+	from foss_booking.booking_core.errors import BookingError
+
+	def free(slug, hours):
+		late = local_slot(3, 22)  # ten in the evening, after the working hours of the template
+		try:
+			return bool(service.rental_quote(slug, late, late + timedelta(hours=hours))["free"])
+		except BookingError:
+			return False
+
+	R.check(
+		"da the 25 t follows the working-hours template (not at 22:00), the 50 t works round the clock",
+		not free("d-crane-25", 1) and free("d-crane-50", 2),
+		(free("d-crane-25", 1), free("d-crane-50", 2)),
+	)
+	now = datetime.now(timezone.utc)
+
+	from foss_booking.booking_core import cells
+
+	start = local_slot(3, 9)
+	real = service.book(
+		"d-crane-25",
+		start,
+		{"name": "ZZ Real Crane", "email": "zz-real-crane@example.com", "language": "en"},
+		end=start + timedelta(hours=3),
+	)
+	frappe.db.commit()
+	before = {d: frappe.db.count(d) for d in _doctypes()}
+	guarded = demo.remove_demo()
+	R.check(
+		"da removing is refused while a real booking uses a demo rental service: nothing is deleted",
+		guarded["status"] == "refused" and {d: frappe.db.count(d) for d in _doctypes()} == before,
+		guarded,
+	)
+	service.cancel_booking(real["name"], by="Staff")
+	cells.delete_cells([real["name"]])
+	frappe.delete_doc("Booking", real["name"], force=True, ignore_permissions=True, delete_permanently=True)
+	_purge_mail_for(real["name"])
+	_purge_mail_of("zz-real-crane@example.com")
+	frappe.db.commit()
+	del now
+
+
+def scenario_dr():
+	"""The rental demo alone and fast (no demo bookings): a real Item with a demo-like name survives, a real Item with a demo
+	code refuses the creation, and nothing of the rental demo is left. The full demo is `da`."""
+	from foss_booking import demo
+
+	if not _rentals():
+		return
+	frappe.set_user("Administrator")
+	_rental_safety(R, demo)
+
+
+def _rental_safety(R, demo):
+	"""A real Item with a demo-like name survives the removal; a real Item with a demo code refuses the creation."""
+	try:
+		_rental_safety_run(R, demo)
+	finally:  # a failed check must not leave the test's own real Items behind
+		for code in ("ZZ-REAL-CRANE", "D-DEMO-CRANE-50"):
+			if frappe.db.exists("Item", code) and frappe.db.get_value("Item", code, "item_name") in (
+				"Mobile crane 25 t",
+				"A real item",
+			):
+				frappe.delete_doc("Item", code, force=True, ignore_permissions=True, delete_permanently=True)
+		frappe.db.commit()
+
+
+def _rental_safety_run(R, demo):
+	counts = {d: frappe.db.count(d) for d in _doctypes()}
+	group = frappe.db.get_value("Item Group", {"is_group": 0}, "name")
+	real = frappe.get_doc(
+		{
+			"doctype": "Item",
+			"item_code": "ZZ-REAL-CRANE",
+			"item_name": "Mobile crane 25 t",
+			"item_group": group,
+			"stock_uom": "Nos",
+			"is_stock_item": 0,
+		}
+	).insert(ignore_permissions=True)
+	frappe.db.commit()
+	original = demo.booking_rows
+	demo.booking_rows = (
+		lambda monday, today=None: []
+	)  # the rental part is under test: no demo bookings (they take minutes)
+	try:
+		made = demo.create_demo(prefix="d-", force=True, language="en")
+		there = (
+			frappe.db.count("Website Item", {"item_code": ["like", "D-DEMO-%"]}),
+			frappe.db.count("Item Price", {"item_code": ["like", "D-DEMO-%"]}),
+			frappe.db.count("Booking Event Type", {"slug": ["like", "d-crane-%"]}),
+		)
+		removed = demo.remove_demo()
+	finally:
+		demo.booking_rows = original
+	R.check(
+		"da a real Item named like a demo crane survives the demo and its removal",
+		made["status"] == "created"
+		and made["rentals"] == 3
+		and there[0] == 3
+		and there[1] >= 3
+		and there[2] == 3
+		and removed["status"] == "removed"
+		and frappe.db.exists("Item", real.name),
+		(made, removed),
+	)
+	frappe.delete_doc("Item", real.name, force=True, ignore_permissions=True, delete_permanently=True)
+	clash = frappe.get_doc(
+		{
+			"doctype": "Item",
+			"item_code": "D-DEMO-CRANE-50",
+			"item_name": "A real item",
+			"item_group": group,
+			"stock_uom": "Nos",
+			"is_stock_item": 0,
+		}
+	).insert(ignore_permissions=True)
+	frappe.db.commit()
+	refused = demo.create_demo(prefix="d-", force=True)
+	R.check(
+		"da a real Item with a demo code refuses the creation: a plain message, nothing is created, the Item stays",
+		refused["status"] == "refused"
+		and "D-DEMO-CRANE-50" in refused["message"]
+		and {d: frappe.db.count(d) for d in _doctypes()} == {**counts, "Item": counts["Item"] + 1}
+		and not demo.registry()
+		and frappe.db.exists("Item", clash.name),
+		refused,
+	)
+	frappe.delete_doc("Item", clash.name, force=True, ignore_permissions=True, delete_permanently=True)
+	frappe.db.delete(
+		"Comment",
+		{"comment_type": "Deleted", "reference_doctype": "Item", "subject": ["like", "Item ZZ-REAL-CRANE%"]},
+	)
+	frappe.db.sql("delete from `tabDeleted Document` where data like %s", "%ZZ-REAL-CRANE%")
+	frappe.db.commit()
+	R.check(
+		"da ... and everything is as before", {d: frappe.db.count(d) for d in _doctypes()} == counts, counts
+	)
 
 
 def _purge_mail_for(booking):
@@ -244,6 +485,12 @@ def _needles(demo, plan_en):
 		needles.add(plan["texts"]["business"])
 		needles.update(person["title"] for person in plan["specialists"])
 	needles.update(row["email"] for row in plan_en["bookings"])
+	if _rentals():  # a title is also found inside the name of a machine ("<title>, unit 2"), so the machines need no needle
+		for code in ("en", "uk", "ru"):
+			rental = demo.rental_plan(code)
+			needles.update(crane["title"] for crane in rental["cranes"])
+			needles.update(rental["texts"][k] for k in ("group", "list", "schedule"))
+		needles.add("DEMO-CRANE-")
 	return sorted(needles)
 
 
@@ -286,7 +533,7 @@ def _same_slug(R, demo, service):
 	slug = frappe.db.get_value("Booking Event Type", real, "slug")
 	frappe.db.set_value("Booking Event Type", real, "slug", "d-consultation")
 	frappe.db.commit()
-	counts = {d: frappe.db.count(d) for d in DOCTYPES}
+	counts = {d: frappe.db.count(d) for d in _doctypes()}
 	try:
 		refused = demo.create_demo(prefix="d-", force=True)
 		R.check(
@@ -294,7 +541,7 @@ def _same_slug(R, demo, service):
 			refused["status"] == "refused"
 			and refused["reason"] == "exists"
 			and "d-consultation" in refused["message"]
-			and {d: frappe.db.count(d) for d in DOCTYPES} == counts
+			and {d: frappe.db.count(d) for d in _doctypes()} == counts
 			and not demo.registry(),
 			refused,
 		)
@@ -307,7 +554,7 @@ def _same_slug(R, demo, service):
 		R.check(
 			"da a duplicate found by the database is a refusal, not an error, and leaves nothing behind",
 			late["status"] == "refused"
-			and {d: frappe.db.count(d) for d in DOCTYPES} == counts
+			and {d: frappe.db.count(d) for d in _doctypes()} == counts
 			and not demo.registry()
 			and not frappe.flags.get("foss_booking_no_mail"),
 			late,
