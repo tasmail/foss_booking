@@ -738,3 +738,21 @@ The item {item} already has the booking offer {offer}.,Товар {item} уже 
 One Item belongs to one Offer only.,Один товар належить лише одній послузі.
 Reply address,Адреса для відповідей
 "Replies to the mails of this offer go here. Empty: the contact address of Booking Settings, then the sender address of the site.","Сюди надходять відповіді на листи цієї послуги. Порожньо: контактна адреса з налаштувань запису, далі адреса відправника сайту."
+"Row {row}: enter the rental period, on the document or on the line.",Рядок {row}: вкажіть період оренди в документі або в рядку.
+Row {row}: {resource} is not available from {start} to {end}.,Рядок {row}: {resource} зайнятий з {start} до {end}.
+Row {row}: no unit of {item} is available from {start} to {end}.,Рядок {row}: немає вільного ресурсу для {item} з {start} до {end}.
+Row {row}: a rental or booking line cannot be changed on a submitted document. Cancel and amend it.,Рядок {row}: рядок оренди чи запису не можна змінити в проведеному документі. Скасуйте документ і внесіть зміни в копію.
+Rental period,Період оренди
+Period not available,Період зайнятий
+Sales order line,Рядок замовлення клієнта
+Quotation,Комерційна пропозиція
+Quotation line,Рядок комерційної пропозиції
+Order,Замовлення
+Rental start,Початок оренди
+Rental end,Кінець оренди
+Rental line,Рядок оренди
+Applies to every rental line that has no period of its own.,Діє для кожного рядка оренди без власного періоду.
+Empty: the period of the document.,Порожньо: період документа.
+Empty: a free one is chosen on save.,Порожньо: вільний буде вибрано під час збереження.
+Declined,Відхилено
+Cancelled by customer,Скасовано клієнтом

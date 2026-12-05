@@ -56,12 +56,134 @@ def ensure_price_list_type():
 	frappe.db.set_single_value("Booking Settings", "rental_price_list_doctype", "Price List")
 
 
+RENTAL_LINES = "eval:(doc.items||[]).some(r => r.is_bookable)"
+# a line without its own start takes the document's: then the document's start is needed
+OPEN_LINES = "eval:(doc.items||[]).some(r => r.is_bookable && !r.rental_start)"
+
+
+def _header_fields():
+	return [
+		{
+			"fieldname": "rental_period_section",
+			"fieldtype": "Section Break",
+			"label": "Rental period",
+			"insert_after": "ignore_pricing_rule",
+			"depends_on": RENTAL_LINES,
+		},
+		{
+			"fieldname": "rental_start",
+			"fieldtype": "Datetime",
+			"label": "Rental start",
+			"insert_after": "rental_period_section",
+			"depends_on": RENTAL_LINES,
+			"mandatory_depends_on": OPEN_LINES,
+		},
+		{"fieldname": "rental_period_column", "fieldtype": "Column Break", "insert_after": "rental_start"},
+		{
+			"fieldname": "rental_end",
+			"fieldtype": "Datetime",
+			"label": "Rental end",
+			"insert_after": "rental_period_column",
+			"depends_on": RENTAL_LINES,
+			"description": "Applies to every rental line that has no period of its own.",
+		},
+	]
+
+
+def _line_fields():
+	return [
+		{
+			"fieldname": "is_bookable",
+			"fieldtype": "Check",
+			"label": "Rental line",
+			"insert_after": "item_code",
+			"hidden": 1,
+			"read_only": 1,
+		},
+		{
+			"fieldname": "rental_section",
+			"fieldtype": "Section Break",
+			"label": "Rental period",
+			"insert_after": "item_name",
+			"depends_on": "eval:doc.is_bookable",
+		},
+		{
+			"fieldname": "rental_start",
+			"fieldtype": "Datetime",
+			"label": "Rental start",
+			"insert_after": "rental_section",
+			"description": "Empty: the period of the document.",
+		},
+		{
+			"fieldname": "rental_end",
+			"fieldtype": "Datetime",
+			"label": "Rental end",
+			"insert_after": "rental_start",
+		},
+		{"fieldname": "rental_column", "fieldtype": "Column Break", "insert_after": "rental_end"},
+		{
+			"fieldname": "booking_resource",
+			"fieldtype": "Link",
+			"options": "Booking Resource",
+			"label": "Resource",
+			"insert_after": "rental_column",
+			"description": "Empty: a free one is chosen on save.",
+		},
+		{
+			"fieldname": "booking",
+			"fieldtype": "Link",
+			"options": "Booking",
+			"label": "Booking",
+			"insert_after": "booking_resource",
+			"read_only": 1,
+			"no_copy": 1,
+		},
+	]
+
+
+def order_fields():
+	"""The Custom Fields of a rental or booking on Quotation and Sales Order (plan C5): the period of the document and
+	the line's own period, unit and Booking. Module "Online Booking", so uninstalling the app removes them."""
+	fields = {
+		"Quotation": _header_fields(),
+		"Sales Order": _header_fields(),
+		"Quotation Item": _line_fields(),
+		"Sales Order Item": _line_fields(),
+	}
+	for rows in fields.values():
+		for row in rows:
+			row["module"] = "Online Booking"
+	return fields
+
+
+def ensure_order_fields():
+	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+	create_custom_fields(order_fields(), update=True)
+
+
+def ensure_lost_reasons():
+	"""The Quotation Lost Reasons of a declined request and of a customer's cancellation ("Set as Lost" needs one), in
+	the site language; made once, never renamed."""
+	from foss_booking.orders import LOST_REASONS
+
+	language = frappe.db.get_single_value("System Settings", "language") or "en"
+	for text in LOST_REASONS:
+		names = {text, frappe._(text, lang=language)}
+		if not any(frappe.db.exists("Quotation Lost Reason", name) for name in names):
+			frappe.get_doc(
+				{"doctype": "Quotation Lost Reason", "order_lost_reason": frappe._(text, lang=language)}
+			).insert(ignore_permissions=True)
+
+
 def after_install():
 	ensure_roles()
 	ensure_settings()
 	ensure_price_list_type()
 	ensure_email_texts()
 	ensure_schema()
+	ensure_order_fields()
+	ensure_lost_reasons()
 
 
 def after_migrate():
@@ -69,6 +191,8 @@ def after_migrate():
 	ensure_price_list_type()
 	ensure_email_texts()
 	ensure_schema()
+	ensure_order_fields()
+	ensure_lost_reasons()
 	from foss_booking.shadow import warn_if_shadowed
 
 	warn_if_shadowed()

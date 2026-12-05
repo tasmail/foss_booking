@@ -36,11 +36,31 @@ doc_events = {
 		"on_update": "foss_booking.pages.service.booking_changed",
 		"on_trash": "foss_booking.pages.service.booking_changed",
 	},
-	# the Webshop page of a rental product holds our marker and is cached (`webshop.py`)
+	# the Webshop page of a rental product holds our marker and is cached (`webshop.py`); `orders.py` caches which
+	# Item has an Offer
 	"Booking Offer": {
-		"on_update": "foss_booking.webshop.clear_product_pages",
-		"on_trash": "foss_booking.webshop.clear_product_pages",
+		"on_update": ["foss_booking.webshop.clear_product_pages", "foss_booking.orders.clear_item_offers"],
+		"on_trash": ["foss_booking.webshop.clear_product_pages", "foss_booking.orders.clear_item_offers"],
 	},
+	# rental and booking lines of a Desk Quotation or Sales Order hold their period (`orders.py`)
+	**{
+		doctype: {
+			"before_validate": "foss_booking.orders.before_validate",
+			"before_save": "foss_booking.orders.hold_lines",
+			"before_submit": "foss_booking.orders.hold_lines",
+			"on_submit": "foss_booking.orders.on_submit",
+			"on_cancel": "foss_booking.orders.release_all",
+			"on_trash": "foss_booking.orders.release_all",
+			"on_update_after_submit": "foss_booking.orders.after_submit_change",
+		}
+		for doctype in ("Quotation", "Sales Order")
+	},
+}
+# a Booking links its Quotation and Sales Order: deleting a draft is not blocked, `orders.release_all` clears the link
+ignore_links_on_delete = ["Booking"]
+doctype_js = {
+	"Quotation": "public/js/rental_order.js",
+	"Sales Order": "public/js/rental_order.js",
 }
 update_website_context = ["foss_booking.webshop.mark_rental_item"]
 

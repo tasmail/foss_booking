@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 import frappe
 from frappe.utils import get_datetime
 
-from foss_booking.booking_core import cells, erp, logic, order
+from foss_booking.booking_core import cells, erp, logic
 from foss_booking.booking_core.errors import (
 	MSG_DECISION_EXPIRED,
 	MSG_NO_APPROVAL,
@@ -221,8 +221,9 @@ def _cap_errors():
 		raise BookingError(MSG_CAP, days=CAP_DAYS) from error
 
 
-def _insert_booking(ctx, plan, win, state, booker, answers, source, through, priced=None):
-	"""Step B: the Booking row, then ALL its cells in one multi-row insert, in the caller's transaction."""
+def _insert_booking(ctx, plan, win, state, booker, answers, source, through, priced=None, extra=None):
+	"""Step B: the Booking row, then ALL its cells in one multi-row insert, in the caller's transaction. `extra` are
+	more field values of the row (the links of a hold made for an order line)."""
 	event = ctx.event
 	issued = issue_token()
 	location = event.video_link if event.location_type == "Video link" else event.location_text
@@ -247,8 +248,11 @@ def _insert_booking(ctx, plan, win, state, booker, answers, source, through, pri
 		consent_at=logic.to_db(datetime.now(UTC)),
 		owner_pending_since=ctx.owner_pending_since,
 	)
-	doc = frappe.get_doc(values)
+	doc = frappe.get_doc({**values, **(extra or {})})
 	doc.flags.via_core = True
+	doc.flags.ignore_links = bool(
+		extra
+	)  # an order line's document is written after its hold, in this transaction
 	doc.insert(ignore_permissions=True)
 	cells.insert_cells(doc.name, plan, win[2], win[3])
 	return doc, issued.token
@@ -646,24 +650,6 @@ def activate_booking(name, paid=False, now=None, token=None):
 	return result
 
 
-def _order_due(name):
-	"""A Confirmed rental of a service with an Item whose draft Sales Order is not there (it failed): approving again
-	retries it."""
-	row = frappe.db.get_value(
-		"Booking",
-		name,
-		["offer", "sales_order", "erp_link_failed", "rental_billable_hours"],
-		as_dict=True,
-	)
-	return bool(
-		row
-		and not row.sales_order
-		and row.erp_link_failed
-		and row.rental_billable_hours
-		and frappe.db.get_value("Booking Offer", row.offer, "item")
-	)
-
-
 def approve_booking(name, now=None):
 	"""The owner approves a booking that waits for approval (its e-mail confirmed; a rental has a deadline): it becomes
 	Confirmed. After the deadline the request is refused (the expiry job frees its cells)."""
@@ -672,8 +658,6 @@ def approve_booking(name, now=None):
 	def work():
 		with cells.unit_of_work():
 			status, hold = cells.lock_bookings([name])[name]
-			if status == logic.CONFIRMED and _order_due(name):
-				return None  # approved before; the order did not come, try again (below), no second mail
 			since, offer = frappe.db.get_value("Booking", name, ["owner_pending_since", "offer"])
 			rental_gone = status == logic.EXPIRED and (
 				frappe.db.get_value("Booking Offer", offer, "booking_mode") == "Rental"
@@ -690,11 +674,7 @@ def approve_booking(name, now=None):
 			return _result(doc)
 
 	result = cells.retry_deadlock(work)
-	if result is None:  # a retry of the order of an approved rental
-		order.finalize(name)
-		return _result(frappe.get_doc("Booking", name))
 	erp.finalize_confirmation(name)
-	order.finalize(name)  # a rental: Customer and draft Sales Order, only on the owner's approval
 	notify.after_approve(name)
 	return result
 

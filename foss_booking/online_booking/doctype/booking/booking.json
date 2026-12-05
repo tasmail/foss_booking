@@ -38,7 +38,6 @@
   "booker_language",
   "who_col",
   "contact",
-  "customer_doctype",
   "customer",
   "lead_doctype",
   "lead",
@@ -61,8 +60,10 @@
   "payment_status",
   "payment_reference",
   "integration_request",
-  "sales_order_doctype",
   "sales_order",
+  "sales_order_item",
+  "quotation",
+  "quotation_item",
   "sales_invoice_doctype",
   "sales_invoice",
   "links_section",
@@ -322,20 +323,10 @@
    "permlevel": 1
   },
   {
-   "fieldname": "customer_doctype",
-   "fieldtype": "Select",
-   "label": "Customer type",
-   "options": "Customer",
-   "default": "Customer",
-   "hidden": 1,
-   "read_only": 1,
-   "permlevel": 1
-  },
-  {
    "fieldname": "customer",
-   "fieldtype": "Dynamic Link",
+   "fieldtype": "Link",
    "label": "Customer",
-   "options": "customer_doctype",
+   "options": "Customer",
    "permlevel": 1
   },
   {
@@ -497,20 +488,35 @@
    "permlevel": 1
   },
   {
-   "fieldname": "sales_order_doctype",
-   "fieldtype": "Select",
-   "label": "Sales order type",
+   "fieldname": "sales_order",
+   "fieldtype": "Link",
+   "label": "Sales order",
    "options": "Sales Order",
-   "default": "Sales Order",
-   "hidden": 1,
-   "read_only": 1,
    "permlevel": 1
   },
   {
-   "fieldname": "sales_order",
-   "fieldtype": "Dynamic Link",
-   "label": "Sales order",
-   "options": "sales_order_doctype",
+   "fieldname": "sales_order_item",
+   "fieldtype": "Data",
+   "label": "Sales order line",
+   "read_only": 1,
+   "no_copy": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "quotation",
+   "fieldtype": "Link",
+   "label": "Quotation",
+   "options": "Quotation",
+   "read_only": 1,
+   "no_copy": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "quotation_item",
+   "fieldtype": "Data",
+   "label": "Quotation line",
+   "read_only": 1,
+   "no_copy": 1,
    "permlevel": 1
   },
   {
@@ -600,7 +606,7 @@
    "fieldname": "source",
    "fieldtype": "Select",
    "label": "Source",
-   "options": "Page\nEmbed\nStaff",
+   "options": "Page\nEmbed\nStaff\nOrder",
    "permlevel": 1
   },
   {
@@ -612,7 +618,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-05 12:00:00.000000",
+ "modified": "2026-12-05 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Booking",

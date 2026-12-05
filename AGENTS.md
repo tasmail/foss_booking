@@ -41,7 +41,12 @@ kit integration, which the target architecture above replaces.
 
 Hourly rental (on `main` after Release 1; replaced by the shop rental of the target state in PR5 and PR6): `foss_booking/rental/` (pricing, rates),
 `webshop.py` with `public/js/rental_widget.js` and `public/css/rental_widget.css` and `rental_frame.css` (the request frame on the Webshop page of a
-rental product), `booking_core/order.py` and `orderlogic.py` (an approved request makes our own draft Sales Order) and `demo_rentals.py`.
+rental product) and `demo_rentals.py`. An approved request makes no Sales Order of its own any more (PR5).
+
+Backend orders (PR5): `orders.py` (`doc_events` of Quotation and Sales Order, rules in `orders_logic.py`) and `booking_core/hold.py`
+(`hold_in_tx`/`release_in_tx`: a hold inside the caller's transaction under a savepoint, never a commit; `book()` cannot run in a document
+hook). The Custom Fields (`install.order_fields`) put the rental period on the document and an optional own period, unit and Booking on the
+line; a line's quantity (billable hours) and a Sales Order line's delivery date come from the period before the controller validates.
 
 `foss_booking` ("Online Booking") is our own scheduler for Frappe and ERPNext v15, MIT licence. `required_apps = ["frappe", "erpnext"]`
 (since PR1; the Item of an Offer is a Link to ERPNext's Item); Webshop, `payments`, `wayforpay` and `frappe_guard` are optional and detected

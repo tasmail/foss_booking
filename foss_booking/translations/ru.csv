@@ -738,3 +738,21 @@ The item {item} already has the booking offer {offer}.,У товара {item} у
 One Item belongs to one Offer only.,Один товар относится только к одной услуге.
 Reply address,Адрес для ответов
 "Replies to the mails of this offer go here. Empty: the contact address of Booking Settings, then the sender address of the site.","Сюда приходят ответы на письма этой услуги. Пусто: контактный адрес из настроек записи, затем адрес отправителя сайта."
+"Row {row}: enter the rental period, on the document or on the line.",Строка {row}: укажите период аренды в документе или в строке.
+Row {row}: {resource} is not available from {start} to {end}.,Строка {row}: {resource} занят с {start} до {end}.
+Row {row}: no unit of {item} is available from {start} to {end}.,Строка {row}: нет свободного ресурса для {item} с {start} до {end}.
+Row {row}: a rental or booking line cannot be changed on a submitted document. Cancel and amend it.,Строка {row}: строку аренды или записи нельзя изменить в проведённом документе. Отмените документ и внесите изменения в копию.
+Rental period,Период аренды
+Period not available,Период занят
+Sales order line,Строка заказа клиента
+Quotation,Коммерческое предложение
+Quotation line,Строка коммерческого предложения
+Order,Заказ
+Rental start,Начало аренды
+Rental end,Окончание аренды
+Rental line,Строка аренды
+Applies to every rental line that has no period of its own.,Действует для каждой строки аренды без собственного периода.
+Empty: the period of the document.,Пусто: период документа.
+Empty: a free one is chosen on save.,Пусто: свободный будет выбран при сохранении.
+Declined,Отклонено
+Cancelled by customer,Отменено клиентом
