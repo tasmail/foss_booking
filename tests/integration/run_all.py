@@ -10,7 +10,7 @@ expiry and `activate_booking`, g cancel and reschedule, h seats, i ERPNext link,
 the database, l staff action and Resource actions, m limits, tokens, webhook, approval, n schema and job, o guards and hostile input, p limits under parallel requests; and (M3b)
 q every mail kind in the Email Queue with its recipients, language, ICS and token link, r no mail on a clash and a failing
 queue leaves the booking, s reminders exactly once with parallel workers, t purge, hostile names, rate limit, u reminders and purge on a site with an east and a west system zone, v a reschedule that
-changes the resource and one to the same time; (M3c) w the SSRF matrix and the limits of the feed fetcher on a local HTTPS server, x the feed into the slots, the fail policy, the job, the Desk button and the final re-check of book, y guest requests, links, export and rate limits, z erasure (every table, a crash after each step, the owner's choices), zc two confirms and two jobs at the same moment, za the retention and purge job, zb the tz recheck; (M3d) zm the designed mail in the Email Queue, zn the Preview e-mail action, zr the seven script reports (numbers, permissions, CSV), zx EXPLAIN of the report queries on 50 000 rows, zw the Workspace with its number cards and charts, zp the print formats, zo the carried-over items of the M3c review; (M4, in `m4.py`, against a real `bench serve`) pa routes, headers, indexing and enabled off, pb GET changes nothing, pc the form booking and every refusal, pd the manage page, pe send me a new link, pf language and time zone, pg hostile markup in every page, ph the embed, pi hygiene of every page, pj the JSON endpoints, the slot cache and the limits, pk the walk without a script and the one-time address; (M5) da the demo data. The
+changes the resource and one to the same time; (M3c) w the SSRF matrix and the limits of the feed fetcher on a local HTTPS server, x the feed into the slots, the fail policy, the job, the Desk button and the final re-check of book, y guest requests, links, export and rate limits, z erasure (every table, a crash after each step, the owner's choices), zc two confirms and two jobs at the same moment, za the retention and purge job, zb the tz recheck; (M3d) zm the designed mail in the Email Queue, zn the Preview e-mail action, zr the seven script reports (numbers, permissions, CSV), zx EXPLAIN of the report queries on 50 000 rows, zw the Workspace with its number cards and charts, zp the print formats, zo the carried-over items of the M3c review; (M4, in `m4.py`, against a real `bench serve`) pa routes, headers, indexing and enabled off, pb GET changes nothing, pc the form booking and every refusal, pd the manage page, pe send me a new link, pf language and time zone, pg hostile markup in every page, ph the embed, pi hygiene of every page, pj the JSON endpoints, the slot cache and the limits, pk the walk without a script and the one-time address; (M5) da the demo data; (PR4, in `visibility.py`) vc the Connections counts, vb the item/employee backfill, vr the Rental tab of an Item, vk the Booking Calendar in a system zone that is not UTC. The
 fixtures are named `ZZ ...` and removed at the end. Exit code 1 when a check fails.
 """
 
@@ -30,6 +30,7 @@ import m3c
 import m3d
 import m4
 import m5
+import visibility
 from common import (
 	PREFIX,
 	UTC,
@@ -2569,6 +2570,10 @@ SCENARIOS = {
 	"re": m5.scenario_re,
 	"rd": m5.scenario_rd,
 	"ww": m5.scenario_ww,
+	"vc": visibility.scenario_vc,
+	"vb": visibility.scenario_vb,
+	"vr": visibility.scenario_vr,
+	"vk": visibility.scenario_vk,
 }
 
 
@@ -2584,6 +2589,7 @@ def main(argv):
 	m3d.bind(R, N)
 	m4.bind(R, N, SITE, SITES)
 	m5.bind(R, N)
+	visibility.bind(R, N)
 	started, since = time.time(), frappe.utils.now()
 	try:
 		for key in only:
@@ -2600,6 +2606,7 @@ def main(argv):
 		m3c.stop_server()
 		m3c.teardown(since)
 		teardown(since)
+		visibility.cleanup()
 		m4.cleanup(since)
 	print(f"\n{len(R.lines) - R.failed} passed, {R.failed} failed in {time.time() - started:.0f}s")
 	return 1 if R.failed else 0

@@ -729,3 +729,15 @@ One Item belongs to one Offer only.,Один товар относится то�
 Reply address,Адрес для ответов
 "Replies to the mails of this offer go here. Empty: the contact address of Booking Settings, then the sender address of the site.","Сюда приходят ответы на письма этой услуги. Пусто: контактный адрес из настроек записи, затем адрес отправителя сайта."
 E-mail templates,Шаблоны писем
+The Item of the service; filled from the service.,Товар или услуга этой услуги записи; заполняется из услуги.
+The Employee of the resource; filled from the resource.,Сотрудник ресурса; заполняется из ресурса.
+A rental offer needs an Item: choose the Item that is rented out.,"Услуге аренды нужен товар: выберите товар, который сдаётся в аренду."
+The item {item} is kept in stock: a rental item must be a non-stock item.,Товар {item} учитывается на складе: товар для аренды должен быть нескладским.
+The item {item} has stock transactions: it cannot become a rental item.,По товару {item} есть складские операции: его нельзя сделать товаром для аренды.
+Save the item first.,Сначала сохраните товар.
+Booking offer,Услуга записи
+This item already has a booking offer.,У этого товара уже есть услуга записи.
+"Makes a rental offer for this item: one machine named after the item, a minimum of 1 hour, the default working hours (around the clock when there are none). A stock item becomes a non-stock item counted in hours.","Создаёт услугу аренды для этого товара: одна единица техники с названием товара, минимум 1 час, рабочие часы по умолчанию (круглосуточно, если их нет). Складской товар становится нескладским с единицей «час»."
+Make rentable,Сдавать в аренду
+This item is not rented out.,Этот товар не сдаётся в аренду.
+The booking offer {0} was made.,Услуга записи {0} создана.

@@ -6,3 +6,4 @@ foss_booking.patches.follow_renames_in_saved_views
 foss_booking.patches.backfill_created_utc
 foss_booking.patches.rename_needs_attention_card
 foss_booking.patches.email_texts_to_templates
+foss_booking.patches.backfill_booking_item_employee

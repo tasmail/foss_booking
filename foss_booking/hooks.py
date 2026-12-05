@@ -12,8 +12,8 @@ required_apps = ["frappe", "erpnext"]
 # The kit (`website_kit`) reads this to put "Online booking" in its menu; see `integration.py`.
 website_kit_partners = "foss_booking.integration.kit_contribution"
 
-after_install = ["foss_booking.install.after_install"]
-after_migrate = ["foss_booking.install.after_migrate"]
+after_install = ["foss_booking.install.after_install", "foss_booking.item_rental.ensure_setup"]
+after_migrate = ["foss_booking.install.after_migrate", "foss_booking.item_rental.ensure_setup"]
 
 permission_query_conditions = {
 	"Booking": "foss_booking.permissions.booking_query_conditions",
@@ -43,6 +43,17 @@ doc_events = {
 	},
 }
 update_website_context = ["foss_booking.webshop.mark_rental_item"]
+
+# The bookings in the Connections of these forms (group "Online booking", `visibility.py`) and the "Rental" tab of an
+# Item (`item_rental.py`, custom fields made by `after_migrate`)
+override_doctype_dashboards = {
+	"Item": "foss_booking.visibility.item_dashboard",
+	"Employee": "foss_booking.visibility.employee_dashboard",
+	"Customer": "foss_booking.visibility.customer_dashboard",
+	"Booking Resource": "foss_booking.visibility.resource_dashboard",
+	"Booking Offer": "foss_booking.visibility.offer_dashboard",
+}
+doctype_js = {"Item": "public/js/item.js"}
 
 scheduler_events = {
 	"cron": {

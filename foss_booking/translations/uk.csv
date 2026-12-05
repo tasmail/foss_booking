@@ -729,3 +729,15 @@ One Item belongs to one Offer only.,Один товар належить лиш�
 Reply address,Адреса для відповідей
 "Replies to the mails of this offer go here. Empty: the contact address of Booking Settings, then the sender address of the site.","Сюди надходять відповіді на листи цієї послуги. Порожньо: контактна адреса з налаштувань запису, далі адреса відправника сайту."
 E-mail templates,Шаблони листів
+The Item of the service; filled from the service.,Товар або послуга цієї послуги запису; заповнюється з послуги.
+The Employee of the resource; filled from the resource.,Працівник ресурсу; заповнюється з ресурсу.
+A rental offer needs an Item: choose the Item that is rented out.,"Послузі оренди потрібен товар: оберіть товар, який здається в оренду."
+The item {item} is kept in stock: a rental item must be a non-stock item.,Товар {item} обліковується на складі: товар для оренди має бути нескладським.
+The item {item} has stock transactions: it cannot become a rental item.,Товар {item} має складські операції: його не можна зробити товаром для оренди.
+Save the item first.,Спочатку збережіть товар.
+Booking offer,Послуга запису
+This item already has a booking offer.,Цей товар уже має послугу запису.
+"Makes a rental offer for this item: one machine named after the item, a minimum of 1 hour, the default working hours (around the clock when there are none). A stock item becomes a non-stock item counted in hours.","Створює послугу оренди для цього товару: одна одиниця техніки з назвою товару, мінімум 1 година, робочі години за замовчуванням (цілодобово, якщо їх немає). Складський товар стає нескладським з одиницею «година»."
+Make rentable,Здавати в оренду
+This item is not rented out.,Цей товар не здається в оренду.
+The booking offer {0} was made.,Послугу запису {0} створено.
