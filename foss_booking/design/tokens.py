@@ -1,5 +1,5 @@
-"""Design tokens of the app (plan 0b): one set of values for the e-mails, the reports' print formats and, from M4, the
-public pages and the embed. Pure: standard library only, no Frappe, no dependency on `website_kit` (a site that has
+"""Design tokens of the app (plan 0b): one set of values for the public pages and the embed (the mails and the print
+formats use the standard Frappe look). Pure: standard library only, no Frappe, no dependency on `website_kit` (a site that has
 the kit may feed its own colours through `apply_brand`).
 
 A token set is `{"light": {...}, "dark": {...}, "radius": {...}, "space": {...}, "font": {...}}`. Colours are
@@ -257,15 +257,3 @@ def css_variables(tokens, selector=":root"):
 		f'@media (prefers-color-scheme: dark) {{\n\t{selector}:not([data-theme="light"]) {{\n{dark}\t}}\n}}\n'
 		f'{selector}[data-theme="dark"] {{\n{forced}}}\n'
 	)
-
-
-def email_palette(tokens):
-	"""The values the e-mail layout writes inline: `{"light": {...}, "dark": {...}}` of colours, plus the shared
-	`radius` and `font` strings. Inline style is the only thing Outlook reads; the dark values go in a media query."""
-	return {
-		"light": dict(tokens["light"]),
-		"dark": dict(tokens["dark"]),
-		"radius": tokens["radius"]["md"],
-		"radius_lg": tokens["radius"]["lg"],
-		"font": tokens["font"]["sans"],
-	}

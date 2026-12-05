@@ -13,7 +13,12 @@ frappe.ui.form.on("Booking Settings", {
 		}
 		if (frappe.user.has_role("Booking Manager") || frappe.user.has_role("System Manager")) {
 			frm.add_custom_button(__("Preview slots"), () => preview_slots(frm));
-			frm.add_custom_button(__("Preview e-mail"), () => preview_email(frm));
+		}
+		if (frappe.model.can_write("Email Template")) {
+			// the mail texts are standard Email Templates: written by who may write them (a System Manager)
+			frm.add_custom_button(__("E-mail templates"), () =>
+				frappe.set_route("List", "Email Template", { name: ["like", "Booking: %"] })
+			);
 		}
 		if (frappe.user.has_role("Booking Manager") || frappe.user.has_role("System Manager")) {
 			frm.add_custom_button(__("Create demo data"), () => create_demo(false), __("Demo data"));
@@ -66,64 +71,6 @@ function show_slots(result) {
 	const body = lines.length ? `<ul>${lines.join("")}</ul>` : __("No free slots on this day.");
 	const note = __("Times are in {0}", [frappe.utils.escape_html(result.zone)]);
 	frappe.msgprint({ title: __("Preview slots"), message: `<p>${note}</p>${body}`, wide: true });
-}
-
-const MAIL_KINDS = [
-	"confirmation",
-	"reminder",
-	"cancelled",
-	"rescheduled",
-	"owner_new",
-	"owner_cancelled",
-	"owner_update",
-	"confirm_link",
-	"manage_link",
-	"export_link",
-	"erase_link",
-	"owner_attention",
-	"rental_received",
-	"rental_declined",
-	"owner_rental_new",
-	"rental_expired",
-];
-
-// Shows the designed mail of a sample booking in a sandboxed frame (no script runs in it). The form values that are
-// not saved yet are used; nothing is written and nothing is sent.
-function preview_email(frm) {
-	const dialog = new frappe.ui.Dialog({
-		title: __("Preview e-mail"),
-		size: "large",
-		fields: [
-			{ fieldname: "kind", fieldtype: "Select", label: __("E-mail kind"), options: MAIL_KINDS.join("\n"), default: "confirmation", change: refresh },
-			{ fieldname: "language", fieldtype: "Select", label: __("Language"), options: "uk\nru\nen", default: frm.doc.default_language || "en", change: refresh },
-			{ fieldname: "frame", fieldtype: "HTML" },
-		],
-	});
-	function refresh() {
-		const values = dialog.get_values(true) || {};
-		frappe.call({
-			method: "foss_booking.online_booking.preview.preview_email",
-			args: {
-				kind: values.kind,
-				language: values.language,
-				brand_colour: frm.doc.brand_colour || "",
-				logo: frm.doc.logo || "",
-				footers: { uk: frm.doc.footer_text_uk, ru: frm.doc.footer_text_ru, en: frm.doc.footer_text_en },
-			},
-			callback: (response) => {
-				const frame = document.createElement("iframe");
-				frame.setAttribute("sandbox", "");
-				frame.setAttribute("title", __("Preview e-mail"));
-				frame.style.cssText = "width:100%;height:60vh;border:1px solid #d1d8dd;border-radius:6px;";
-				frame.srcdoc = response.message.html;
-				const holder = dialog.get_field("frame").$wrapper;
-				holder.empty();
-				holder.append(frame);
-			},
-		});
-	}
-	dialog.show();
-	refresh();
 }
 
 function create_demo(force) {

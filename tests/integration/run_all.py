@@ -2046,7 +2046,7 @@ def scenario_r():
 	def broken(*args, **kwargs):
 		raise RuntimeError("queue refused")
 
-	QueueBuilder.process = broken  # the designed mail is queued through the builder (`notify.send._queue`)
+	QueueBuilder.process = broken  # `frappe.sendmail` queues through the builder (`notify.send._queue`)
 	try:
 		made = service.book(N["mail_single"], local_slot(7, 9), booker("r4"), resource=N["mail_a"])
 	finally:
@@ -2275,16 +2275,11 @@ def scenario_t():
 	)
 	# hostile booker name, in the body, the subject (an owner text that holds the name) and the ICS
 	hostile = "{{ x }} <script>alert(1)</script>\r\nBcc: evil@example.com\r\nX-Evil: 1"
-	settings = frappe.get_doc("Booking Settings")
-	kept = [
-		(r.name, r.subject) for r in settings.email_texts if r.kind == "confirmation" and r.language == "en"
-	]
-	for row in settings.email_texts:
-		if row.kind == "confirmation" and row.language == "en":
-			row.subject = "Hello {{ booker_name }}"
-	settings.save(ignore_permissions=True)
+	template = frappe.get_doc("Email Template", "Booking: confirmation (en)")
+	kept = template.subject
+	template.subject = "Hello {{ booker_name }}"
+	template.save(ignore_permissions=True)
 	frappe.db.commit()
-	frappe.clear_cache(doctype="Booking Settings")
 	bad = service.book(
 		N["mail_single"],
 		local_slot(10, 10),
@@ -2322,13 +2317,10 @@ def scenario_t():
 		]
 		and len([a for a in bk["ics"].attendees if a.email == f"{PREFIX.lower()}-t2@example.com"]) == 1,
 	)
-	settings = frappe.get_doc("Booking Settings")
-	for row in settings.email_texts:
-		if row.kind == "confirmation" and row.language == "en":
-			row.subject = kept[0][1]
-	settings.save(ignore_permissions=True)
+	template = frappe.get_doc("Email Template", "Booking: confirmation (en)")
+	template.subject = kept
+	template.save(ignore_permissions=True)
 	frappe.db.commit()
-	frappe.clear_cache(doctype="Booking Settings")
 	# rate limit per address: the third confirm link in a day is not queued
 	set_settings(confirm_by_email=1, max_mails_per_recipient_per_day=2)
 	address = f"{PREFIX.lower()}-t3@example.com"

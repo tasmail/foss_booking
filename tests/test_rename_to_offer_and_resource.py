@@ -145,12 +145,15 @@ def test_the_default_mail_labels_are_rewritten_and_an_owner_text_is_left_alone()
 
 
 def test_the_old_placeholder_is_still_accepted_and_filled_with_the_new_value():
+	from mail_sample import render_template
+
+	from foss_booking.notify import templates
+
 	assert "specialist" not in rules.PLACEHOLDERS and "resource" in rules.PLACEHOLDERS
-	rules.check_template("Hello {{ specialist }} and {{ resource }}")
-	assert rules.render_text("{{ specialist }}|{{ resource }}", {"resource": "Olena"}) == "Olena|Olena"
-	assert rules.render_text("{{ specialist }}", {"resource": "<b>"}, html=True) == "&lt;b&gt;"
-	with pytest.raises(rules.RuleError):
-		rules.check_template("{{ specialists }}")
+	context = templates.context("reminder", {"resource": "<b>Olena</b>"})
+	old = "{{ " + next(iter(rules.PLACEHOLDER_ALIASES)) + " }}|{{ resource }}"
+	_subject, html = templates.render("S", old, context, render_template)
+	assert html == "&lt;b&gt;Olena&lt;/b&gt;|&lt;b&gt;Olena&lt;/b&gt;"
 
 
 def test_the_reply_address_is_the_offers_then_the_settings_then_nothing():
@@ -383,7 +386,7 @@ def test_the_booker_mail_replies_to_the_offer_address_first(frappe):
 	assert content.mail_reply_to(content.BOOKER, "", "s@example.com") == "s@example.com"
 	assert content.mail_reply_to(content.STAFF, "o@example.com", "s@example.com") is None
 	source = (PACKAGE / "notify/send.py").read_text(encoding="utf-8")
-	assert 'frappe.get_cached_doc("Booking Offer", doc.offer).contact_email, settings.contact_email' in source
+	assert "content.mail_reply_to(audience, event.contact_email, settings.contact_email)" in source
 	assert "reply_to = content.mail_reply_to(" in source
 
 

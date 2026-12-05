@@ -10,7 +10,7 @@ from strings import PACKAGE
 
 from foss_booking import demo
 from foss_booking.design import tokens
-from foss_booking.notify import layout_texts
+from foss_booking.notify import wording
 from foss_booking.online_booking.doctype.booking.booking import Booking
 from foss_booking.reports import logic
 
@@ -72,7 +72,7 @@ def test_the_booking_form_shows_the_customer_number_and_hides_the_public_id():
 def test_one_word_for_the_place_in_every_language():
 	for code, key in (("uk", "Місце проведення"), ("ru", "Место проведения")):
 		rows = csv_rows(code)
-		assert rows["Place"] == rows["Location"] == key == layout_texts.STRINGS[code]["label"]["place"]
+		assert rows["Place"] == rows["Location"] == key == wording.STRINGS[code]["label"]["place"]
 		assert rows["Seat"] != key
 
 
