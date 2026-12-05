@@ -310,30 +310,60 @@ def test_a_doctype_that_exists_under_both_names_is_refused_and_a_record_is_merge
 	assert len(calls) == 2
 
 
-def test_the_user_settings_reports_and_property_setters_follow_every_renamed_field(fake, monkeypatch):
+def test_the_reports_and_property_setters_follow_every_renamed_field(fake, monkeypatch):
 	import sys
 
 	seen = []
 	module = types.ModuleType("frappe.model.utils.rename_field")
-	for name in (
-		"update_reports",
-		"update_users_report_view_settings",
-		"update_property_setters",
-		"update_user_settings",
-	):
+	for name in ("update_reports", "update_users_report_view_settings", "update_property_setters"):
 		setattr(module, name, lambda d, o, n, name=name: seen.append((name, d, o, n)))
 	monkeypatch.setitem(sys.modules, "frappe.model.utils.rename_field", module)
+	users = []
+	monkeypatch.setattr(patch, "_follow_user_settings", lambda *args: users.append(args))
 	patch._follow_field_renames()
-	pairs = {(d, o, n) for _name, d, o, n in seen}
-	assert pairs == set(patch.COLUMNS) | set(patch.FIELDS)
+	assert {(d, o, n) for _name, d, o, n in seen} == set(patch.COLUMNS) | set(patch.FIELDS)
 	assert {name for name, *_ in seen} == {
 		"update_reports",
 		"update_users_report_view_settings",
 		"update_property_setters",
-		"update_user_settings",
 	}
+	assert set(users) == set(patch.COLUMNS) | set(patch.FIELDS)
 	moved = [v for q, v in fake.sqls if "update ignore `__UserSettings`" in q]
 	assert moved[0] == ("Booking Offer Resource", "Booking Event Type Specialist")
+	texts = [(q, v) for q, v in fake.sqls if "set data = replace(" in q]
+	assert texts[0][1][:2] == ("`tabBooking Event Type Specialist`", "`tabBooking Offer Resource`")
+
+
+def test_a_saved_view_follows_the_renamed_field_in_filters_fields_and_sort():
+	view = {
+		"filters": [["Booking", "event_type", "=", "x"], ["Booking", "status", "=", "Confirmed"]],
+		"fields": ["`tabBooking`.`event_type`", "`tabBooking`.`name`", "event_type"],
+		"sort_by": "`tabBooking`.`event_type`",
+	}
+	assert patch._renamed_in_view(view, "Booking", "event_type", "offer")
+	assert view == {
+		"filters": [["Booking", "offer", "=", "x"], ["Booking", "status", "=", "Confirmed"]],
+		"fields": ["`tabBooking`.`offer`", "`tabBooking`.`name`", "offer"],
+		"sort_by": "`tabBooking`.`offer`",
+	}
+	assert not patch._renamed_in_view(
+		{"filters": [["Other", "event_type", "=", "x"]]}, "Booking", "event_type", "offer"
+	)
+
+
+def test_the_saved_views_of_a_user_are_rewritten_once(fake, frappe, monkeypatch):
+	import json
+
+	data = json.dumps({"List": {"filters": [["Booking", "specialist", "=", "a"]], "fields": []}, "other": 1})
+	monkeypatch.setattr(
+		fake, "sql", lambda q, v=None: fake.sqls.append((" ".join(q.split()), v)) or [("u", data)]
+	)
+	cache = types.SimpleNamespace(hset=lambda *args: fake.globals.update({args[1]: args[2]}))
+	monkeypatch.setattr(frappe, "cache", cache, raising=False)
+	patch._follow_user_settings("Booking", "specialist", "resource")
+	update = next(v for q, v in fake.sqls if q.startswith("update `__UserSettings` set data"))
+	assert json.loads(update[0])["List"]["filters"] == [["Booking", "resource", "=", "a"]]
+	assert update[1:] == ("Booking", "u") and fake.globals == {"Booking::u": None}
 
 
 def test_the_mail_label_rewrite_and_the_demo_registry(fake, monkeypatch):

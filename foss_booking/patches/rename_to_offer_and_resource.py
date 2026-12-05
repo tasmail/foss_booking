@@ -148,24 +148,69 @@ def _rewrite_stored_names():
 	)
 
 
+def _renamed_in_view(view, doctype, old, new):
+	"""One saved view (`List`, `Report`, ...) with the field `old` of `doctype` named `new`: the filters
+	(`[doctype, field, condition, value]`), the fields (`` `tabDoctype`.`field` `` or a plain name) and the sort."""
+	changed = False
+	for row in view.get("filters") or []:
+		if len(row) > 1 and row[0] == doctype and row[1] == old:
+			row[1] = new
+			changed = True
+	fields = view.get("fields") or []
+	for index, field in enumerate(fields):
+		if isinstance(field, str) and field in (old, f"`tab{doctype}`.`{old}`"):
+			fields[index] = field.replace(old, new)
+			changed = True
+	for key in ("sort_by", "group_by"):
+		value = view.get(key)
+		if value in (old, f"`tab{doctype}`.`{old}`", f"{doctype}.{old}"):
+			view[key] = value.replace(old, new)
+			changed = True
+	return changed
+
+
+def _follow_user_settings(doctype, old, new):
+	"""The saved list, report and calendar views of the users (`__UserSettings`). Frappe's own helper does not match
+	any row (its LIKE pattern is quoted twice), so the rows are read and rewritten here."""
+	rows = frappe.db.sql(
+		"select user, data from `__UserSettings` where doctype = %s and data like %s",
+		(doctype, f"%{old}%"),
+	)
+	for user, data in rows:
+		settings = json.loads(data or "{}")
+		changed = False
+		for view in settings.values():
+			if isinstance(view, dict) and _renamed_in_view(view, doctype, old, new):
+				changed = True
+		if changed:
+			frappe.db.sql(
+				"update `__UserSettings` set data = %s where doctype = %s and user = %s",
+				(json.dumps(settings), doctype, user),
+			)
+			frappe.cache.hset("_user_settings", f"{doctype}::{user}", None)
+
+
 def _follow_field_renames():
 	"""What `rename_field` does besides the column: saved list filters, columns and sorting of the users, Report
 	Builder reports, Property Setters and `insert_after` of Custom Fields. The settings of the renamed DocTypes move
-	to the new DocType name first."""
+	to the new DocType name first (the rows of a view of a DocType whose own fields were not renamed stay as they are)."""
 	from frappe.model.utils.rename_field import (
 		update_property_setters,
 		update_reports,
-		update_user_settings,
 		update_users_report_view_settings,
 	)
 
 	for old, new in DOCTYPES:
 		frappe.db.sql("update ignore `__UserSettings` set doctype = %s where doctype = %s", (new, old))
+		frappe.db.sql(
+			"update `__UserSettings` set data = replace(replace(data, %s, %s), %s, %s) where doctype = %s",
+			(f"`tab{old}`", f"`tab{new}`", f'"{old}"', f'"{new}"', new),
+		)
 	for doctype, old, new in (*COLUMNS, *FIELDS):
 		update_reports(doctype, old, new)
 		update_users_report_view_settings(doctype, old, new)
 		update_property_setters(doctype, old, new)
-		update_user_settings(doctype, old, new)
+		_follow_user_settings(doctype, old, new)
 
 
 def _rewrite_registry():
