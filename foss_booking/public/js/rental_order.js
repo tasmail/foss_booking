@@ -6,7 +6,14 @@ if (!window.foss_booking_rental_order) {
 	window.foss_booking_rental_order = true;
 	let pending = null; // the {item_code: [Booking Resource]} map, asked for once per page
 	const load = () =>
-		pending || (pending = frappe.xcall("foss_booking.orders.rental_items").then((map) => map || {}));
+		pending ||
+		(pending = frappe
+			.xcall("foss_booking.orders.rental_items")
+			.then((map) => map || {})
+			.catch(() => {
+				pending = null; // a failed call is asked again by the next line
+				return {};
+			}));
 
 	for (const doctype of ["Quotation", "Sales Order"]) {
 		frappe.ui.form.on(doctype, {

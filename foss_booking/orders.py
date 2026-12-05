@@ -164,7 +164,7 @@ def _offer(offers, row):
 
 def _default_valid_till(doc):
 	"""ERPNext's default validity of a Quotation (`quotation.js`): CRM Settings `default_valid_till` days, else a month."""
-	days = frappe.db.get_single_value("CRM Settings", "default_valid_till")
+	days = frappe.utils.cint(frappe.db.get_single_value("CRM Settings", "default_valid_till"))  # a Data field
 	start = doc.get("transaction_date") or frappe.utils.nowdate()
 	return frappe.utils.add_days(start, days) if days else frappe.utils.add_months(start, 1)
 
