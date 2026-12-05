@@ -146,7 +146,12 @@ function create_demo(force) {
 				} else if (result.status === "exists") {
 					frappe.msgprint(__("The demo data already exists."));
 				} else {
-					frappe.show_alert({ message: __("Demo data created."), indicator: "green" });
+					frappe.show_alert({
+						message: result.rentals_skipped
+							? __("Demo data created. The rental products were skipped: they need ERPNext and Webshop.")
+							: __("Demo data created."),
+						indicator: "green",
+					});
 				}
 			},
 		});

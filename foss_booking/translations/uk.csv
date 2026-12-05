@@ -735,3 +735,4 @@ Waiting for your decision until {0},Очікує вашого рішення д�
 Decide by ({0}),Рішення до ({0})
 This request has expired: the time to decide on it is over.,Цей запит втратив чинність: час на рішення минув.
 Request this machine,Подати запит на цю техніку
+Demo data created. The rental products were skipped: they need ERPNext and Webshop.,Демо-дані створено. Товари для оренди пропущено: потрібні ERPNext і Webshop.

@@ -60,6 +60,11 @@ while that switch is off. "Create demo data" in Booking Settings (a button for a
 makes a small sample business (it sends no mail); "Remove demo data" deletes it again, and refuses while a real
 booking uses a demo service or specialist. On a live site the demo overwrites the public settings (business name, brand
 colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until removed.
+With ERPNext and Webshop both installed the demo also adds three rental products (mobile cranes of 25, 50 and 100 t, each an
+Item with a published Website Item, specifications and an hourly Item Price in a "Demo rental" price list, with their
+machines, a working-hours template for the 25 t only, and three rental services); without them the rentals are skipped
+and the message says so. Removing the demo deletes all of it, and is refused while a real booking, order or quotation uses a
+demo rental service or Item.
 
 With Website Kit installed the booking pages appear in the site menu as "Online booking" (while public booking is on), and an empty brand colour follows the colour of the kit theme; an explicit colour in Booking Settings always wins. Neither app needs the other. With ERPNext installed, "Create a Lead for a confirmed booker" is on by default on a new install (not changed on existing sites). A confirmed booker is linked to an existing Customer through a Contact with the same e-mail address; a Customer that only has the e-mail on the Customer record itself is not matched and gets a Lead (when switched on).
 

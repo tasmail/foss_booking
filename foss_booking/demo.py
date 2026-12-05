@@ -253,6 +253,98 @@ QUESTIONS = {  # service -> ((key, field type, required), ...)
 }
 
 
+# --- the rental demo (only with ERPNext and Webshop): three cranes with their hourly price ---------------------------
+
+RENTALS = (  # key -> capacity (t), boom (m), hook height (m), hourly rate, minimum hours, units (machines)
+	("crane-25", 25, 32, 30, 3500, 1, 1),
+	("crane-50", 50, 45, 42, 6500, 2, 2),
+	("crane-100", 100, 52, 50, 12000, 4, 1),
+)
+RENTAL_TEXTS = {
+	"en": {
+		"names": {
+			"crane-25": "Mobile crane 25 t",
+			"crane-50": "Mobile crane 50 t",
+			"crane-100": "Mobile crane 100 t",
+		},
+		"description": "A mobile crane with an operator's cab, rented by the hour. Tell us where it will work.",
+		"labels": ("Maximum capacity", "Boom length", "Hook height"),
+		"units": ("t", "m", "m"),
+		"unit": "unit",
+		"group": "Demo rental",
+		"list": "Demo rental",
+		"schedule": "Demo working hours",
+		"site": "Rental yard",
+	},
+	"uk": {
+		"names": {"crane-25": "Автокран 25 т", "crane-50": "Автокран 50 т", "crane-100": "Автокран 100 т"},
+		"description": "Автокран з кабіною оператора, оренда погодинно. Вкажіть, де він працюватиме.",
+		"labels": ("Вантажопідйомність", "Довжина стріли", "Висота підйому гака"),
+		"units": ("т", "м", "м"),
+		"unit": "одиниця",
+		"group": "Демо оренда",
+		"list": "Демо оренда",
+		"schedule": "Демо робочі години",
+		"site": "Майданчик оренди",
+	},
+	"ru": {
+		"names": {"crane-25": "Автокран 25 т", "crane-50": "Автокран 50 т", "crane-100": "Автокран 100 т"},
+		"description": "Автокран с кабиной оператора, аренда почасово. Укажите, где он будет работать.",
+		"labels": ("Грузоподъёмность", "Длина стрелы", "Высота подъёма крюка"),
+		"units": ("т", "м", "м"),
+		"unit": "единица",
+		"group": "Демо аренда",
+		"list": "Демо аренда",
+		"schedule": "Демо рабочие часы",
+		"site": "Площадка аренды",
+	},
+}
+RENTAL_MAX_HOURS = 72
+
+
+def rental_plan(language):
+	"""The rental demo as plain data, in the language: the cranes (names, texts, specifications, rate, minimum hours),
+	their machines (the 50 t has two) and the working-hours template for the 25 t only (the others work round the clock:
+	both modes are shown). Pure."""
+	language = site_language(language)
+	texts = RENTAL_TEXTS[language]
+	cranes = []
+	for key, capacity, boom, hook, rate, minimum, units in RENTALS:
+		name = texts["names"][key]
+		cranes.append(
+			{
+				"key": key,
+				"title": name,
+				"description": texts["description"],
+				"specs": [
+					(label, f"{value} {unit}")
+					for label, unit, value in zip(
+						texts["labels"], texts["units"], (capacity, boom, hook), strict=True
+					)
+				],
+				"rate": rate,
+				"min_hours": minimum,
+				"max_hours": RENTAL_MAX_HOURS,
+				"units": [f"{name}, {texts['unit']} {number}" for number in range(1, units + 1)],
+				"translations": {
+					code: (RENTAL_TEXTS[code]["names"][key], RENTAL_TEXTS[code]["description"])
+					for code in LANGUAGES
+					if code != language
+				},
+			}
+		)
+	return {
+		"language": language,
+		"texts": texts,
+		"cranes": cranes,
+		"schedule": {
+			"title": texts["schedule"],
+			"days": {d: ("08:00", "20:00") for d in range(5)},
+			"applies_to": "crane-25",
+		},
+	}
+
+
 def site_language(value):
 	"""One of uk, ru, en for a language code of the site (`uk`, `ru-RU`, `en-US`, ...); English for anything else."""
 	code = str(value or "").lower().replace("_", "-").split("-")[0]
@@ -484,6 +576,16 @@ def _conflicts(plan, prefix):
 	return None
 
 
+def rentals_available():
+	"""The rental demo needs ERPNext (Items, prices) and Webshop (the product pages); without both it is skipped."""
+	apps = frappe.get_installed_apps()
+	return "erpnext" in apps and "webshop" in apps
+
+
+def item_code(prefix, key):
+	return f"{prefix.upper()}DEMO-{key.upper()}"
+
+
 def create_demo(prefix="", force=False, language=None, today=None, now=None):
 	"""Make the demo business, all or nothing. Idempotent (a second call does nothing); refuses a site that has real
 	bookings unless `force`, and a site that already has a service, a specialist or a schedule with the same address
@@ -502,13 +604,19 @@ def create_demo(prefix="", force=False, language=None, today=None, now=None):
 	language = language or site_language(frappe.db.get_single_value("System Settings", "language"))
 	plan = demo_plan(language, today)
 	taken = _conflicts(plan, prefix)
+	rentals = rentals_available()
+	rplan = rental_plan(language) if rentals else None
+	if rplan:
+		from foss_booking import demo_rentals
+
+		taken = taken or demo_rentals.conflicts(rplan, prefix)
 	if taken:
 		return {"status": "refused", "reason": "exists", "message": _(MSG_EXISTS).format(name=taken)}
 	reg = {"names": {}, "before": {}, "started": str(frappe.utils.now_datetime())}
 	_save(reg)
 	frappe.flags.foss_booking_no_mail = True
 	try:
-		_make_all(reg, plan, prefix, now)
+		_make_all(reg, plan, prefix, now, rplan)
 	except (
 		frappe.DuplicateEntryError,
 		frappe.UniqueValidationError,
@@ -523,10 +631,15 @@ def create_demo(prefix="", force=False, language=None, today=None, now=None):
 		raise
 	finally:
 		frappe.flags.foss_booking_no_mail = False
-	return {"status": "created", "bookings": len(reg["names"].get("Booking", []))}
+	return {
+		"status": "created",
+		"bookings": len(reg["names"].get("Booking", [])),
+		"rentals": len(rplan["cranes"]) if rplan else 0,
+		"rentals_skipped": not rentals,
+	}
 
 
-def _make_all(reg, plan, prefix, now):
+def _make_all(reg, plan, prefix, now, rplan=None):
 	texts = plan["texts"]
 	_settings(reg, plan)
 	questions = {}
@@ -616,6 +729,10 @@ def _make_all(reg, plan, prefix, now):
 			),
 		)
 		events[key] = doc.name
+	if rplan:
+		from foss_booking import demo_rentals
+
+		demo_rentals.make(reg, rplan, prefix, zone, currency)
 	_bookings(reg, plan, events, people, questions, zone, now)
 
 
@@ -720,13 +837,17 @@ def _in_use(reg):
 	people = reg.get("names", {}).get("Booking Specialist", [])
 	if not events and not people:
 		return 0
+	from foss_booking import demo_rentals
+
+	orders = demo_rentals.orders_of(reg.get("names", {}).get("Item", []))
 	marks = {"mark": MARK, "events": tuple(events) or ("",), "people": tuple(people) or ("",)}
-	return frappe.db.sql(
+	bookings = frappe.db.sql(
 		"""select count(distinct b.name) from `tabBooking` b
 		where coalesce(b.staff_notes, '') != %(mark)s and (b.event_type in %(events)s or b.specialist in %(people)s
 			or exists (select 1 from `tabBooking Specialist Row` r where r.parent = b.name and r.specialist in %(people)s))""",
 		marks,
 	)[0][0]
+	return bookings + orders
 
 
 def remove_demo():
@@ -758,6 +879,9 @@ def _remove(reg):
 	for name in names:
 		frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
 	for doctype in (
+		"Website Item",
+		"Item Price",
+		"Item",
 		"Booking Event Type",
 		"Booking Specialist",
 		"Booking Question",
@@ -770,6 +894,13 @@ def _remove(reg):
 		seen = set(_settings_versions())
 		_restore(reg)
 		reg["settings_versions"] = [*reg.get("settings_versions", []), *set(_settings_versions()) - seen]
+	for doctype in (
+		"Price List",
+		"Item Group",
+	):  # after the settings are back: nothing points to them any more
+		for name in reg.get("names", {}).get(doctype, []):
+			if frappe.db.exists(doctype, name):
+				frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
 	_forget(reg, names)
 	frappe.db.delete("DefaultValue", {"defkey": REGISTRY, "parent": "__global"})
 	frappe.db.commit()
@@ -783,6 +914,14 @@ def _forget(reg, bookings):
 		if docnames:
 			frappe.db.delete("Version", {"ref_doctype": doctype, "docname": ["in", docnames]})
 			frappe.db.delete("Comment", {"reference_doctype": doctype, "reference_name": ["in", docnames]})
+			frappe.db.delete(  # the "Deleted" comment of some doctypes (Item, Price List) names the record in its subject
+				"Comment",
+				{
+					"comment_type": "Deleted",
+					"reference_doctype": doctype,
+					"subject": ["in", [f"{doctype} {name}" for name in docnames]],
+				},
+			)
 			frappe.db.delete(
 				"Deleted Document", {"deleted_doctype": doctype, "deleted_name": ["in", docnames]}
 			)
