@@ -3,11 +3,11 @@
  "docstatus": 0,
  "doctype": "Dashboard Chart Source",
  "idx": 0,
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
- "name": "Bookings by Specialist",
+ "name": "Bookings by Resource",
  "owner": "Administrator",
- "source_name": "Bookings by Specialist",
+ "source_name": "Bookings by Resource",
  "timeseries": 0
 }

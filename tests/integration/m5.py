@@ -16,8 +16,8 @@ N = None
 
 DOCTYPES = (
 	"Booking",
-	"Booking Event Type",
-	"Booking Specialist",
+	"Booking Offer",
+	"Booking Resource",
 	"Booking Question",
 	"Booking Availability Schedule",
 )
@@ -58,7 +58,7 @@ def scenario_da():
 			N["single"],
 			local_slot(2, 14),
 			{"name": "ZZ Real", "email": "zz-real@example.com", "language": "en"},
-			specialist=N["anna"],
+			resource=N["anna"],
 		)
 		frappe.db.commit()
 	demo_rows = {d: frappe.db.count(d) for d in _doctypes()}
@@ -85,14 +85,13 @@ def scenario_da():
 	frappe.db.rollback()
 	plan = demo.demo_plan("en", frappe.utils.getdate())
 	R.check(
-		"da the demo is created: every planned booking, three services, three specialists",
+		"da the demo is created: every planned booking, three services, three resources",
 		made["status"] == "created"
 		and made["bookings"] == len(plan["bookings"])
 		and frappe.db.count("Booking", {"staff_notes": demo.MARK}) == len(plan["bookings"])
-		and frappe.db.count("Booking Event Type")
-		== demo_rows["Booking Event Type"] + 3 + (3 if _rentals() else 0)
-		and frappe.db.count("Booking Specialist")
-		== demo_rows["Booking Specialist"] + 3 + (4 if _rentals() else 0),
+		and frappe.db.count("Booking Offer") == demo_rows["Booking Offer"] + 3 + (3 if _rentals() else 0)
+		and frappe.db.count("Booking Resource")
+		== demo_rows["Booking Resource"] + 3 + (4 if _rentals() else 0),
 		made,
 	)
 	statuses = {
@@ -114,7 +113,7 @@ def scenario_da():
 	if _rentals():
 		_rental_checks(R, demo, service)
 	services = frappe.get_all(
-		"Booking Event Type",
+		"Booking Offer",
 		filters={"slug": ["like", "d-%"], "booking_mode": "Appointment"},
 		fields=["title", "description", "duration_minutes", "assignment"],
 	)
@@ -138,17 +137,17 @@ def scenario_da():
 			for e in frappe.get_all("Booking", filters={"staff_notes": demo.MARK}, pluck="booker_email")
 		),
 	)
-	demo_events = list(demo.registry()["names"]["Booking Event Type"])
+	demo_events = list(demo.registry()["names"]["Booking Offer"])
 	now = datetime.now(timezone.utc)
 	first = service.get_free_slots(demo_events[0], now, now.replace(year=now.year + 1))[0]
 	real_demo_use = service.book(
 		demo_events[0],
 		first["start_utc"],
 		{"name": "ZZ Real On Demo", "email": "zz-real-on-demo@example.com", "language": "en"},
-		specialist=first["specialists"][0],
+		resource=first["resources"][0],
 		answers=[
 			{"question": row.question, "value": "ZZ"}
-			for row in frappe.get_doc("Booking Event Type", demo_events[0]).questions
+			for row in frappe.get_doc("Booking Offer", demo_events[0]).questions
 			if row.required
 		],
 	)
@@ -181,7 +180,7 @@ def scenario_da():
 		N["single"],
 		local_slot(3, 10),
 		{"name": twin["booker"], "email": twin["email"], "language": "en"},
-		specialist=N["anna"],
+		resource=N["anna"],
 	)
 	frappe.db.commit()
 	real_version = frappe.get_doc(  # a later, real edit of the settings: the removal must not touch it
@@ -242,7 +241,7 @@ def _rental_checks(R, demo, service):
 	demo rental service blocks the removal."""
 	names = demo.registry()["names"]
 	events = frappe.get_all(
-		"Booking Event Type",
+		"Booking Offer",
 		filters={"slug": ["like", "d-crane-%"]},
 		fields=[
 			"name",
@@ -286,16 +285,16 @@ def _rental_checks(R, demo, service):
 		and "Demo rental" in {p.price_list for p in prices},
 		(web, specs, prices),
 	)
-	units = frappe.db.count("Booking Specialist", {"slug": ["like", "d-crane-%"], "kind": "Resource"})
+	units = frappe.db.count("Booking Resource", {"slug": ["like", "d-crane-%"], "kind": "Resource"})
 	hours = frappe.db.get_value("Booking Availability Schedule", {"title": "Demo working hours"}, "name")
 	scope = (
-		frappe.get_all("Booking Schedule Scope", filters={"parent": hours}, fields=["scope_type", "product"])
+		frappe.get_all("Booking Schedule Scope", filters={"parent": hours}, fields=["scope_type", "offer"])
 		if hours
 		else []
 	)
 	R.check(
 		"da four machines (two for the 50 t) and a working-hours template that applies to the 25 t service only",
-		units == 4 and scope and [(s.scope_type, s.product) for s in scope] == [("Product", "d-crane-25")],
+		units == 4 and scope and [(s.scope_type, s.offer) for s in scope] == [("Offer", "d-crane-25")],
 		(units, scope),
 	)
 	R.check(
@@ -403,7 +402,7 @@ def _rental_safety_run(R, demo):
 		there = (
 			frappe.db.count("Website Item", {"item_code": ["like", "D-DEMO-%"]}),
 			frappe.db.count("Item Price", {"item_code": ["like", "D-DEMO-%"]}),
-			frappe.db.count("Booking Event Type", {"slug": ["like", "d-crane-%"]}),
+			frappe.db.count("Booking Offer", {"slug": ["like", "d-crane-%"]}),
 		)
 		removed = demo.remove_demo()
 	finally:
@@ -478,12 +477,12 @@ def _purge_mail_of(address):
 
 
 def _needles(demo, plan_en):
-	"""Everything that only the demo writes: the marker, the business names, the specialists, the booker e-mails."""
+	"""Everything that only the demo writes: the marker, the business names, the resources, the booker e-mails."""
 	needles = {demo.MARK}
 	for code in ("en", "uk", "ru"):
 		plan = demo.demo_plan(code, frappe.utils.getdate())
 		needles.add(plan["texts"]["business"])
-		needles.update(person["title"] for person in plan["specialists"])
+		needles.update(person["title"] for person in plan["resources"])
 	needles.update(row["email"] for row in plan_en["bookings"])
 	if _rentals():  # a title is also found inside the name of a machine ("<title>, unit 2"), so the machines need no needle
 		for code in ("en", "uk", "ru"):
@@ -530,8 +529,8 @@ def _scan(R, demo, plan_en, own=()):
 def _same_slug(R, demo, service):
 	"""A real service with the slug of a demo one is never touched, and the demo is refused without a partial result."""
 	real = N["single"]
-	slug = frappe.db.get_value("Booking Event Type", real, "slug")
-	frappe.db.set_value("Booking Event Type", real, "slug", "d-consultation")
+	slug = frappe.db.get_value("Booking Offer", real, "slug")
+	frappe.db.set_value("Booking Offer", real, "slug", "d-consultation")
 	frappe.db.commit()
 	counts = {d: frappe.db.count(d) for d in _doctypes()}
 	try:
@@ -562,17 +561,17 @@ def _same_slug(R, demo, service):
 		R.check(
 			"da removing with no demo leaves the real service",
 			demo.remove_demo()["status"] == "removed"
-			and frappe.db.get_value("Booking Event Type", real, "slug") == "d-consultation",
+			and frappe.db.get_value("Booking Offer", real, "slug") == "d-consultation",
 		)
 		made = demo.create_demo(prefix="e-", force=True)
 		demo.remove_demo()
 		R.check(
 			"da with another prefix the demo is made and removed, the real service stays",
-			made["status"] == "created" and frappe.db.exists("Booking Event Type", real),
+			made["status"] == "created" and frappe.db.exists("Booking Offer", real),
 			made,
 		)
 	finally:
-		frappe.db.set_value("Booking Event Type", real, "slug", slug)
+		frappe.db.set_value("Booking Offer", real, "slug", slug)
 		frappe.db.commit()
 
 
@@ -589,7 +588,7 @@ def scenario_sr():
 		N["single"],
 		local_slot(6, 10),
 		{"name": "ZZ Staff Move", "email": "zz-staff-move@example.com", "language": "en"},
-		specialist=N["anna"],
+		resource=N["anna"],
 	)
 	frappe.db.commit()
 	name = made["name"]
@@ -757,10 +756,10 @@ def scenario_rc():
 			"slot_step_minutes": 60,
 			"min_notice_minutes": 0,
 			"horizon_days": 700,
-			"specialists": [{"specialist": name} for name in people],
+			"resources": [{"resource": name} for name in people],
 			**extra,
 		}
-		doc = insert("Booking Event Type", **values)
+		doc = insert("Booking Offer", **values)
 		made["events"].append(doc.name)
 		return doc
 
@@ -777,10 +776,10 @@ def scenario_rc():
 			return caught
 		return None
 
-	crane = insert("Booking Specialist", title="ZZ Crane", kind="Resource", capacity=1)
+	crane = insert("Booking Resource", title="ZZ Crane", kind="Resource", capacity=1)
 	made["people"].append(crane.name)
 	try:
-		insert("Booking Specialist", title="ZZ Nobody", kind="Person", capacity=1)
+		insert("Booking Resource", title="ZZ Nobody", kind="Person", capacity=1)
 		person_refused = False
 	except frappe.ValidationError:
 		person_refused = True
@@ -794,7 +793,7 @@ def scenario_rc():
 		frappe.db.commit()
 		R.check(
 			"rc a rental service is always approved by the owner and has the minimum as its duration",
-			frappe.db.get_value("Booking Event Type", rental.name, ["confirm_mode", "duration_minutes"])
+			frappe.db.get_value("Booking Offer", rental.name, ["confirm_mode", "duration_minutes"])
 			== ("Owner approves", 60),
 		)
 		night = service.get_free_slots(
@@ -879,7 +878,7 @@ def scenario_rc():
 			and refused(lambda: service.book(rental.name, bad, booker, end=bad - timedelta(hours=1)))
 			is not None,
 		)
-		crane2 = insert("Booking Specialist", title="ZZ Crane2", kind="Resource", capacity=1)
+		crane2 = insert("Booking Resource", title="ZZ Crane2", kind="Resource", capacity=1)
 		made["people"].append(crane2.name)
 		limited = make_event("ZZ Limited", [crane2.name], rental_min_hours=3, rental_max_hours=48)
 		frappe.db.commit()
@@ -936,7 +935,7 @@ def scenario_rc():
 		)
 
 		# the longest rental: 31 days, one insert (numbers in the check name)
-		crane3 = insert("Booking Specialist", title="ZZ Crane3", kind="Resource", capacity=1)
+		crane3 = insert("Booking Resource", title="ZZ Crane3", kind="Resource", capacity=1)
 		made["people"].append(crane3.name)
 		longest = make_event("ZZ Longest", [crane3.name], buffer_before=1440, buffer_after=1440)
 		frappe.db.commit()
@@ -960,21 +959,21 @@ def scenario_rc():
 		print(f"TIMING 31-day rental: {rows} cells, book {book_seconds:.3f}s, rewrite {rewrite_seconds:.3f}s")
 
 		# a row buffer saved past the validation (an old record) is a translated refusal at booking, not an error
-		crane4 = insert("Booking Specialist", title="ZZ Crane4", kind="Resource", capacity=1)
+		crane4 = insert("Booking Resource", title="ZZ Crane4", kind="Resource", capacity=1)
 		made["people"].append(crane4.name)
 		rowcap = make_event("ZZ Rowcap", [crane4.name])
 		frappe.db.sql(
-			"update `tabBooking Event Type Specialist` set buffer_before = 2880, buffer_after = 2880 where parent = %s",
+			"update `tabBooking Offer Resource` set buffer_before = 2880, buffer_after = 2880 where parent = %s",
 			rowcap.name,
 		)
 		frappe.db.commit()
-		frappe.clear_cache(doctype="Booking Event Type")
+		frappe.clear_cache(doctype="Booking Offer")
 		start_cap = local_slot(30, 9)
 		capped = refused(
 			lambda: service.book(rowcap.name, start_cap, booker, end=start_cap + timedelta(hours=744))
 		)
 		R.check(
-			"rc buffers of a specialist's row that overflow the cell cap are a translated refusal",
+			"rc buffers of a resource's row that overflow the cell cap are a translated refusal",
 			capped is not None and capped.template == rental_engine.MSG_CAP,
 			capped,
 		)
@@ -991,18 +990,42 @@ def scenario_rc():
 			"rc a collective rental, too long a rental with its buffers, and bad hours are refused at save",
 			save(assignment="Collective", people=[crane.name, crane2.name])
 			and save(buffer_before=2880, buffer_after=2880)
-			and save(specialists=[{"specialist": crane.name, "buffer_before": 3000, "buffer_after": 1000}])
+			and save(resources=[{"resource": crane.name, "buffer_before": 3000, "buffer_after": 1000}])
 			and save(rental_min_hours=5, rental_max_hours=3),
 		)
 		item = frappe.db.get_value("Item", {}, "name")
 		if item:
-			frappe.db.set_value("Booking Event Type", rental.name, {"item_doctype": "Item", "item": item})
+			frappe.db.set_value("Booking Offer", rental.name, {"item": item})
 			R.check(
 				"rc one Item belongs to one rental service only",
-				save(title="ZZ Other", item_doctype="Item", item=item),
+				save(title="ZZ Other", item=item),
 			)
-			frappe.db.set_value("Booking Event Type", rental.name, {"item_doctype": None, "item": None})
-		doc = frappe.get_doc("Booking Event Type", rental.name)
+			free = make_event("ZZ Free Offer", [crane.name])
+			try:
+				frappe.db.set_value("Booking Offer", free.name, "item", item)
+				frappe.db.commit()
+				key_refuses = False
+			except Exception:  # noqa: BLE001 - the duplicate-key error of the driver
+				frappe.db.rollback()
+				key_refuses = True
+			R.check(
+				"rc the unique key of the Item refuses a second Offer even when the validation is skipped",
+				key_refuses,
+			)
+			try:
+				frappe.get_doc("Booking Offer", free.name).update({"item": item}).save(
+					ignore_permissions=True
+				)
+				message = ""
+			except frappe.ValidationError as error:
+				message = str(error)
+			R.check(
+				"rc the refusal names the Item and the Offer that holds it",
+				item in message and rental.name in message,
+				message,
+			)
+			frappe.db.set_value("Booking Offer", rental.name, {"item": None})
+		doc = frappe.get_doc("Booking Offer", rental.name)
 		doc.booking_mode = "Appointment"
 		try:
 			doc.save(ignore_permissions=True)
@@ -1016,9 +1039,9 @@ def scenario_rc():
 			cells.delete_cells([name])
 			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
 		for name in made["events"]:
-			frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Booking Offer", name, force=True, ignore_permissions=True)
 		for name in made["people"]:
-			frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Booking Resource", name, force=True, ignore_permissions=True)
 		_purge_mail_of("zz-rent@example.com")
 		frappe.db.commit()
 
@@ -1032,7 +1055,7 @@ def scenario_sc():
 
 	from foss_booking.booking_core import cells, service
 	from foss_booking.booking_core.errors import SlotTaken
-	from foss_booking.online_booking.doctype.booking_event_type.booking_event_type import (
+	from foss_booking.online_booking.doctype.booking_offer.booking_offer import (
 		working_hours_in_effect,
 	)
 
@@ -1069,10 +1092,10 @@ def scenario_sc():
 
 	from foss_booking.rules import WEEKDAYS as WEEKDAYS_FULL
 
-	crane = insert("Booking Specialist", title="ZZ Scope Crane", kind="Resource", capacity=1)
+	crane = insert("Booking Resource", title="ZZ Scope Crane", kind="Resource", capacity=1)
 	made["people"].append(crane.name)
 	event = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title="ZZ Scope Rental",
 		is_published=1,
 		booking_mode="Rental",
@@ -1080,7 +1103,7 @@ def scenario_sc():
 		slot_step_minutes=60,
 		min_notice_minutes=0,
 		horizon_days=700,
-		specialists=[{"specialist": crane.name}],
+		resources=[{"resource": crane.name}],
 	)
 	made["events"].append(event.name)
 	frappe.db.commit()
@@ -1109,11 +1132,11 @@ def scenario_sc():
 		made["bookings"].clear()
 		frappe.db.commit()
 
-		office = schedule("ZZ Office", rows=[{"scope_type": "Product", "product": event.name}])
+		office = schedule("ZZ Office", rows=[{"scope_type": "Offer", "offer": event.name}])
 		frappe.db.commit()
 		R.check(
 			"sc a schedule that applies to the product is the one in effect",
-			hours()["schedule"] == office.name and hours()["source"] == "product",
+			hours()["schedule"] == office.name and hours()["source"] == "offer",
 			hours(),
 		)
 		night = None
@@ -1127,7 +1150,7 @@ def scenario_sc():
 			"sc the same product in another schedule is refused, naming the first",
 			office.name
 			in (
-				refused(lambda: schedule("ZZ Other", rows=[{"scope_type": "Product", "product": event.name}]))
+				refused(lambda: schedule("ZZ Other", rows=[{"scope_type": "Offer", "offer": event.name}]))
 				or ""
 			),
 		)
@@ -1137,8 +1160,8 @@ def scenario_sc():
 				lambda: schedule(
 					"ZZ Twice",
 					rows=[
-						{"scope_type": "Product", "product": event.name},
-						{"scope_type": "Product", "product": event.name},
+						{"scope_type": "Offer", "offer": event.name},
+						{"scope_type": "Offer", "offer": event.name},
 					],
 				)
 			)
@@ -1152,8 +1175,8 @@ def scenario_sc():
 				"parent": other.name,
 				"parenttype": "Booking Availability Schedule",
 				"parentfield": "applies_to",
-				"scope_type": "Product",
-				"product": event.name,
+				"scope_type": "Offer",
+				"offer": event.name,
 				"target": event.name,
 			}
 		)
@@ -1187,17 +1210,17 @@ def scenario_sc():
 
 		# a Person is never touched by a scope or the default
 		person = insert(
-			"Booking Specialist", title="ZZ Scope Person", kind="Person", capacity=1, schedule=office.name
+			"Booking Resource", title="ZZ Scope Person", kind="Person", capacity=1, schedule=office.name
 		)
 		made["people"].append(person.name)
 		appointment = insert(
-			"Booking Event Type",
+			"Booking Offer",
 			title="ZZ Scope Appt",
 			is_published=1,
 			duration_minutes=30,
 			slot_step_minutes=30,
 			horizon_days=700,
-			specialists=[{"specialist": person.name}],
+			resources=[{"resource": person.name}],
 		)
 		made["events"].append(appointment.name)
 		frappe.db.commit()
@@ -1213,21 +1236,21 @@ def scenario_sc():
 		# the schedule chosen on the machine beats the template, through the loader
 		own = schedule("ZZ Own hours", hours=("12:00:00", "14:00:00"))
 		crane2 = insert(
-			"Booking Specialist", title="ZZ Scope Crane2", kind="Resource", capacity=1, schedule=own.name
+			"Booking Resource", title="ZZ Scope Crane2", kind="Resource", capacity=1, schedule=own.name
 		)
 		made["people"].append(crane2.name)
 		event2 = insert(
-			"Booking Event Type",
+			"Booking Offer",
 			title="ZZ Scope Rental2",
 			is_published=1,
 			booking_mode="Rental",
 			duration_minutes=60,
 			slot_step_minutes=60,
 			horizon_days=700,
-			specialists=[{"specialist": crane2.name}],
+			resources=[{"resource": crane2.name}],
 		)
 		made["events"].append(event2.name)
-		schedule("ZZ Template2", rows=[{"scope_type": "Product", "product": event2.name}])
+		schedule("ZZ Template2", rows=[{"scope_type": "Offer", "offer": event2.name}])
 		frappe.db.commit()
 		line = working_hours_in_effect(event2.name)[0]
 		R.check(
@@ -1278,15 +1301,15 @@ def scenario_sc():
 			readable = False
 		frappe.set_user("Administrator")
 		R.check("sc a user who may not read the service cannot read the hours line", not readable)
-		make_user("zz-scope-spec@example.com", ["Booking Specialist"])
-		frappe.db.set_value("Booking Specialist", person.name, "user", "zz-scope-spec@example.com")
+		make_user("zz-scope-spec@example.com", ["Booking Resource"])
+		frappe.db.set_value("Booking Resource", person.name, "user", "zz-scope-spec@example.com")
 		frappe.db.commit()
 		frappe.set_user("zz-scope-spec@example.com")
 		can_edit = frappe.has_permission("Booking Availability Schedule", "write", office.name)
 		try:
 			mine = frappe.get_doc("Booking Availability Schedule", office.name)
 			mine.default_for_all = 1
-			mine.append("applies_to", {"scope_type": "Product", "product": appointment.name})
+			mine.append("applies_to", {"scope_type": "Offer", "offer": appointment.name})
 			mine.save()
 		except frappe.PermissionError:
 			pass
@@ -1296,7 +1319,7 @@ def scenario_sc():
 		frappe.db.rollback()
 		kept = frappe.get_doc("Booking Availability Schedule", office.name)
 		R.check(
-			"sc a Booking Specialist cannot set the default or add a scope (permission level 1)",
+			"sc a Booking Resource cannot set the default or add a scope (permission level 1)",
 			can_edit
 			and not kept.default_for_all
 			and not kept.applies_to,  # the user may edit the schedule, not these
@@ -1328,7 +1351,7 @@ def scenario_sc():
 			)
 			item.insert(ignore_permissions=True)
 			made["items"].append(item.name)
-			frappe.db.set_value("Booking Event Type", event.name, {"item_doctype": "Item", "item": item.name})
+			frappe.db.set_value("Booking Offer", event.name, {"item": item.name})
 			frappe.db.commit()
 			parent_schedule = schedule(
 				"ZZ Cranes hours", rows=[{"scope_type": "Item Group", "item_group": "ZZ Cranes"}]
@@ -1367,8 +1390,8 @@ def scenario_sc():
 			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
 		frappe.db.commit()
 		for doctype, key in (
-			("Booking Event Type", "events"),
-			("Booking Specialist", "people"),
+			("Booking Offer", "events"),
+			("Booking Resource", "people"),
 			("User", "users"),
 			("Booking Availability Schedule", "schedules"),
 			("Item", "items"),
@@ -1394,7 +1417,7 @@ def scenario_rm():
 	from foss_booking.notify import send
 	from foss_booking.online_booking.doctype.booking.booking import Booking
 	from foss_booking.online_booking.report.booking_list import booking_list
-	from foss_booking.online_booking.report.load_by_specialist import load_by_specialist
+	from foss_booking.online_booking.report.load_by_resource import load_by_resource
 	from foss_booking.online_booking.report.upcoming_day_list import upcoming_day_list
 	from foss_booking.pages import service as pages
 	from foss_booking.reports import printing
@@ -1404,11 +1427,11 @@ def scenario_rm():
 	keep = frappe.db.get_single_value("Booking Settings", "contact_email")
 	keep_language = frappe.db.get_single_value("Booking Settings", "default_language")
 	set_settings(contact_email="zz-owner@example.com", default_language="en")
-	crane = insert("Booking Specialist", title="ZZ Mail Crane", kind="Resource", capacity=1)
+	crane = insert("Booking Resource", title="ZZ Mail Crane", kind="Resource", capacity=1)
 	made["people"].append(crane.name)
 	currency = "UAH" if frappe.db.exists("Currency", "UAH") else None
 	event = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title="ZZ Mail Rental",
 		is_published=1,
 		booking_mode="Rental",
@@ -1419,7 +1442,7 @@ def scenario_rm():
 		horizon_days=700,
 		price=450,
 		currency=currency,
-		specialists=[{"specialist": crane.name}],
+		resources=[{"resource": crane.name}],
 	)
 	made["events"].append(event.name)
 	frappe.db.commit()
@@ -1446,7 +1469,7 @@ def scenario_rm():
 			and "3 d 5 h" in customer[0]["plain"]
 			and "nothing is confirmed" in customer[0]["plain"].lower()
 			and "Machine:" in customer[0]["plain"]
-			and "Specialist" not in customer[0]["plain"]
+			and "Resource" not in customer[0]["plain"]
 			and "Total" not in customer[0]["plain"]
 			and "VAT" not in customer[0]["plain"]
 			and "Reschedule" not in customer[0]["plain"],
@@ -1465,10 +1488,23 @@ def scenario_rm():
 			[(m["subject"], m["to"]) for m in got],
 		)
 
+		R.check(
+			"rm without an own address the Offer's mails reply to the contact address of Booking Settings",
+			customer and customer[0]["reply_to"] == "zz-owner@example.com",
+			customer and customer[0]["reply_to"],
+		)
+		frappe.db.set_value("Booking Offer", event.name, "contact_email", "zz-offer@example.com")
+		frappe.db.commit()
+		frappe.clear_cache(doctype="Booking Offer")
 		service.approve_booking(first["name"])
 		frappe.db.commit()
 		after = [m for m in mails(first["name"]) if "zz-mail-renter@example.com" in m["to"]][1:]
 		confirmed = after[0] if after else None
+		R.check(
+			"rm the reply address of the Offer wins over the one of Booking Settings",
+			confirmed is not None and confirmed["reply_to"] == "zz-offer@example.com",
+			confirmed and confirmed["reply_to"],
+		)
 		R.check(
 			"rm the approval mail says From and Until, has a calendar file for the whole interval and no reschedule button",
 			confirmed is not None
@@ -1548,7 +1584,7 @@ def scenario_rm():
 		local_day = middle.astimezone(__import__("zoneinfo").ZoneInfo(zone)).date().isoformat()
 		first_day = moved_to.astimezone(__import__("zoneinfo").ZoneInfo(zone)).date().isoformat()
 		_cols, rows, _msg = booking_list.execute(
-			frappe._dict(from_date=first_day, to_date=first_day, specialist=crane.name)
+			frappe._dict(from_date=first_day, to_date=first_day, resource=crane.name)
 		)[:3]
 		listed = [r for r in rows if r["name"] == first["name"]]
 		R.check(
@@ -1563,8 +1599,8 @@ def scenario_rm():
 			bool(on) and " - " in on[0]["time"],
 			on,
 		)
-		_f, _l, load = load_by_specialist.load_rows(
-			frappe._dict(from_date=local_day, to_date=local_day, specialist=crane.name), zone
+		_f, _l, load = load_by_resource.load_rows(
+			frappe._dict(from_date=local_day, to_date=local_day, resource=crane.name), zone
 		)
 		R.check(
 			"rm the load report counts one day of a multi-day rental in full (1440 min), not zero",
@@ -1602,9 +1638,9 @@ def scenario_rm():
 			cells.delete_cells([name])
 			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
 		for name in made["events"]:
-			frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Booking Offer", name, force=True, ignore_permissions=True)
 		for name in made["people"]:
-			frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Booking Resource", name, force=True, ignore_permissions=True)
 		set_settings(contact_email=keep or "", default_language=keep_language)
 		_purge_mail_of("zz-mail-renter@example.com")
 		frappe.db.sql("delete from `tabEmail Queue Recipient` where recipient = 'zz-owner@example.com'")
@@ -1661,13 +1697,13 @@ def scenario_rp():
 			**({"uom": uom} if uom else {}),
 		)
 
-	crane = insert("Booking Specialist", title="ZZ Rate Crane", kind="Resource", capacity=1)
+	crane = insert("Booking Resource", title="ZZ Rate Crane", kind="Resource", capacity=1)
 	made["people"].append(crane.name)
 	booker = {"name": "ZZ Rate Renter", "email": "zz-rate-renter@example.com", "language": "en"}
 
 	def product(title, **extra):
 		doc = insert(
-			"Booking Event Type",
+			"Booking Offer",
 			title=title,
 			is_published=1,
 			booking_mode="Rental",
@@ -1678,18 +1714,18 @@ def scenario_rp():
 			horizon_days=700,
 			price=100,
 			currency="UAH",
-			specialists=[{"specialist": crane.name}],
+			resources=[{"resource": crane.name}],
 			**extra,
 		)
 		made["events"].append(doc.name)
 		frappe.db.commit()
-		return frappe.get_doc("Booking Event Type", doc.name)
+		return frappe.get_doc("Booking Offer", doc.name)
 
 	try:
 		hour_item = item("ZZ-RATE-HOUR")
 		price_row = listed(hour_item, 7000)
 		frappe.db.commit()
-		event = product("ZZ Rate Rental", item_doctype="Item", item=hour_item)
+		event = product("ZZ Rate Rental", item=hour_item)
 		found = rates.rate_of(event)
 		R.check(
 			"rp the rate of a product linked to an Item is its Item Price (not the price field)",
@@ -1817,9 +1853,9 @@ def scenario_rp():
 			cells.delete_cells([name])
 			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
 		for name in made["events"]:
-			frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Booking Offer", name, force=True, ignore_permissions=True)
 		for name in made["people"]:
-			frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Booking Resource", name, force=True, ignore_permissions=True)
 		for code in made["items"]:
 			for name in frappe.get_all("Item Price", filters={"item_code": code}, pluck="name"):
 				frappe.delete_doc("Item Price", name, force=True, ignore_permissions=True)
@@ -1871,10 +1907,10 @@ def scenario_ro():
 	price = insert(
 		"Item Price", item_code="ZZ-ORD-ITEM", price_list="Test USD List", price_list_rate=50, currency="USD"
 	)
-	crane = insert("Booking Specialist", title="ZZ Order Crane", kind="Resource", capacity=1)
+	crane = insert("Booking Resource", title="ZZ Order Crane", kind="Resource", capacity=1)
 	made["people"].append(crane.name)
 	event = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title="ZZ Order Rental",
 		is_published=1,
 		booking_mode="Rental",
@@ -1885,9 +1921,8 @@ def scenario_ro():
 		horizon_days=700,
 		price=1,
 		currency="USD",
-		item_doctype="Item",
 		item="ZZ-ORD-ITEM",
-		specialists=[{"specialist": crane.name}],
+		resources=[{"resource": crane.name}],
 	)
 	made["events"].append(event.name)
 	frappe.db.commit()
@@ -2207,9 +2242,9 @@ def scenario_ro():
 		for name in reversed(made["groups"]):
 			frappe.delete_doc("Customer Group", name, force=True, ignore_permissions=True)
 		for name in made["events"]:
-			frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Booking Offer", name, force=True, ignore_permissions=True)
 		for name in made["people"]:
-			frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Booking Resource", name, force=True, ignore_permissions=True)
 		for code in made["items"]:
 			for row in frappe.get_all("Item Price", filters={"item_code": code}, pluck="name"):
 				frappe.delete_doc("Item Price", row, force=True, ignore_permissions=True)
@@ -2251,9 +2286,9 @@ def scenario_re():
 	insert(
 		"Item Price", item_code="ZZ-ERA-ITEM", price_list="Test USD List", price_list_rate=10, currency="USD"
 	)
-	crane = insert("Booking Specialist", title="ZZ Era Crane", kind="Resource", capacity=1)
+	crane = insert("Booking Resource", title="ZZ Era Crane", kind="Resource", capacity=1)
 	event = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title="ZZ Era Rental",
 		is_published=1,
 		booking_mode="Rental",
@@ -2264,9 +2299,8 @@ def scenario_re():
 		horizon_days=700,
 		price=1,
 		currency="USD",
-		item_doctype="Item",
 		item="ZZ-ERA-ITEM",
-		specialists=[{"specialist": crane.name}],
+		resources=[{"resource": crane.name}],
 	)
 	frappe.db.commit()
 	addresses = ["zz-era-a@example.com", "zz-era-b@example.com"]  # more are added below
@@ -2397,8 +2431,8 @@ def scenario_re():
 		for name in made["customers"]:
 			if frappe.db.exists("Customer", name):
 				frappe.delete_doc("Customer", name, force=True, ignore_permissions=True)
-		frappe.delete_doc("Booking Event Type", event.name, force=True, ignore_permissions=True)
-		frappe.delete_doc("Booking Specialist", crane.name, force=True, ignore_permissions=True)
+		frappe.delete_doc("Booking Offer", event.name, force=True, ignore_permissions=True)
+		frappe.delete_doc("Booking Resource", crane.name, force=True, ignore_permissions=True)
 		for row in frappe.get_all("Item Price", filters={"item_code": "ZZ-ERA-ITEM"}, pluck="name"):
 			frappe.delete_doc("Item Price", row, force=True, ignore_permissions=True)
 		frappe.delete_doc("Item", "ZZ-ERA-ITEM", force=True, ignore_permissions=True)
@@ -2455,10 +2489,10 @@ def scenario_rd():
 	insert(
 		"Item Price", item_code="ZZ-DL-ITEM", price_list="Test USD List", price_list_rate=5, currency="USD"
 	)
-	crane = insert("Booking Specialist", title="ZZ Deadline Crane", kind="Resource", capacity=1)
+	crane = insert("Booking Resource", title="ZZ Deadline Crane", kind="Resource", capacity=1)
 	made["people"].append(crane.name)
 	event = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title="ZZ Deadline Rental",
 		is_published=1,
 		booking_mode="Rental",
@@ -2470,9 +2504,8 @@ def scenario_rd():
 		horizon_days=700,
 		price=1,
 		currency="USD",
-		item_doctype="Item",
 		item="ZZ-DL-ITEM",
-		specialists=[{"specialist": crane.name}],
+		resources=[{"resource": crane.name}],
 	)
 	made["events"].append(event.name)
 	frappe.db.commit()
@@ -2713,9 +2746,9 @@ def scenario_rd():
 			if customer and frappe.db.exists("Customer", customer):
 				frappe.delete_doc("Customer", customer, force=True, ignore_permissions=True)
 		for name in made["events"]:
-			frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Booking Offer", name, force=True, ignore_permissions=True)
 		for name in made["people"]:
-			frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Booking Resource", name, force=True, ignore_permissions=True)
 		for code in made["items"]:
 			for price in frappe.get_all("Item Price", filters={"item_code": code}, pluck="name"):
 				frappe.delete_doc("Item Price", price, force=True, ignore_permissions=True)
@@ -2767,7 +2800,7 @@ def scenario_ww():
 			frappe.db.set_single_value("Webshop Settings", field, value)
 		frappe.db.commit()
 		frappe.clear_cache()
-		crane = insert("Booking Specialist", title="ZZ Shop Crane", kind="Resource", capacity=1)
+		crane = insert("Booking Resource", title="ZZ Shop Crane", kind="Resource", capacity=1)
 		made["people"].append(crane.name)
 		try:
 			pages = {}
@@ -2796,7 +2829,7 @@ def scenario_ww():
 				made["website"].append(web.name)
 				pages[code] = "/" + web.route
 			event = insert(
-				"Booking Event Type",
+				"Booking Offer",
 				title="ZZ Shop Rental",
 				is_published=1,
 				booking_mode="Rental",
@@ -2807,9 +2840,8 @@ def scenario_ww():
 				horizon_days=700,
 				price=1,
 				currency="USD",
-				item_doctype="Item",
 				item="ZZ-WW-CRANE",
-				specialists=[{"specialist": crane.name}],
+				resources=[{"resource": crane.name}],
 			)
 			made["events"].append(event.name)
 			frappe.db.commit()
@@ -2854,14 +2886,14 @@ def scenario_ww():
 					for k, v in seen.items()
 				},
 			)
-			frappe.db.set_value("Booking Event Type", event.name, "is_published", 0)
+			frappe.db.set_value("Booking Offer", event.name, "is_published", 0)
 			frappe.db.commit()
 			hidden = m4.http_call("GET", pages["ZZ-WW-CRANE"]).text
 			R.check(
 				"ww an unpublished rental service puts no marker on the page (the cached page is made again)",
 				"data-foss-rental" not in hidden and "btn-add-to-cart" in hidden,
 			)
-			frappe.db.set_value("Booking Event Type", event.name, "is_published", 1)
+			frappe.db.set_value("Booking Offer", event.name, "is_published", 1)
 			frappe.db.commit()
 			template = os.path.join(
 				frappe.get_app_path("webshop"), "templates", "generators", "item", "item_add_to_cart.html"
@@ -2885,9 +2917,9 @@ def scenario_ww():
 			for name in made["website"]:
 				frappe.delete_doc("Website Item", name, force=True, ignore_permissions=True)
 			for name in made["events"]:
-				frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+				frappe.delete_doc("Booking Offer", name, force=True, ignore_permissions=True)
 			for name in made["people"]:
-				frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
+				frappe.delete_doc("Booking Resource", name, force=True, ignore_permissions=True)
 			for code in made["items"]:
 				for price in frappe.get_all("Item Price", filters={"item_code": code}, pluck="name"):
 					frappe.delete_doc("Item Price", price, force=True, ignore_permissions=True)

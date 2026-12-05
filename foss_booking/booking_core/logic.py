@@ -19,7 +19,7 @@ from foss_booking.booking_core.errors import (
 	MSG_TRANSITION,
 	BookingError,
 )
-from foss_booking.engine.slots import pick_specialist
+from foss_booking.engine.slots import pick_resource
 from foss_booking.engine.tz import first_instant, load_zone, local_date, next_day_start
 from foss_booking.rules import CELL, LANGUAGES, parse_datetime
 
@@ -64,7 +64,7 @@ PROTECTED_FIELDS = (
 	"end_utc",
 	"blocked_start_utc",
 	"blocked_end_utc",
-	"specialist",
+	"resource",
 	"seat",
 )
 _PHONE = re.compile(r"[0-9 +_,.*#()-]{1,20}")  # what Frappe's own phone check accepts
@@ -162,19 +162,19 @@ def cell_starts(start, end):
 
 
 def cell_rows(participants, start, end):
-	"""`(cell_start, specialist, seat)` for every cell of every `(specialist, seat)` participant, in the fixed
-	order of the ONE multi-row insert: by cell start, then specialist, then seat. Two overlapping bookings take
+	"""`(cell_start, resource, seat)` for every cell of every `(resource, seat)` participant, in the fixed
+	order of the ONE multi-row insert: by cell start, then resource, then seat. Two overlapping bookings take
 	their index locks in the same order, which makes deadlocks rare."""
 	starts = cell_starts(start, end)
-	rows = sorted((cell, specialist, seat) for cell in starts for specialist, seat in participants)
+	rows = sorted((cell, resource, seat) for cell in starts for resource, seat in participants)
 	if len(rows) > MAX_ROWS:
 		raise CellCapError("too many cells for one statement")
 	return rows
 
 
-def cell_name(specialist, cell_start, seat):
+def cell_name(resource, cell_start, seat):
 	"""The `name` of a cell: a hash of its key, so the name is unique exactly when the key is."""
-	key = f"{specialist}\x1f{cell_start:%Y-%m-%d %H:%M:%S}\x1f{seat}"
+	key = f"{resource}\x1f{cell_start:%Y-%m-%d %H:%M:%S}\x1f{seat}"
 	return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 
@@ -187,28 +187,24 @@ def blocked_range(start, end, buffer_before=0, buffer_after=0):
 
 
 def rank_candidates(candidates, last_booked, sort_order=None):
-	"""Round robin order: the candidate booked least recently first (`pick_specialist` repeatedly), so the first one is
+	"""Round robin order: the candidate booked least recently first (`pick_resource` repeatedly), so the first one is
 	what the engine picks and the next ones are the retries after a cell collision."""
 	rest, ranked = list(candidates), []
 	while rest:
-		chosen = pick_specialist(rest, last_booked, sort_order)
+		chosen = pick_resource(rest, last_booked, sort_order)
 		ranked.append(chosen)
 		rest.remove(chosen)
 	return ranked
 
 
 def attempt_plans(mode, ranked, capacity):
-	"""The attempts of step B, in order; each is a list of `(specialist, seat)` written in one insert.
+	"""The attempts of step B, in order; each is a list of `(resource, seat)` written in one insert.
 
 	`single` and `round_robin`: for each candidate in turn, the seats 1..capacity (all cells of a booking use one seat);
 	`collective`: one attempt, seat 1 for every participant (collective services need capacity 1)."""
 	if mode == COLLECTIVE_MODE:
-		return [[(specialist, 1) for specialist in ranked]]
-	return [
-		[(specialist, seat)]
-		for specialist in ranked
-		for seat in range(1, (capacity.get(specialist) or 1) + 1)
-	]
+		return [[(resource, 1) for resource in ranked]]
+	return [[(resource, seat)] for resource in ranked for seat in range(1, (capacity.get(resource) or 1) + 1)]
 
 
 # --- database errors ---------------------------------------------------------------------------------------------
@@ -318,15 +314,15 @@ def clean_answers(given):
 
 def local_day_range(zone_name, start):
 	"""`(low, high)` naive UTC of the local calendar day of the aware instant `start` in the zone: what the daily
-	limit counts per specialist."""
+	limit counts per resource."""
 	zone = load_zone(zone_name)
 	day = local_date(zone, start)
 	return to_db(first_instant(zone, datetime.combine(day, time(0, 0)))), to_db(next_day_start(zone, day))
 
 
 def protected_changes(before, after):
-	"""The names of the protected fields (status, times, specialist, seat, participant rows) whose value differs.
-	Both arguments are dicts of the field values; `specialist_rows` is a list of `(specialist, seat)`; a time may be
+	"""The names of the protected fields (status, times, resource, seat, participant rows) whose value differs.
+	Both arguments are dicts of the field values; `resource_rows` is a list of `(resource, seat)`; a time may be
 	a datetime or its text."""
 
 	def norm(name, value):
@@ -336,7 +332,7 @@ def protected_changes(before, after):
 
 	return [
 		name
-		for name in (*PROTECTED_FIELDS, "specialist_rows")
+		for name in (*PROTECTED_FIELDS, "resource_rows")
 		if norm(name, before.get(name)) != norm(name, after.get(name))
 	]
 
@@ -408,8 +404,8 @@ def booking_values(
 	owner_pending_since=None,
 ):
 	"""The field values of a new `Booking` (naive UTC datetimes in `start`, `end`, `blocked`). Only the HASH of the
-	token is stored: the token itself is never part of the values. `participants` are `(specialist, seat)`, the first
-	one is the main specialist; a collective booking lists everyone in `specialist_rows`."""
+	token is stored: the token itself is never part of the values. `participants` are `(resource, seat)`, the first
+	one is the main resource; a collective booking lists everyone in `resource_rows`."""
 	main, seat = participants[0]
 	local, offset = local_intent(zone, from_db(start))
 	values = {
@@ -419,8 +415,8 @@ def booking_values(
 		"hold_expires_at": state[1],
 		"owner_pending_since": owner_pending_since,
 		"token_hash": token_hash,
-		"event_type": event["name"],
-		"specialist": main,
+		"offer": event["name"],
+		"resource": main,
 		"seat": seat,
 		"duration_minutes": int((end - start).total_seconds() // 60),
 		"location_snapshot": event.get("location") or "",
@@ -453,7 +449,7 @@ def booking_values(
 	if booker.get("consent") and consent_at:
 		values["consent_at"] = consent_at  # the moment the booker ticked the consent box
 	if event["mode"] == COLLECTIVE_MODE:
-		values["specialist_rows"] = [{"specialist": name, "seat": number} for name, number in participants]
+		values["resource_rows"] = [{"resource": name, "seat": number} for name, number in participants]
 	return values
 
 

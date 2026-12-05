@@ -371,10 +371,10 @@ def feed_fixtures():
 	if "feed_spec" in N:
 		return
 	N["feed_spec"] = insert(
-		"Booking Specialist", title=f"{PREFIX} feed anna", schedule=N["week"], capacity=1
+		"Booking Resource", title=f"{PREFIX} feed anna", schedule=N["week"], capacity=1
 	).name
 	N["feed_event"] = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title=f"{PREFIX} feed single",
 		is_published=1,
 		duration_minutes=30,
@@ -383,7 +383,7 @@ def feed_fixtures():
 		horizon_days=90,
 		cancel_cutoff_hours=0,
 		reschedule_cutoff_hours=0,
-		specialists=[{"specialist": N["feed_spec"]}],
+		resources=[{"resource": N["feed_spec"]}],
 	).name
 	frappe.db.commit()
 
@@ -396,14 +396,14 @@ def new_connection(
 		"Booking Calendar Connection",
 		label=f"{PREFIX} {label}",
 		provider="ICS feed",
-		specialist=N["feed_spec"],
+		resource=N["feed_spec"],
 		ics_url=url,
 		fail_policy=policy,
 		cache_minutes=cache,
 		**extra,
 	)
 	if link:
-		spec = frappe.get_doc("Booking Specialist", N["feed_spec"])
+		spec = frappe.get_doc("Booking Resource", N["feed_spec"])
 		spec.append("calendar_connections", {"connection": conn.name, "use_for_busy": 1})
 		spec.save(ignore_permissions=True)
 	frappe.db.commit()
@@ -554,7 +554,7 @@ def scenario_x():
 			secret_leaks(started_at),
 		)
 		R.check(
-			"x policy 'keep serving': the last data still blocks the slot and the specialist is offered",
+			"x policy 'keep serving': the last data still blocks the slot and the resource is offered",
 			rows_of(conn) == 1 and "14:00" not in slots_on(week) and "10:00" in slots_on(week),
 		)
 		wait = (doc.next_refresh_at - datetime.now(UTC).replace(tzinfo=None)).total_seconds() / 60
@@ -563,10 +563,10 @@ def scenario_x():
 			9.0 <= wait <= 11.5,
 			round(wait, 2),
 		)
-		frappe.db.set_value("Booking Calendar Connection", conn, "fail_policy", "Hide the specialist")
+		frappe.db.set_value("Booking Calendar Connection", conn, "fail_policy", "Hide the resource")
 		frappe.db.commit()
 		R.check(
-			"x policy 'hide': a feed that fails hides the specialist (fail-closed)",
+			"x policy 'hide': a feed that fails hides the resource (fail-closed)",
 			slots_on(week) == [],
 			slots_on(week),
 		)
@@ -577,7 +577,7 @@ def scenario_x():
 		srv.state["mode"] = "ok"
 		connections.refresh(conn)
 		R.check(
-			"x the feed works again: status Connected, specialist back, error cleared",
+			"x the feed works again: status Connected, resource back, error cleared",
 			frappe.db.get_value("Booking Calendar Connection", conn, ["status", "error_count", "last_error"])
 			== ("Connected", 0, "")
 			and slots_on(week),
@@ -791,7 +791,7 @@ def scenario_x():
 			"Booking Calendar Connection",
 			conn,
 			{
-				"fail_policy": "Hide the specialist",
+				"fail_policy": "Hide the resource",
 				"status": "Connected",
 				"last_attempt": datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=1),
 			},
@@ -802,7 +802,7 @@ def scenario_x():
 		frappe.db.commit()
 		srv.state["mode"] = "stall"
 		R.raises(
-			"x book() with a stalled feed (hide): the specialist is not known to be free (SlotTaken)",
+			"x book() with a stalled feed (hide): the resource is not known to be free (SlotTaken)",
 			SlotTaken,
 			service.book,
 			N["feed_event"],
@@ -861,7 +861,7 @@ def priv_fixtures():
 	if "priv_single" in N:
 		return
 	for key in ("priv_anna", "priv_boris"):
-		N[key] = insert("Booking Specialist", title=f"{PREFIX} {key}", schedule=N["week"], capacity=1).name
+		N[key] = insert("Booking Resource", title=f"{PREFIX} {key}", schedule=N["week"], capacity=1).name
 	N["priv_q"] = insert("Booking Question", label=f"{PREFIX} why", field_type="Data").name
 	base = {
 		"is_published": 1,
@@ -873,17 +873,17 @@ def priv_fixtures():
 		"reschedule_cutoff_hours": 0,
 	}
 	N["priv_single"] = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title=f"{PREFIX} priv single",
-		specialists=[{"specialist": N["priv_anna"]}],
+		resources=[{"resource": N["priv_anna"]}],
 		questions=[{"question": N["priv_q"], "required": 0}],
 		**base,
 	).name
 	N["priv_team"] = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title=f"{PREFIX} priv team",
 		assignment="Collective",
-		specialists=[{"specialist": N["priv_anna"]}, {"specialist": N["priv_boris"]}],
+		resources=[{"resource": N["priv_anna"]}, {"resource": N["priv_boris"]}],
 		**base,
 	).name
 	frappe.db.commit()
@@ -1335,10 +1335,10 @@ def scenario_y():
 		b for b in export["bookings"] if b["id"] == frappe.db.get_value("Booking", team, "public_id")
 	)
 	R.check(
-		"y the collective booking names the specialists and nothing else about them",
-		sorted(entry["specialists"]) == sorted([f"{PREFIX} priv_anna", f"{PREFIX} priv_boris"])
+		"y the collective booking names the resources and nothing else about them",
+		sorted(entry["resources"]) == sorted([f"{PREFIX} priv_anna", f"{PREFIX} priv_boris"])
 		and entry["email"] == email_of("pa"),
-		entry["specialists"],
+		entry["resources"],
 	)
 	R.check(
 		"y the export has the answers, the notes and the times",
@@ -2122,7 +2122,7 @@ def scenario_zd():
 	)
 	priv_settings(data_mail_limit_per_day=0)
 
-	# staff notes: never exported, erased; a specialist writes them, not the booker's note
+	# staff notes: never exported, erased; a resource writes them, not the booker's note
 	note = {"b": make_booking("staffnote", week, 7)}
 	frappe.db.set_value(
 		"Booking", note["b"], {"staff_notes": "INTERNAL-REMARK-77", "notes": "booker said hello"}
@@ -2143,23 +2143,23 @@ def scenario_zd():
 		email=spec_email,
 		first_name=f"{PREFIX} spec",
 		send_welcome_email=0,
-		roles=[{"role": "Booking Specialist"}],
+		roles=[{"role": "Booking Resource"}],
 	)
-	frappe.db.set_value("Booking Specialist", N["priv_anna"], "user", spec_email)
+	frappe.db.set_value("Booking Resource", N["priv_anna"], "user", spec_email)
 	frappe.db.commit()
 	frappe.set_user(spec_email)
 	try:
 		doc = frappe.get_doc("Booking", note["b"])
-		doc.staff_notes, doc.notes = "written by the specialist", "tampered booker note"
+		doc.staff_notes, doc.notes = "written by the resource", "tampered booker note"
 		doc.save()
 	finally:
 		frappe.set_user("Administrator")
-		frappe.db.set_value("Booking Specialist", N["priv_anna"], "user", None)
+		frappe.db.set_value("Booking Resource", N["priv_anna"], "user", None)
 		frappe.db.commit()
 	after = frappe.db.get_value("Booking", note["b"], ["staff_notes", "notes"], as_dict=True)
 	R.check(
-		"zd a Booking Specialist can write staff_notes but not the booker's note (permlevel 1)",
-		after.staff_notes == "written by the specialist" and after.notes == "booker said hello",
+		"zd a Booking Resource can write staff_notes but not the booker's note (permlevel 1)",
+		after.staff_notes == "written by the resource" and after.notes == "booker said hello",
 		after,
 	)
 	request, count = erase_and_sweep("staffnote", note)
@@ -2554,7 +2554,7 @@ def teardown(since):
 		)
 		frappe.db.delete("Booking Calendar Connection", {"name": ["in", connections]})
 	frappe.db.sql(
-		"delete from `tabBooking Specialist Connection` where parenttype = 'Booking Specialist' and connection is not null and connection not in (select name from `tabBooking Calendar Connection`)"
+		"delete from `tabBooking Resource Connection` where parenttype = 'Booking Resource' and connection is not null and connection not in (select name from `tabBooking Calendar Connection`)"
 	)
 	requests = frappe.get_all("Booking Data Request", filters={"creation": [">=", since]}, pluck="name")
 	if requests:

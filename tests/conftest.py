@@ -15,12 +15,12 @@ TABLES = {
 	"overrides",
 	"closed_days",
 	"time_off",
-	"specialists",
+	"resources",
 	"languages_offered",
 	"reminder_offsets",
 	"email_texts",
 	"embed_allowed_origins",
-	"specialist_rows",
+	"resource_rows",
 	"calendar_connections",
 }
 

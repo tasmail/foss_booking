@@ -3,10 +3,10 @@ Acme Studio
 Booking cancelled
 
 Customer: Anna Example.
-Specialist: Sam Specialist.
+Resource: Sam Carter.
 
 Service: Consultation
-Specialist: Sam Specialist
+Resource: Sam Carter
 Date and time: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
 Duration: 30 min
 Place: Main street 1

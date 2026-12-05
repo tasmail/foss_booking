@@ -221,7 +221,7 @@ def test_booked_minutes_clip_to_the_range_and_a_booking_counts_for_each_person_w
 	edge = (utc(2027, 3, 15, 14, 30), utc(2027, 3, 15, 15, 30))  # one half hour is out of the range
 	assert logic.booked_minutes([inside, edge], low, high) == 30 + 30
 	assert logic.overlap_minutes(*inside, utc(2027, 3, 16), utc(2027, 3, 17)) == 0
-	# a collective booking of two specialists: each of them is busy for its 30 minutes
+	# a collective booking of two resources: each of them is busy for its 30 minutes
 	assert [logic.booked_minutes([inside], low, high) for _person in ("anna", "boris")] == [30, 30]
 
 

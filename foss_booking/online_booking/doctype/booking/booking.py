@@ -23,10 +23,10 @@ class Booking(Document):
 		"""The hours a rental is billed for (rounded up, at least the minimum of the service); None for anything else."""
 		if self.rental_billable_hours:
 			return self.rental_billable_hours  # what the price was made of at the request
-		if not (self.duration_minutes and self.event_type):
+		if not (self.duration_minutes and self.offer):
 			return None
 		mode, minimum = frappe.db.get_value(
-			"Booking Event Type", self.event_type, ["booking_mode", "rental_min_hours"]
+			"Booking Offer", self.offer, ["booking_mode", "rental_min_hours"]
 		) or (None, None)
 		if mode != "Rental":
 			return None
@@ -67,15 +67,15 @@ class Booking(Document):
 			frappe.throw(_(MSG_DELETE))
 
 	def check_core_only(self):
-		"""Status, times, specialist, seat and participants decide the cells, so they change only through the core
+		"""Status, times, resource, seat and participants decide the cells, so they change only through the core
 		(`flags.via_core`), never by editing the document in the Desk or through the API."""
 		before = self.get_doc_before_save()
 		if self.is_new() or self.flags.via_core or before is None:
 			return
 
 		def values(doc):
-			rows = [(r.specialist, r.seat or 1) for r in doc.get("specialist_rows") or []]
-			return {**{f: doc.get(f) for f in logic.PROTECTED_FIELDS}, "specialist_rows": rows}
+			rows = [(r.resource, r.seat or 1) for r in doc.get("resource_rows") or []]
+			return {**{f: doc.get(f) for f in logic.PROTECTED_FIELDS}, "resource_rows": rows}
 
 		if logic.protected_changes(values(before), values(self)):
 			frappe.throw(_(MSG_CORE_ONLY))

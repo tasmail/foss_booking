@@ -14,11 +14,11 @@
 {{ notice(page) }}
 <form class="fb-filter" method="get" action="{{ s.action }}" data-fb-filter>
 	{{ hidden(s.filter_state) }}
-	{% if s.choose_specialist %}
+	{% if s.choose_resource %}
 	<div class="fb-field">
-		<label for="fb-specialist">{{ _("Specialist") }}</label>
-		<select id="fb-specialist" name="specialist" data-fb-refresh>
-			{% for item in s.specialists %}<option value="{{ item.slug }}"{{ ' selected' if item.slug == s.specialist }}>{{ item.title }}</option>{% endfor %}
+		<label for="fb-resource">{{ _("Resource") }}</label>
+		<select id="fb-resource" name="resource" data-fb-refresh>
+			{% for item in s.resources %}<option value="{{ item.slug }}"{{ ' selected' if item.slug == s.resource }}>{{ item.title }}</option>{% endfor %}
 		</select>
 	</div>
 	{% elif s.team %}

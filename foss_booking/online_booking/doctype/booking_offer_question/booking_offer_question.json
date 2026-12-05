@@ -24,10 +24,10 @@
   }
  ],
  "links": [],
- "modified": "2026-12-03 00:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
- "name": "Booking Event Type Question",
+ "name": "Booking Offer Question",
  "owner": "Administrator",
  "permissions": [],
  "sort_field": "modified",

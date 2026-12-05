@@ -3,7 +3,7 @@
 `tests/integration`.
 
 Statuses change only through `logic.check_transition`; a Booking is saved with `ignore_permissions` because the
-callers (guests, specialists) have no write right on its fields; who may call is decided by the caller. After a
+callers (guests, resources) have no write right on its fields; who may call is decided by the caller. After a
 commit that makes a booking Confirmed, `erp.finalize_confirmation` links ERPNext (guarded, never loses the booking).
 """
 
@@ -18,7 +18,7 @@ from foss_booking.booking_core import cells, erp, logic, order
 from foss_booking.booking_core.errors import (
 	MSG_DECISION_EXPIRED,
 	MSG_NO_APPROVAL,
-	MSG_NO_SPECIALIST,
+	MSG_NO_RESOURCE,
 	MSG_NOT_BOOKABLE,
 	MSG_NOT_CHANGEABLE,
 	MSG_NOT_STARTED,
@@ -61,20 +61,20 @@ def _iso(value):
 # --- free slots --------------------------------------------------------------------------------------------------
 
 
-def get_free_slots(event_type, range_start, range_end, visitor_zone=None, specialist=None, now=None):
+def get_free_slots(offer, range_start, range_end, visitor_zone=None, resource=None, now=None):
 	"""The offered slots of a service with start in `[range_start, range_end)` (aware datetimes or ISO strings), as
-	`[{"start_utc", "start_visitor", "specialists", "seats_left"}]`. The engine is fed from the database: schedules,
-	time off, closed days, active bookings, live holds and busy intervals. `specialist` picks one of a "Customer
+	`[{"start_utc", "start_visitor", "resources", "seats_left"}]`. The engine is fed from the database: schedules,
+	time off, closed days, active bookings, live holds and busy intervals. `resource` picks one of a "Customer
 	chooses" service; `visitor_zone` (IANA; an unknown one falls back to the business zone) adds the local time."""
 	now, start, end = _aware(now), _aware(range_start), _aware(range_end)
-	ctx = load_context(event_type, logic.to_db(start), logic.to_db(end), logic.to_db(now))
-	people = [s for s in ctx.specialists if ctx.mode != "single" or specialist in (None, "", s.id)]
+	ctx = load_context(offer, logic.to_db(start), logic.to_db(end), logic.to_db(now))
+	people = [s for s in ctx.resources if ctx.mode != "single" or resource in (None, "", s.id)]
 	visitor = resolve_zone(visitor_zone, ctx.zone)
 	return [
 		{
 			"start_utc": _iso(slot.start),
 			"start_visitor": slot.start.astimezone(visitor).strftime("%Y-%m-%d %H:%M"),
-			"specialists": list(slot.specialists),
+			"resources": list(slot.resources),
 			"seats_left": slot.seats_left,
 		}
 		for slot in get_slots(ctx.rules, people, ctx.mode, now, start, end, ctx.zone)
@@ -85,19 +85,19 @@ def get_free_slots(event_type, range_start, range_end, visitor_zone=None, specia
 
 
 def _offered(ctx, start, now, chosen):
-	"""The specialists the engine offers for exactly this start (the re-check of `book`), or `SlotTaken`."""
+	"""The resources the engine offers for exactly this start (the re-check of `book`), or `SlotTaken`."""
 	for slot in get_slots(
-		ctx.rules, ctx.specialists, ctx.mode, now, start, start + timedelta(minutes=1), ctx.zone
+		ctx.rules, ctx.resources, ctx.mode, now, start, start + timedelta(minutes=1), ctx.zone
 	):
-		if slot.start == start and (ctx.mode != "single" or slot.specialists == (chosen,)):
-			return list(slot.specialists)
+		if slot.start == start and (ctx.mode != "single" or slot.resources == (chosen,)):
+			return list(slot.resources)
 	raise SlotTaken
 
 
 def _offered_rental(ctx, start, end, now, chosen):
 	"""The units that can take the rental `[start, end)`: the engine on a round-the-clock clone plus the endpoint rule
 	(`engine/rental.py`), the same answer a rental booking gets. `SlotTaken` when none (or not the chosen one)."""
-	free = list(rental.free_units(ctx.rules, ctx.specialists, now, start, end, ctx.zone))
+	free = list(rental.free_units(ctx.rules, ctx.resources, now, start, end, ctx.zone))
 	if ctx.mode == "single":
 		if chosen in free:
 			return [chosen]
@@ -108,9 +108,9 @@ def _offered_rental(ctx, start, end, now, chosen):
 
 
 def _recheck_feeds(ctx, candidates, start, chosen, now, minutes=None):
-	"""The final re-check of plan 2.3: the specialists that have a live calendar feed are asked again (short timeout,
+	"""The final re-check of plan 2.3: the resources that have a live calendar feed are asked again (short timeout,
 	no lock held: the reads before this one ended their snapshot and nothing is written yet). Returns the candidates
-	that are still free; a "Customer chooses" service whose specialist is busy, a collective service with one busy member, or
+	that are still free; a "Customer chooses" service whose resource is busy, a collective service with one busy member, or
 	no candidate left is `SlotTaken`."""
 	windows = {}
 	for name in candidates:
@@ -130,14 +130,14 @@ def _recheck_feeds(ctx, candidates, start, chosen, now, minutes=None):
 	return free
 
 
-def _chosen(ctx, specialist):
-	"""The specialist of a "Customer chooses" service: the one named, or the only one the service has."""
-	names = [s.id for s in ctx.specialists]
-	if specialist in names:
-		return specialist
-	if not specialist and len(names) == 1:
+def _chosen(ctx, resource):
+	"""The resource of a "Customer chooses" service: the one named, or the only one the service has."""
+	names = [s.id for s in ctx.resources]
+	if resource in names:
+		return resource
+	if not resource and len(names) == 1:
 		return names[0]
-	raise BookingError(MSG_NO_SPECIALIST)
+	raise BookingError(MSG_NO_RESOURCE)
 
 
 def _ranked(ctx, candidates, chosen):
@@ -145,9 +145,9 @@ def _ranked(ctx, candidates, chosen):
 	if ctx.mode == "single":
 		return [chosen]
 	if ctx.mode == "round_robin":
-		order = {s.id: s.sort_order for s in ctx.specialists}
+		order = {s.id: s.sort_order for s in ctx.resources}
 		return logic.rank_candidates(candidates, last_booked(ctx.event.name, candidates), order)
-	return [s.id for s in ctx.specialists]
+	return [s.id for s in ctx.resources]
 
 
 def _window(ctx, plan, start, minutes=None):
@@ -213,7 +213,7 @@ def _price_snapshot(event, priced=None):
 
 @contextmanager
 def _cap_errors():
-	"""A booking whose blocked range (a long rental with the buffers of the specialist's row) is more cells than one
+	"""A booking whose blocked range (a long rental with the buffers of the resource's row) is more cells than one
 	statement takes is a translated refusal, never a bare `ValueError`."""
 	try:
 		yield
@@ -279,22 +279,20 @@ def _rental_minutes(ctx, start, end):
 	return interval.minutes
 
 
-def _check_span(event_type, start, end, now, override=False):
+def _check_span(offer, start, end, now, override=False):
 	"""The cheap limits of a rental interval (`rental.check_span`) BEFORE the service is loaded: a span of a century, a
 	past start or one beyond the horizon never costs a read of the bookings. The horizon is the loosest of the product and
-	its specialists' overrides, so a valid interval is never refused early; a staff `override` keeps only the structural
+	its resources' overrides, so a valid interval is never refused early; a staff `override` keeps only the structural
 	limits (the end after the start, the longest rental). A refusal is a `BookingError`."""
 	zone = frappe.get_cached_doc("Booking Settings").business_time_zone
 	if not zone:
 		return  # the loader says so
-	fields = frappe.db.get_value(
-		"Booking Event Type", event_type, ["rental_max_hours", "horizon_days"], as_dict=True
-	)
+	fields = frappe.db.get_value("Booking Offer", offer, ["rental_max_hours", "horizon_days"], as_dict=True)
 	if not fields:
 		return
 	rows = frappe.get_all(
-		"Booking Event Type Specialist",
-		filters={"parent": event_type, "parenttype": "Booking Event Type"},
+		"Booking Offer Resource",
+		filters={"parent": offer, "parenttype": "Booking Offer"},
 		pluck="horizon_days",
 	)
 	try:
@@ -319,7 +317,7 @@ def _check_product_requests(event, settings, now):
 	if not limit:
 		return
 	(open_now,) = frappe.db.sql(
-		"""select count(*) from `tabBooking` where event_type = %(event)s and status in %(holds)s
+		"""select count(*) from `tabBooking` where offer = %(event)s and status in %(holds)s
 		and end_utc > %(now)s and (hold_expires_at is null or hold_expires_at >= %(now)s)""",
 		{"event": event.name, "holds": logic.HOLDS, "now": now},
 	)[0]
@@ -327,32 +325,32 @@ def _check_product_requests(event, settings, now):
 		raise BookingError(MSG_RENTAL_BUSY)
 
 
-def rental_quote(event_type, start, end, now=None):
+def rental_quote(offer, start, end, now=None):
 	"""What a rental interval would be, for the form, without booking: `{"minutes", "free"}`. The interval is checked
 	by the same rule as `book` (a refusal is a `BookingError`); `free` says whether a unit can take it now. Reads only."""
 	now, start, end = _aware(now), _aware(start), _aware(end)
 	db_now = logic.to_db(now)
-	_check_span(event_type, start, end, now)
-	ctx = load_context(event_type, logic.to_db(start), logic.to_db(end), db_now)
+	_check_span(offer, start, end, now)
+	ctx = load_context(offer, logic.to_db(start), logic.to_db(end), db_now)
 	if ctx.event.booking_mode != "Rental":
 		raise BookingError(MSG_END_FOR_APPOINTMENT)
 	minutes = _rental_minutes(ctx, start, end)
-	free = bool(ctx.specialists) and bool(
-		rental.free_units(ctx.rules, ctx.specialists, now, start, end, ctx.zone)
+	free = bool(ctx.resources) and bool(
+		rental.free_units(ctx.rules, ctx.resources, now, start, end, ctx.zone)
 	)
 	return {"minutes": minutes, "free": free}
 
 
-def _book_once(event_type, start, booker, specialist, answers, source, through, override, now, end=None):
+def _book_once(offer, start, booker, resource, answers, source, through, override, now, end=None):
 	db_now, db_start = logic.to_db(now), logic.to_db(start)
-	is_rental = frappe.db.get_value("Booking Event Type", event_type, "booking_mode") == "Rental"
+	is_rental = frappe.db.get_value("Booking Offer", offer, "booking_mode") == "Rental"
 	if end is not None and not is_rental:
 		raise BookingError(MSG_END_FOR_APPOINTMENT)
 	if is_rental and end is not None:
-		_check_span(event_type, start, end, now, override)
-	ctx = load_context(event_type, db_start, logic.to_db(end) if is_rental and end else db_start, db_now)
+		_check_span(offer, start, end, now, override)
+	ctx = load_context(offer, db_start, logic.to_db(end) if is_rental and end else db_start, db_now)
 	event, settings = ctx.event, ctx.settings
-	if not ctx.specialists or not (event.is_published or override):
+	if not ctx.resources or not (event.is_published or override):
 		raise BookingError(MSG_NOT_BOOKABLE)
 	minutes, priced = None, None
 	if is_rental:
@@ -362,9 +360,9 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 		priced = rates.price(event, minutes)  # the price of the request, written on the Booking
 		if not override:
 			_check_product_requests(ctx.event, settings, db_now)
-	chosen = _chosen(ctx, specialist) if ctx.mode == "single" else None
+	chosen = _chosen(ctx, resource) if ctx.mode == "single" else None
 	if override:
-		candidates = [s.id for s in ctx.specialists]
+		candidates = [s.id for s in ctx.resources]
 	elif is_rental:
 		candidates = _recheck_feeds(
 			ctx, _offered_rental(ctx, start, end, now, chosen), start, chosen, now, minutes
@@ -408,9 +406,9 @@ def _book_once(event_type, start, booker, specialist, answers, source, through, 
 
 
 def _recount_daily(ctx, plan, start, now):
-	"""Under the lock of the specialists' rows: the daily limit again, with what racing requests have committed."""
+	"""Under the lock of the resources' rows: the daily limit again, with what racing requests have committed."""
 	limited = [name for name in sorted({n for n, _ in plan}) if ctx.daily_limit(name)]
-	cells.lock_specialists(limited)
+	cells.lock_resources(limited)
 	for name in limited:
 		low, high = logic.local_day_range(ctx.zones[name], start)
 		(taken,) = frappe.db.sql(
@@ -418,8 +416,8 @@ def _recount_daily(ctx, plan, start, now):
 			where b.start_utc >= %(low)s and b.start_utc < %(high)s
 			and (b.status = 'Confirmed' or (b.status in %(holds)s
 				and (b.hold_expires_at is null or b.hold_expires_at >= %(now)s)))
-			and (b.specialist = %(name)s or exists (select 1 from `tabBooking Specialist Row` r
-				where r.parent = b.name and r.specialist = %(name)s))""",
+			and (b.resource = %(name)s or exists (select 1 from `tabBooking Resource Row` r
+				where r.parent = b.name and r.resource = %(name)s))""",
 			{"low": low, "high": high, "now": now, "holds": logic.HOLDS, "name": name},
 		)[0]
 		if taken >= ctx.daily_limit(name):
@@ -467,10 +465,10 @@ def _write(
 
 
 def book(
-	event_type,
+	offer,
 	start,
 	booker,
-	specialist=None,
+	resource=None,
 	answers=None,
 	source="Page",
 	through="Public",
@@ -485,7 +483,7 @@ def book(
 	The flow of plan 2.3: validate and re-check the slot with the engine (no lock held), then step A (expire the
 	over-due holds on the range, committed at once) and step B (the Booking row and its cells in one multi-row insert).
 	A clash on the cell table is `SlotTaken` (409) after an explicit rollback, a lock wait timeout or a second
-	deadlock `Busy` (503). Round robin tries the next candidate after a clash, every specialist tries the seats
+	deadlock `Busy` (503). Round robin tries the next candidate after a clash, every resource tries the seats
 	1..capacity. A rental (`booking_mode` Rental) takes `end` too: the interval is checked by `engine/rental.py` and the
 	cells cover the whole span; it is always approved by the owner. `override` (staff only, the caller checks the role) skips the engine check: minimum notice, working
 	hours and the daily limit; the cell table is never skipped."""
@@ -496,10 +494,10 @@ def book(
 	booker["email_hash"] = logic.email_hash(booker["email"], _salt())
 	result = cells.retry_deadlock(
 		_book_once,
-		event_type,
+		offer,
 		start,
 		booker,
-		specialist,
+		resource,
 		answers,
 		source,
 		through,
@@ -517,18 +515,18 @@ def book(
 
 
 def participants(name):
-	"""`[(specialist, seat)]` of a booking: its participant rows (collective), else its main specialist."""
+	"""`[(resource, seat)]` of a booking: its participant rows (collective), else its main resource."""
 	rows = frappe.get_all(
-		"Booking Specialist Row",
+		"Booking Resource Row",
 		filters={"parent": name},
-		fields=["specialist", "seat"],
+		fields=["resource", "seat"],
 		order_by="idx",
 		parent_doctype="Booking",
 	)
 	if rows:
-		return [(row.specialist, row.seat or 1) for row in rows]
-	specialist, seat = frappe.db.get_value("Booking", name, ["specialist", "seat"])
-	return [(specialist, seat or 1)]
+		return [(row.resource, row.seat or 1) for row in rows]
+	resource, seat = frappe.db.get_value("Booking", name, ["resource", "seat"])
+	return [(resource, seat or 1)]
 
 
 def _locked(name):
@@ -547,7 +545,7 @@ def _result(doc, changed=True):
 
 def _activate_locked(name, paid, now):
 	row = frappe.db.get_value(
-		"Booking", name, ["event_type", "blocked_start_utc", "blocked_end_utc"], as_dict=True
+		"Booking", name, ["offer", "blocked_start_utc", "blocked_end_utc"], as_dict=True
 	)
 	if not row:
 		raise frappe.DoesNotExistError(name)
@@ -572,9 +570,7 @@ def _activate_locked(name, paid, now):
 		return _result(doc, False)  # a repeated confirmation; or already confirmed and waiting for approval
 	elif status not in logic.HOLDS:
 		raise HoldEnded
-	mode, confirm_mode = frappe.db.get_value(
-		"Booking Event Type", row.event_type, ["booking_mode", "confirm_mode"]
-	)
+	mode, confirm_mode = frappe.db.get_value("Booking Offer", row.offer, ["booking_mode", "confirm_mode"])
 	waits_for_owner = (confirm_mode == "Owner approves" or mode == "Rental") and not paid
 	if not waits_for_owner:
 		logic.check_transition(status, logic.CONFIRMED)
@@ -656,7 +652,7 @@ def _order_due(name):
 	row = frappe.db.get_value(
 		"Booking",
 		name,
-		["event_type", "sales_order", "erp_link_failed", "rental_billable_hours"],
+		["offer", "sales_order", "erp_link_failed", "rental_billable_hours"],
 		as_dict=True,
 	)
 	return bool(
@@ -664,7 +660,7 @@ def _order_due(name):
 		and not row.sales_order
 		and row.erp_link_failed
 		and row.rental_billable_hours
-		and frappe.db.get_value("Booking Event Type", row.event_type, "item")
+		and frappe.db.get_value("Booking Offer", row.offer, "item")
 	)
 
 
@@ -678,9 +674,9 @@ def approve_booking(name, now=None):
 			status, hold = cells.lock_bookings([name])[name]
 			if status == logic.CONFIRMED and _order_due(name):
 				return None  # approved before; the order did not come, try again (below), no second mail
-			since, event_type = frappe.db.get_value("Booking", name, ["owner_pending_since", "event_type"])
+			since, offer = frappe.db.get_value("Booking", name, ["owner_pending_since", "offer"])
 			rental_gone = status == logic.EXPIRED and (
-				frappe.db.get_value("Booking Event Type", event_type, "booking_mode") == "Rental"
+				frappe.db.get_value("Booking Offer", offer, "booking_mode") == "Rental"
 			)
 			if rental_gone or (since and hold is not None and hold < db_now):
 				raise BookingError(MSG_DECISION_EXPIRED)
@@ -709,7 +705,7 @@ def approve_booking(name, now=None):
 def _cutoff(doc, field, by, now):
 	"""A booker may not change a confirmed booking inside the cutoff of its service; staff may."""
 	if by == "Booker" and doc.status == logic.CONFIRMED:
-		hours = frappe.db.get_value("Booking Event Type", doc.event_type, field)
+		hours = frappe.db.get_value("Booking Offer", doc.offer, field)
 		logic.check_cutoff(get_datetime(doc.start_utc), now, hours)
 
 
@@ -768,23 +764,21 @@ def mark_done(name, status, now=None):
 
 def _reschedule(name, start, by, override, now):
 	db_now, db_start = logic.to_db(now), logic.to_db(start)
-	row = frappe.db.get_value("Booking", name, ["event_type", "status", "duration_minutes"], as_dict=True)
+	row = frappe.db.get_value("Booking", name, ["offer", "status", "duration_minutes"], as_dict=True)
 	if not row:
 		raise frappe.DoesNotExistError(name)
 	people = participants(name)
 	current = [s for s, _ in people]
 	# a rental keeps its own length (the service has no fixed duration); an appointment takes the service's
-	is_rental = frappe.db.get_value("Booking Event Type", row.event_type, "booking_mode") == "Rental"
+	is_rental = frappe.db.get_value("Booking Offer", row.offer, "booking_mode") == "Rental"
 	minutes = row.duration_minutes if is_rental else None
 	end = start + timedelta(minutes=minutes) if is_rental else None
-	ctx = load_context(
-		row.event_type, db_start, logic.to_db(end) if is_rental else db_start, db_now, exclude=name
-	)
-	if not ctx.specialists:
+	ctx = load_context(row.offer, db_start, logic.to_db(end) if is_rental else db_start, db_now, exclude=name)
+	if not ctx.resources:
 		raise BookingError(MSG_NOT_BOOKABLE)
 	chosen = current[0] if ctx.mode == "single" else None
 	if override:
-		offered = [s.id for s in ctx.specialists]
+		offered = [s.id for s in ctx.resources]
 	elif is_rental:
 		offered = _offered_rental(ctx, start, end, now, chosen)
 	else:
@@ -793,10 +787,10 @@ def _reschedule(name, start, by, override, now):
 		ranked = current
 	elif ctx.mode == "single":
 		ranked = [chosen]
-	else:  # the same specialist first when free, then the round robin order of the others
+	else:  # the same resource first when free, then the round robin order of the others
 		others = _ranked(ctx, [s for s in offered if s not in current[:1]], None)
 		ranked = [*[s for s in current[:1] if s in offered], *others]
-	if any(name not in ctx.people for name in ranked):  # a specialist that is no longer active
+	if any(name not in ctx.people for name in ranked):  # a resource that is no longer active
 		raise BookingError(MSG_NOT_BOOKABLE)
 	plans = logic.attempt_plans(ctx.mode, ranked, {name: ctx.capacity(name) for name in ranked})
 	wins = [_window(ctx, plan, db_start, minutes) for plan in plans]
@@ -828,7 +822,7 @@ def _reschedule(name, start, by, override, now):
 		start_local, offset = logic.local_intent(ctx.zones[plan[0][0]], start)
 		doc.update(
 			{
-				"specialist": plan[0][0],
+				"resource": plan[0][0],
 				"seat": plan[0][1],
 				"start_utc": win[0],
 				"end_utc": win[1],
@@ -852,8 +846,8 @@ def _reschedule(name, start, by, override, now):
 def reschedule_booking(name, new_start, by="Staff", override=False, now=None):
 	"""Move a booking to `new_start`: the SAME Booking (same `ics_uid`), `ics_sequence` + 1, a new token (returned
 	once), the old cells deleted and the new ones inserted in ONE transaction; a clash rolls back and leaves the old
-	time. The same specialist is tried first. Returns `{"name", "status", "changed", "token", "left"}` (`left`: the
-	specialists that no longer take part). A move to the SAME time changes nothing: `changed` false, no token."""
+	time. The same resource is tried first. Returns `{"name", "status", "changed", "token", "left"}` (`left`: the
+	resources that no longer take part). A move to the SAME time changes nothing: `changed` false, no token."""
 	result = cells.retry_deadlock(_reschedule, name, _aware(new_start), by, override, _aware(now))
 	erp.sync_mirror(name)
 	notify.after_reschedule(result)
@@ -877,9 +871,9 @@ def find_by_token(public_id, token):
 def foss_booking_webhook(doc):
 	"""The fixed payload of `payload.webhook_payload` as JSON text, for the request structure of a Frappe `Webhook`
 	(registered as a Jinja method by `hooks.py`)."""
-	title = frappe.db.get_value("Booking Event Type", doc.event_type, "title")
+	title = frappe.db.get_value("Booking Offer", doc.offer, "title")
 	names = [
-		frappe.db.get_value("Booking Specialist", name, "title") or name
+		frappe.db.get_value("Booking Resource", name, "title") or name
 		for name, _seat in participants(doc.name)
 	]
 	return json.dumps(webhook_payload(doc, title, names), ensure_ascii=False)

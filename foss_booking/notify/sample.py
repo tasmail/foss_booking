@@ -8,9 +8,9 @@ from foss_booking.engine.tz import UTC, first_instant, load_zone, resolve_zone
 from foss_booking.notify import content, layout
 
 SAMPLE = {
-	"uk": ("Анна Приклад", "Консультація", "Олена Спеціалістка"),
-	"ru": ("Анна Пример", "Консультация", "Елена Специалистка"),
-	"en": ("Anna Example", "Consultation", "Sam Specialist"),
+	"uk": ("Анна Приклад", "Консультація", "Олена Коваль"),
+	"ru": ("Анна Пример", "Консультация", "Елена Коваль"),
+	"en": ("Anna Example", "Consultation", "Sam Carter"),
 }
 
 
@@ -34,7 +34,7 @@ def sample_mail(
 ):
 	"""`content.Mail` of `kind` for a sample booking tomorrow at 10:00 in the business zone `zone`; the booker sits
 	in another zone so the summary shows both times. The links carry a fixed word, never a real token."""
-	booker, service, specialist = SAMPLE.get(language, SAMPLE["en"])
+	booker, service, resource = SAMPLE.get(language, SAMPLE["en"])
 	home = resolve_zone(zone, "UTC")
 	day = ((now or datetime.now(UTC)).astimezone(home) + timedelta(days=1)).date()
 	start = first_instant(load_zone(home.key), datetime.combine(day, time(10, 0)))
@@ -50,7 +50,7 @@ def sample_mail(
 		service,
 		content.format_local(start, guest_zone, home.key, language),
 		place,
-		specialist,
+		resource,
 		business_name,
 		links["manage_link"],
 		links["confirm_link"],
@@ -60,7 +60,7 @@ def sample_mail(
 	minutes = (3 * 24 + 5) * 60 if rental else 30  # a rental sample: three days and five hours
 	summary = layout.Summary(
 		service=service,
-		specialists=(specialist,),
+		resources=(resource,),
 		start=start,
 		end=start + timedelta(minutes=minutes),
 		booker_zone=guest_zone,

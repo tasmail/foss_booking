@@ -10,7 +10,7 @@ from foss_booking import rules
 from foss_booking.booking_core import logic
 from foss_booking.engine import rental
 from foss_booking.engine.rental import RentalError
-from foss_booking.online_booking.doctype.booking_event_type.booking_event_type import BookingEventType
+from foss_booking.online_booking.doctype.booking_offer.booking_offer import BookingOffer
 
 
 def read(path):
@@ -43,7 +43,7 @@ def test_the_longest_rental_with_its_buffers_must_fit_one_booking():
 	rental.check_product("Round robin", 1, 24, 60, 3000, 1000)  # a shorter maximum leaves room
 
 
-# --- the Event Type controller ---------------------------------------------------------------------------------
+# --- the Offer controller ---------------------------------------------------------------------------------
 
 
 def service(frappe, **values):
@@ -58,11 +58,10 @@ def service(frappe, **values):
 		"confirm_mode": "Automatic",
 		"duration_minutes": 30,
 		"name": "crane",
-		"item_doctype": "Item",
 		"item": "CRANE-1",
 		"_new": True,
 	}
-	doc = BookingEventType(**{**base, **values})
+	doc = BookingOffer(**{**base, **values})
 	doc.meta = types.SimpleNamespace(get_label=lambda name: name)
 	return doc
 
@@ -77,26 +76,25 @@ def test_a_rental_is_always_approved_by_the_owner_and_gets_a_minimum_duration(fr
 	assert empty.rental_min_hours == 1 and empty.duration_minutes == 60
 
 
-def test_one_item_belongs_to_one_rental_service_only(frappe, monkeypatch):
-	monkeypatch.setattr(frappe.db, "exists", lambda *args, **kwargs: True)
+def test_one_item_belongs_to_one_offer_only(frappe, monkeypatch):
+	monkeypatch.setattr(frappe.db, "get_value", lambda *args, **kwargs: "other-crane")
 	with pytest.raises(RentalError) as caught:
-		service(frappe).check_rental()
-	assert caught.value.code == "item_used"
-	monkeypatch.setattr(frappe.db, "exists", lambda *args, **kwargs: False)
-	service(frappe).check_rental()
-	service(frappe, item=None).check_rental()  # no Item: nothing to be unique
+		service(frappe).check_item_unique()
+	assert caught.value.code == "item_used" and caught.value.params["offer"] == "other-crane"
+	assert "{offer}" in caught.value.template and "{item}" in caught.value.template
+	monkeypatch.setattr(frappe.db, "get_value", lambda *args, **kwargs: None)
+	service(frappe).check_item_unique()
+	service(frappe, item=None).check_item_unique()  # no Item: nothing to be unique
 
 
-def test_the_item_check_asks_only_among_rental_services_and_leaves_the_service_itself_out(
-	frappe, monkeypatch
-):
+def test_the_item_check_asks_for_any_mode_and_leaves_the_offer_itself_out(frappe, monkeypatch):
 	asked = []
 	monkeypatch.setattr(
-		frappe.db, "exists", lambda doctype, filters=None: asked.append((doctype, filters)) or False
+		frappe.db, "get_value", lambda doctype, filters=None, *rest: asked.append((doctype, filters)) or None
 	)
-	service(frappe).check_rental()
+	service(frappe, booking_mode="Appointment").check_item_unique()
 	doctype, filters = asked[-1]
-	assert doctype == "Booking Event Type" and filters["booking_mode"] == "Rental"
+	assert doctype == "Booking Offer" and "booking_mode" not in filters
 	assert filters["item"] == "CRANE-1" and filters["name"] == ["!=", "crane"]
 
 
@@ -164,16 +162,16 @@ def test_the_mode_is_locked_in_both_directions_by_every_open_status(frappe, monk
 	assert not {"Cancelled", "Completed", "No-show", "Expired"} & set(statuses)  # the final ones do not lock
 
 
-def test_the_buffers_of_a_specialists_row_count_for_the_cap(frappe, monkeypatch):
+def test_the_buffers_of_a_resources_row_count_for_the_cap(frappe, monkeypatch):
 	monkeypatch.setattr(frappe.db, "exists", lambda *args, **kwargs: False)
 	row = lambda **values: types.SimpleNamespace(get=lambda name: values.get(name))
-	long_buffers = service(frappe, specialists=[row(buffer_before=3000, buffer_after=1000)])
+	long_buffers = service(frappe, resources=[row(buffer_before=3000, buffer_after=1000)])
 	with pytest.raises(RentalError) as caught:
 		long_buffers.check_rental()
 	assert caught.value.code == "cap"
-	fine = service(frappe, specialists=[row(buffer_before=1440, buffer_after=1440), row()])
+	fine = service(frappe, resources=[row(buffer_before=1440, buffer_after=1440), row()])
 	fine.check_rental()
-	inherited = service(frappe, buffer_before=3000, buffer_after=1000, specialists=[row()])
+	inherited = service(frappe, buffer_before=3000, buffer_after=1000, resources=[row()])
 	with pytest.raises(RentalError):
 		inherited.check_rental()
 

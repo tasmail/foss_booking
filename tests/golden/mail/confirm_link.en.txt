@@ -7,7 +7,7 @@ Hello Anna Example,
 To complete your booking, confirm your address with the button below.
 
 Service: Consultation
-Specialist: Sam Specialist
+Resource: Sam Carter
 Date and time: Saturday, 27 February 2027, 08:00 (London, UTC+0)
 Time in our zone: Saturday, 27 February 2027, 10:00 (Kyiv, UTC+2)
 Duration: 30 min

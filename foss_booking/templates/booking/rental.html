@@ -14,7 +14,7 @@
 	{% include "booking/_result.html" %}
 	<p><a class="fb-btn" href="{{ s.action }}?{{ s.filter_state|urlencode }}">{{ _("Make another request") }}</a></p>
 {% else %}
-<div data-fb-flow data-fb-rental data-fb-slug="{{ s.slug }}" data-fb-lang="{{ lang }}"{% if s.choose_specialist %} data-fb-choose="1"{% endif %}>
+<div data-fb-flow data-fb-rental data-fb-slug="{{ s.slug }}" data-fb-lang="{{ lang }}"{% if s.choose_resource %} data-fb-choose="1"{% endif %}>
 <h1>{{ s.title }}</h1>
 {% if s.desc_head %}<p class="fb-lead">{{ s.desc_head }}{% if s.desc_rest %}<details class="fb-more"><summary>{{ _("More") }}</summary>{{ s.desc_rest }}</details>{% endif %}</p>{% endif %}
 <p class="fb-meta">{{ s.from_text }}</p>
@@ -30,7 +30,7 @@
 	<button type="submit" class="fb-btn fb-nojs">{{ _("Check availability") }}</button>
 	<div class="fb-quote" role="status" aria-live="polite" data-fb-quote>
 		{% for line in s.rental.lines %}<p>{{ line }}</p>{% endfor %}
-		{% if s.rental.free == true %}<p class="fb-ok">{{ _("A machine is free at this time.") if s.choose_specialist else _("The machine is free at this time.") }}</p>{% elif s.rental.free == false %}<p class="fb-err">{{ _("No machine is free at this time. Please choose another time.") if s.choose_specialist else _("The machine is not free at this time. Please choose another time.") }}</p>{% endif %}
+		{% if s.rental.free == true %}<p class="fb-ok">{{ _("A machine is free at this time.") if s.choose_resource else _("The machine is free at this time.") }}</p>{% elif s.rental.free == false %}<p class="fb-err">{{ _("No machine is free at this time. Please choose another time.") if s.choose_resource else _("The machine is not free at this time. Please choose another time.") }}</p>{% endif %}
 	</div>
 </form>
 <div data-fb-book-wrap>
@@ -42,8 +42,8 @@
 	<input type="hidden" name="end_time" value="{{ s.rental.fields.end_time }}" data-fb-copy="end_time">
 	<div class="fb-hp" aria-hidden="true"><label>{{ _("Leave this field empty") }}<input type="text" name="company_url" tabindex="-1" autocomplete="off"></label></div>
 	<h2>{{ _("Your details") }}</h2>
-	{% if s.choose_specialist %}
-	<div class="fb-field"><label for="fb-specialist">{{ _("Machine") }}</label><select id="fb-specialist" name="specialist">{% for item in s.specialists %}<option value="{{ item.slug }}"{{ ' selected' if item.slug == s.specialist }}>{{ item.title }}</option>{% endfor %}</select></div>
+	{% if s.choose_resource %}
+	<div class="fb-field"><label for="fb-resource">{{ _("Machine") }}</label><select id="fb-resource" name="resource">{% for item in s.resources %}<option value="{{ item.slug }}"{{ ' selected' if item.slug == s.resource }}>{{ item.title }}</option>{% endfor %}</select></div>
 	{% endif %}
 	<div class="fb-field"><label for="fb-name">{{ _("Name") }} <span class="fb-req">*</span></label><input id="fb-name" name="name" type="text" autocomplete="name" required maxlength="140" value="{{ s.form.name }}"{{ bad(s, "name") }}>{{ err(s, "name") }}</div>
 	<div class="fb-field"><label for="fb-email">{{ _("E-mail") }} <span class="fb-req">*</span></label><input id="fb-email" name="email" type="email" autocomplete="email" required maxlength="140" value="{{ s.form.email }}"{{ bad(s, "email") }}>{{ err(s, "email") }}</div>

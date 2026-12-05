@@ -11,7 +11,7 @@ frappe.ui.form.on("Booking", {
 				callback: () => frm.reload_doc(),
 			});
 		if (frm.doc.billed_hours) {
-			frm.set_df_property("specialist", "label", __("Machine")); // a rental: the specialist is a machine
+			frm.set_df_property("resource", "label", __("Machine")); // a rental: the resource is a machine
 		}
 		const manager = frappe.user.has_role("Booking Manager") || frappe.user.has_role("System Manager");
 		if (manager && frm.doc.status === "Pending confirmation" && frm.doc.owner_pending_since && frm.doc.hold_expires_at) {

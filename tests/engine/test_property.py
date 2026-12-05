@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from conftest import EARLY, needs_tzdata, utc
 
-from foss_booking.engine import Booked, Rules, Schedule, Specialist, expand_windows, get_slots
+from foss_booking.engine import Booked, Resource, Rules, Schedule, expand_windows, get_slots
 from foss_booking.engine.tz import load_zone, local_date
 
 ZONES = ["UTC", "Europe/Kyiv", "America/New_York", "Asia/Kolkata", "Pacific/Auckland", "Asia/Tokyo"]
@@ -37,7 +37,7 @@ def _case(rng):
 		daily_limit=rng.choice([None, None, 1, 3]),
 		buffers_may_overlap_time_off=rng.random() < 0.3,
 	)
-	spec = Specialist(
+	spec = Resource(
 		id="a",
 		schedule=Schedule(zone, weekly=weekly),
 		capacity=rng.choice([1, 1, 2]),

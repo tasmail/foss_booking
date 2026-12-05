@@ -1,6 +1,6 @@
 """The hourly rate of a rental and the ONE price of an interval. The rate comes from the Item Price of ERPNext when
-the Event Type is linked to an Item (a guest's price: the list of the Webshop, else of Booking Settings), else from
-the `price` field of the Event Type (also when there is no ERPNext, and when the lookup fails). The quote of the
+the Offer is linked to an Item (a guest's price: the list of the Webshop, else of Booking Settings), else from
+the `price` field of the Offer (also when there is no ERPNext, and when the lookup fails). The quote of the
 form, the notice to the owner and the snapshot on the Booking all call `price`, so they show one number. The form
 sends no amount: the quote shown and the price stored on the Booking are each computed on the server, at their own
 moment. Needs a site; the
@@ -88,8 +88,8 @@ def item_rate(item_code):
 
 
 def rate_of(event):
-	"""`(rate, currency, source)` of one hour of the Event Type, or None when it has no rate."""
-	if event.item and event.item_doctype == "Item":
+	"""`(rate, currency, source)` of one hour of the Offer, or None when it has no rate."""
+	if event.item:
 		try:
 			found = item_rate(event.item)
 		except Exception:  # noqa: BLE001 - an ERPNext failure never breaks a quote or a request: the price field is used

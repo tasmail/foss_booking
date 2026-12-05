@@ -2,12 +2,12 @@ app_name = "foss_booking"
 app_title = "Online Booking"
 app_publisher = "FOSS-On-Line"
 app_description = (
-	"Online booking for Frappe and ERPNext: services, specialists, a public booking page, reminders"
+	"Online booking for Frappe and ERPNext: services, resources, a public booking page, reminders"
 )
 app_email = "foss@foss.ua"
 app_license = "mit"
 
-required_apps = ["frappe"]
+required_apps = ["frappe", "erpnext"]
 
 # The kit (`website_kit`) reads this to put "Online booking" in its menu; see `integration.py`.
 website_kit_partners = "foss_booking.integration.kit_contribution"
@@ -17,12 +17,12 @@ after_migrate = ["foss_booking.install.after_migrate"]
 
 permission_query_conditions = {
 	"Booking": "foss_booking.permissions.booking_query_conditions",
-	"Booking Specialist": "foss_booking.permissions.specialist_query_conditions",
+	"Booking Resource": "foss_booking.permissions.resource_query_conditions",
 	"Booking Availability Schedule": "foss_booking.permissions.schedule_query_conditions",
 }
 has_permission = {
 	"Booking": "foss_booking.permissions.has_booking_permission",
-	"Booking Specialist": "foss_booking.permissions.has_specialist_permission",
+	"Booking Resource": "foss_booking.permissions.has_resource_permission",
 	"Booking Availability Schedule": "foss_booking.permissions.has_schedule_permission",
 }
 
@@ -37,7 +37,7 @@ doc_events = {
 		"on_trash": "foss_booking.pages.service.booking_changed",
 	},
 	# the Webshop page of a rental product holds our marker and is cached (`webshop.py`)
-	"Booking Event Type": {
+	"Booking Offer": {
 		"on_update": "foss_booking.webshop.clear_product_pages",
 		"on_trash": "foss_booking.webshop.clear_product_pages",
 	},

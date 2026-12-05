@@ -4,7 +4,7 @@
 UTC) as `Busy(intervals, skipped, events)`. Only times are read: titles, descriptions and attendees are never kept.
 
 What it reads: VEVENT with DTSTART and DTEND or DURATION, as UTC (`...Z`), with a TZID (an IANA name, or one of the
-common Windows names in `WINDOWS_ZONES`), floating (read in `zone`, the zone of the specialist's schedule) or as a
+common Windows names in `WINDOWS_ZONES`), floating (read in `zone`, the zone of the resource's schedule) or as a
 date (an all-day event covers the whole local days in `zone`); RRULE with FREQ DAILY, WEEKLY, MONTHLY, YEARLY,
 INTERVAL, COUNT, UNTIL, BYDAY (MONTHLY may use `2MO` or `-1FR`), BYMONTHDAY (MONTHLY), EXDATE, and the RECURRENCE-ID
 overrides of one occurrence. A recurrence is expanded in the event's LOCAL time and each occurrence is converted to

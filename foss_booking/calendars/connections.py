@@ -23,7 +23,7 @@ from foss_booking.engine.tz import UTC, load_zone
 
 DOCTYPE = "Booking Calendar Connection"
 ICS = "ICS feed"
-HIDE = "Hide the specialist"
+HIDE = "Hide the resource"
 CONNECTED, ATTENTION, DISABLED = "Connected", "Needs attention", "Disabled"
 BUSY_FIELDS = (
 	"name",
@@ -47,15 +47,13 @@ def _now():
 
 def horizon_days():
 	"""How far ahead busy time is read: the longest horizon of a published service, at least 30 and at most 366 days."""
-	longest = frappe.db.sql("select max(horizon_days) from `tabBooking Event Type` where is_published = 1")[
-		0
-	][0]
+	longest = frappe.db.sql("select max(horizon_days) from `tabBooking Offer` where is_published = 1")[0][0]
 	return min(max(int(longest or 90), 30), 366)
 
 
-def schedule_zone(specialist):
-	"""The zone in which a floating time or an all-day event of the specialist's calendar is read."""
-	name = frappe.db.get_value("Booking Specialist", specialist, "schedule")
+def schedule_zone(resource):
+	"""The zone in which a floating time or an all-day event of the resource's calendar is read."""
+	name = frappe.db.get_value("Booking Resource", resource, "schedule")
 	zone = frappe.db.get_value("Booking Availability Schedule", name, "time_zone") if name else None
 	return load_zone(zone or frappe.db.get_single_value("Booking Settings", "business_time_zone") or "UTC")
 
@@ -69,11 +67,11 @@ def read_feed(name, limits=fetch.DEFAULT, now=None):
 	url = feed_url(name)
 	if not url:
 		raise FeedError("no_url")
-	row = frappe.db.get_value(DOCTYPE, name, ["specialist", "tentative_busy"], as_dict=True)
+	row = frappe.db.get_value(DOCTYPE, name, ["resource", "tentative_busy"], as_dict=True)
 	now = now or _now()
 	low, high = now - timedelta(days=1), now + timedelta(days=horizon_days())
 	text = fetcher(url, limits=limits)
-	return busy.parse_busy(text, low, high, schedule_zone(row.specialist), bool(row.tentative_busy))
+	return busy.parse_busy(text, low, high, schedule_zone(row.resource), bool(row.tentative_busy))
 
 
 def _store(name, parsed, now, cache_minutes):
@@ -164,46 +162,46 @@ def refresh(name, limits=fetch.DEFAULT, now=None):
 		frappe.db.sql("select release_lock(%s)", (f"fbc:{name}",))
 
 
-def live_connections(specialist):
-	"""The enabled ICS-feed connections the specialist uses for busy time: `[{name, fail_policy, status, last_attempt,
+def live_connections(resource):
+	"""The enabled ICS-feed connections the resource uses for busy time: `[{name, fail_policy, status, last_attempt,
 	last_success}]`."""
 	return frappe.db.sql(
 		"""select c.name, c.fail_policy, c.status, c.last_attempt, c.last_success
-		from `tabBooking Specialist Connection` sc join `tabBooking Calendar Connection` c on c.name = sc.connection
-		where sc.parent = %s and sc.parenttype = 'Booking Specialist' and sc.use_for_busy = 1
+		from `tabBooking Resource Connection` sc join `tabBooking Calendar Connection` c on c.name = sc.connection
+		where sc.parent = %s and sc.parenttype = 'Booking Resource' and sc.use_for_busy = 1
 		and c.provider = %s and c.status != %s""",
-		(specialist, ICS, DISABLED),
+		(resource, ICS, DISABLED),
 		as_dict=True,
 	)
 
 
-def feed_hidden(specialist):
-	"""Whether the fail policy of one of the specialist's feeds hides the specialist: policy `Hide the specialist` and
+def feed_hidden(resource):
+	"""Whether the fail policy of one of the resource's feeds hides the resource: policy `Hide the resource` and
 	the feed is not healthy (never read, failed, or read only in part)."""
 	return any(
 		c.fail_policy == HIDE and (c.status != CONNECTED or c.last_success is None)
-		for c in live_connections(specialist)
+		for c in live_connections(resource)
 	)
 
 
 def unavailable(windows, now=None):
 	"""The final re-check of a booking request (plan 2.3), outside any transaction that holds locks. `windows` is
-	`{specialist: (blocked start, blocked end)}` (naive UTC). Each specialist that has a live feed gets it fetched with
+	`{resource: (blocked start, blocked end)}` (naive UTC). Each resource that has a live feed gets it fetched with
 	the short limits (not within `MIN_GAP_SECONDS` of the last attempt); returns the names that are busy in their window or,
-	when the feed failed and its policy is `Hide the specialist`, not known to be free. A failed feed with the
+	when the feed failed and its policy is `Hide the resource`, not known to be free. A failed feed with the
 	policy `Keep serving...` does not block: the last data is used and the status shows the problem."""
 	now = now or _now()
 	blocked = set()
-	for specialist, (start, end) in windows.items():
-		for conn in live_connections(specialist):
+	for resource, (start, end) in windows.items():
+		for conn in live_connections(resource):
 			if not schedule.recently_tried(logic.to_db(now), conn.last_attempt):
 				provider_for(ICS).recheck(conn.name)  # the provider interface: a fetch with the short limits
 			status = frappe.db.get_value(DOCTYPE, conn.name, "status")
 			if conn.fail_policy == HIDE and status != CONNECTED:
-				blocked.add(specialist)
+				blocked.add(resource)
 			if frappe.db.exists(
 				"Booking Busy Interval",
 				{"connection": conn.name, "start_utc": ["<", end], "end_utc": [">", start]},
 			):
-				blocked.add(specialist)
+				blocked.add(resource)
 	return blocked

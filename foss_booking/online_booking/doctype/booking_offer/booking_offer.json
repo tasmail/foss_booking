@@ -25,13 +25,14 @@
   "location_type",
   "location_text",
   "video_link",
+  "contact_email",
   "team_section",
   "booking_mode",
   "rental_min_hours",
   "rental_max_hours",
   "assignment",
   "confirm_mode",
-  "specialists",
+  "resources",
   "questions_section",
   "questions",
   "price_section",
@@ -39,7 +40,6 @@
   "currency",
   "payment_mode",
   "deposit_amount",
-  "item_doctype",
   "item",
   "translations_section",
   "translations"
@@ -134,7 +134,7 @@
    "fieldname": "daily_limit",
    "fieldtype": "Int",
    "label": "Daily limit",
-   "description": "Bookings per specialist per day; 0 = no limit."
+   "description": "Bookings per resource per day; 0 = no limit."
   },
   {
    "fieldname": "cancel_cutoff_hours",
@@ -170,9 +170,16 @@
    "options": "URL"
   },
   {
+   "fieldname": "contact_email",
+   "fieldtype": "Data",
+   "label": "Reply address",
+   "options": "Email",
+   "description": "Replies to the mails of this offer go here. Empty: the contact address of Booking Settings, then the sender address of the site."
+  },
+  {
    "fieldname": "team_section",
    "fieldtype": "Section Break",
-   "label": "Specialists"
+   "label": "Resources"
   },
   {
    "fieldname": "booking_mode",
@@ -206,7 +213,7 @@
    "default": "Customer chooses",
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "description": "Round robin gives the booking to the least recently booked free specialist; collective needs all of them free at once."
+   "description": "Round robin gives the booking to the least recently booked free resource; collective needs all of them free at once."
   },
   {
    "fieldname": "confirm_mode",
@@ -216,10 +223,10 @@
    "default": "Automatic"
   },
   {
-   "fieldname": "specialists",
+   "fieldname": "resources",
    "fieldtype": "Table",
-   "label": "Specialists",
-   "options": "Booking Event Type Specialist"
+   "label": "Resources",
+   "options": "Booking Offer Resource"
   },
   {
    "fieldname": "questions_section",
@@ -230,7 +237,7 @@
    "fieldname": "questions",
    "fieldtype": "Table",
    "label": "Questions",
-   "options": "Booking Event Type Question"
+   "options": "Booking Offer Question"
   },
   {
    "fieldname": "price_section",
@@ -261,19 +268,12 @@
    "label": "Deposit"
   },
   {
-   "fieldname": "item_doctype",
-   "fieldtype": "Select",
-   "label": "Item type",
-   "options": "Item",
-   "default": "Item",
-   "hidden": 1,
-   "read_only": 1
-  },
-  {
    "fieldname": "item",
-   "fieldtype": "Dynamic Link",
+   "fieldtype": "Link",
    "label": "Item",
-   "options": "item_doctype"
+   "options": "Item",
+   "unique": 1,
+   "description": "One Item belongs to one Offer only."
   },
   {
    "fieldname": "translations_section",
@@ -288,10 +288,10 @@
   }
  ],
  "links": [],
- "modified": "2026-12-04 12:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
- "name": "Booking Event Type",
+ "name": "Booking Offer",
  "owner": "Administrator",
  "permissions": [
   {
@@ -319,7 +319,7 @@
    "report": 1
   },
   {
-   "role": "Booking Specialist",
+   "role": "Booking Resource",
    "read": 1
   }
  ],

@@ -39,13 +39,13 @@ def test_a_rule_error_is_translated_then_formatted(frappe):
 
 
 def test_the_slug_is_made_from_the_title_before_naming(frappe):
-	doc = make("booking_specialist", "BookingSpecialist", title="Консультація")
+	doc = make("booking_resource", "BookingResource", title="Консультація")
 	doc.before_naming()
 	assert doc.slug == "konsultatsiia"
-	doc = make("booking_specialist", "BookingSpecialist", title="???")
+	doc = make("booking_resource", "BookingResource", title="???")
 	with pytest.raises(frappe.ValidationError):
 		doc.before_naming()
-	doc = make("booking_specialist", "BookingSpecialist", title="Anna", slug="Bad Slug")
+	doc = make("booking_resource", "BookingResource", title="Anna", slug="Bad Slug")
 	with pytest.raises(frappe.ValidationError):
 		doc.before_naming()
 	assert utils.label(doc, "capacity") == "Capacity"
@@ -135,36 +135,36 @@ def test_schedule_errors_are_refused_with_the_weekday_translated(frappe):
 	refused(frappe, schedule(overrides=conflict))
 
 
-# --- specialist --------------------------------------------------------------------------------------------------
+# --- resource --------------------------------------------------------------------------------------------------
 
 
-def specialist(**extra):
+def resource(**extra):
 	values = {"title": "Anna", "slug": "anna", "schedule": "Weekdays", "capacity": 1}
-	return make("booking_specialist", "BookingSpecialist", **{**values, **extra})
+	return make("booking_resource", "BookingResource", **{**values, **extra})
 
 
-def test_a_specialist_needs_one_schedule_a_seat_and_sane_time_off(frappe):
-	specialist().validate()
-	specialist(
+def test_a_resource_needs_one_schedule_a_seat_and_sane_time_off(frappe):
+	resource().validate()
+	resource(
 		time_off=rows({"from_datetime": datetime(2027, 1, 5, 9), "to_datetime": "2027-01-05 10:00:00"})
 	).validate()
-	refused(frappe, specialist(schedule=None))
-	refused(frappe, specialist(capacity=0))
+	refused(frappe, resource(schedule=None))
+	refused(frappe, resource(capacity=0))
 	refused(
 		frappe,
-		specialist(
+		resource(
 			time_off=rows({"from_datetime": "2027-01-05 10:00:00", "to_datetime": "2027-01-05 09:00:00"})
 		),
 	)
 
 
-# --- event type --------------------------------------------------------------------------------------------------
+# --- offer --------------------------------------------------------------------------------------------------
 
 
-def event_type(frappe, **extra):
-	frappe.values[("Booking Specialist", "anna", "capacity")] = 1
-	frappe.values[("Booking Specialist", "boris", "capacity")] = 1
-	frappe.values[("Booking Specialist", "room", "capacity")] = 3
+def offer(frappe, **extra):
+	frappe.values[("Booking Resource", "anna", "capacity")] = 1
+	frappe.values[("Booking Resource", "boris", "capacity")] = 1
+	frappe.values[("Booking Resource", "room", "capacity")] = 3
 	values = {
 		"title": "Consultation",
 		"slug": "consultation",
@@ -173,30 +173,30 @@ def event_type(frappe, **extra):
 		"buffer_before": 0,
 		"buffer_after": 10,
 		"assignment": "Customer chooses",
-		"specialists": rows({"specialist": "anna"}),
+		"resources": rows({"resource": "anna"}),
 	}
-	return make("booking_event_type", "BookingEventType", **{**values, **extra})
+	return make("booking_offer", "BookingOffer", **{**values, **extra})
 
 
 def test_a_valid_service_gets_its_route(frappe):
-	doc = event_type(frappe)
+	doc = offer(frappe)
 	doc.validate()
 	assert doc.route == "book/consultation"
-	event_type(
-		frappe, assignment="Round robin", specialists=rows({"specialist": "anna"}, {"specialist": "room"})
+	offer(
+		frappe, assignment="Round robin", resources=rows({"resource": "anna"}, {"resource": "room"})
 	).validate()
-	event_type(
-		frappe, assignment="Collective", specialists=rows({"specialist": "anna"}, {"specialist": "boris"})
+	offer(
+		frappe, assignment="Collective", resources=rows({"resource": "anna"}, {"resource": "boris"})
 	).validate()
 
 
 def test_a_new_service_inherits_the_settings_defaults_for_empty_rule_fields(frappe):
 	for field, value in (("min_notice_minutes", 60), ("horizon_days", 60), ("slot_step_minutes", 30)):
 		frappe.values[("Booking Settings", "Booking Settings", field)] = value
-	doc = event_type(frappe, _new=True, slot_step_minutes=None, min_notice_minutes=None, horizon_days=0)
+	doc = offer(frappe, _new=True, slot_step_minutes=None, min_notice_minutes=None, horizon_days=0)
 	doc.validate()
 	assert doc.slot_step_minutes == 30 and doc.min_notice_minutes == 60 and doc.horizon_days == 0
-	old = event_type(frappe, min_notice_minutes=None)
+	old = offer(frappe, min_notice_minutes=None)
 	old.validate()
 	assert old.min_notice_minutes is None  # an existing service is never changed behind the owner's back
 
@@ -209,19 +209,19 @@ def test_a_new_service_inherits_the_settings_defaults_for_empty_rule_fields(frap
 		{"slot_step_minutes": 7},
 		{"buffer_before": 3},
 		{"buffer_after": 7},
-		{"specialists": rows({"specialist": "anna", "buffer_after": 3})},
-		{"assignment": "Collective", "specialists": rows({"specialist": "anna"})},
-		{"assignment": "Collective", "specialists": rows({"specialist": "anna"}, {"specialist": "room"})},
-		{"assignment": "Round robin", "specialists": rows({"specialist": "anna"}, {"specialist": "anna"})},
-		{"is_published": 1, "specialists": []},
+		{"resources": rows({"resource": "anna", "buffer_after": 3})},
+		{"assignment": "Collective", "resources": rows({"resource": "anna"})},
+		{"assignment": "Collective", "resources": rows({"resource": "anna"}, {"resource": "room"})},
+		{"assignment": "Round robin", "resources": rows({"resource": "anna"}, {"resource": "anna"})},
+		{"is_published": 1, "resources": []},
 	],
 )
 def test_invalid_services_are_refused(frappe, change):
-	refused(frappe, event_type(frappe, **change))
+	refused(frappe, offer(frappe, **change))
 
 
-def test_the_event_type_slug_is_prepared_before_naming(frappe):
-	doc = make("booking_event_type", "BookingEventType", title="Deep tissue")
+def test_the_offer_slug_is_prepared_before_naming(frappe):
+	doc = make("booking_offer", "BookingOffer", title="Deep tissue")
 	doc.before_naming()
 	assert doc.slug == "deep-tissue"
 
@@ -258,46 +258,46 @@ def test_managers_see_everything_and_have_no_extra_condition(frappe):
 	for role in ("Booking Manager", "System Manager"):
 		frappe.roles[:] = [role]
 		assert permissions.booking_query_conditions("u") == ""
-		assert permissions.specialist_query_conditions("u") == ""
+		assert permissions.resource_query_conditions("u") == ""
 		assert permissions.schedule_query_conditions("u") == ""
 		assert permissions.has_booking_permission(Row()) is None
-		assert permissions.has_specialist_permission(Row()) is None
+		assert permissions.has_resource_permission(Row()) is None
 		assert permissions.has_schedule_permission(Row()) is None
 
 
-def test_a_specialist_is_limited_to_the_records_of_the_specialists_of_their_user(frappe):
-	frappe.roles[:] = ["Booking Specialist"]
+def test_a_resource_is_limited_to_the_records_of_the_resources_of_their_user(frappe):
+	frappe.roles[:] = ["Booking Resource"]
 	frappe.session.user = "anna@example.test"
-	frappe.rows["Booking Specialist"] = [
+	frappe.rows["Booking Resource"] = [
 		{"name": "anna", "schedule": "Weekdays"},
 		{"name": "anna2", "schedule": None},
 	]
 	condition = permissions.booking_query_conditions()
-	assert "`tabBooking`.`specialist` in ('anna', 'anna2')" in condition
-	assert "tabBooking Specialist Row" in condition and "r.`specialist` in ('anna', 'anna2')" in condition
-	assert permissions.specialist_query_conditions() == "`tabBooking Specialist`.`user` = 'anna@example.test'"
+	assert "`tabBooking`.`resource` in ('anna', 'anna2')" in condition
+	assert "tabBooking Resource Row" in condition and "r.`resource` in ('anna', 'anna2')" in condition
+	assert permissions.resource_query_conditions() == "`tabBooking Resource`.`user` = 'anna@example.test'"
 	assert (
 		permissions.schedule_query_conditions() == "`tabBooking Availability Schedule`.`name` in ('Weekdays')"
 	)
-	mine = Row({"specialist": "anna", "specialist_rows": []})
-	other = Row({"specialist": "boris", "specialist_rows": []})
-	shared = Row({"specialist": "boris", "specialist_rows": rows({"specialist": "anna"})})
+	mine = Row({"resource": "anna", "resource_rows": []})
+	other = Row({"resource": "boris", "resource_rows": []})
+	shared = Row({"resource": "boris", "resource_rows": rows({"resource": "anna"})})
 	assert (
 		permissions.has_booking_permission(mine) is None
 		and permissions.has_booking_permission(shared) is None
 	)
 	assert permissions.has_booking_permission(other) is False
-	assert permissions.has_specialist_permission(Row({"user": "anna@example.test"})) is None
-	assert permissions.has_specialist_permission(Row({"user": "boris@example.test"})) is False
+	assert permissions.has_resource_permission(Row({"user": "anna@example.test"})) is None
+	assert permissions.has_resource_permission(Row({"user": "boris@example.test"})) is False
 	assert permissions.has_schedule_permission(Row({"name": "Weekdays"})) is None
 	assert permissions.has_schedule_permission(Row({"name": "Late"})) is False
 
 
-def test_a_user_without_a_specialist_sees_nothing(frappe):
-	frappe.roles[:] = ["Booking Specialist"]
+def test_a_user_without_a_resource_sees_nothing(frappe):
+	frappe.roles[:] = ["Booking Resource"]
 	assert permissions.booking_query_conditions("nobody") == "1=0"
 	assert permissions.schedule_query_conditions("nobody") == "1=0"
-	assert permissions.has_booking_permission(Row({"specialist": "anna"}), user="nobody") is False
+	assert permissions.has_booking_permission(Row({"resource": "anna"}), user="nobody") is False
 	assert permissions.booking_condition([], str) == "1=0"
 
 
@@ -306,8 +306,8 @@ def test_a_user_without_a_specialist_sees_nothing(frappe):
 
 def test_the_slug_of_a_saved_record_cannot_be_edited(frappe):
 	for folder, cls in (
-		("booking_specialist", "BookingSpecialist"),
-		("booking_event_type", "BookingEventType"),
+		("booking_resource", "BookingResource"),
+		("booking_offer", "BookingOffer"),
 	):
 		doc = make(
 			folder, cls, title="Anna", slug="boris", name="anna", schedule="Weekdays", duration_minutes=30
@@ -316,11 +316,11 @@ def test_the_slug_of_a_saved_record_cannot_be_edited(frappe):
 			utils.prepare_slug(doc)
 		same = make(folder, cls, title="Anna", slug="anna", name="anna")
 		utils.prepare_slug(same)
-	bad = make("booking_specialist", "BookingSpecialist", title="Anna", slug="Bad Slug!", name="anna")
+	bad = make("booking_resource", "BookingResource", title="Anna", slug="Bad Slug!", name="anna")
 	with pytest.raises(frappe.ValidationError):
 		utils.prepare_slug(bad)
-	refused(frappe, specialist(slug="boris", name="anna"))
-	refused(frappe, event_type(frappe, slug="boris", name="consultation"))
+	refused(frappe, resource(slug="boris", name="anna"))
+	refused(frappe, offer(frappe, slug="boris", name="consultation"))
 
 
 @pytest.mark.parametrize(
@@ -378,33 +378,33 @@ def test_the_error_field_names_are_translated(frappe):
 		{"price": -1},
 		{"price": 10, "deposit_amount": 11},
 		{"video_link": "javascript:alert(1)"},
-		{"specialists": rows({"specialist": "anna", "min_notice_minutes": -5})},
-		{"specialists": rows({"specialist": "anna", "horizon_days": 10**12})},
-		{"specialists": rows({"specialist": "anna", "daily_limit": -1})},
+		{"resources": rows({"resource": "anna", "min_notice_minutes": -5})},
+		{"resources": rows({"resource": "anna", "horizon_days": 10**12})},
+		{"resources": rows({"resource": "anna", "daily_limit": -1})},
 	],
 )
 def test_service_numbers_prices_and_links_are_checked(frappe, change):
-	refused(frappe, event_type(frappe, **change))
+	refused(frappe, offer(frappe, **change))
 
 
 def test_a_service_route_uses_the_public_route_of_the_settings(frappe):
 	frappe.values[("Booking Settings", "Booking Settings", "public_route")] = "appointments"
-	doc = event_type(frappe, price=10, deposit_amount=10, video_link="https://meet.example.com/x")
+	doc = offer(frappe, price=10, deposit_amount=10, video_link="https://meet.example.com/x")
 	doc.validate()
 	assert doc.route == "appointments/consultation"
 
 
-def test_a_specialist_cannot_get_seats_while_in_a_collective_service(frappe):
-	refused(frappe, specialist(capacity=99999))
-	frappe.rows["Booking Event Type Specialist"] = [Row({"parent": "team"})]
-	frappe.rows["Booking Event Type"] = [Row({"name": "team"})]
-	refused(frappe, specialist(name="anna", capacity=2))
-	specialist(name="anna", capacity=1).validate()
-	frappe.rows["Booking Event Type"] = []
-	specialist(name="anna", capacity=2).validate()  # in no collective service
-	frappe.rows["Booking Event Type Specialist"] = []
-	specialist(name="anna", capacity=2).validate()
-	specialist(_new=True, name="anna", capacity=2).validate()  # a new specialist is in no service yet
+def test_a_resource_cannot_get_seats_while_in_a_collective_service(frappe):
+	refused(frappe, resource(capacity=99999))
+	frappe.rows["Booking Offer Resource"] = [Row({"parent": "team"})]
+	frappe.rows["Booking Offer"] = [Row({"name": "team"})]
+	refused(frappe, resource(name="anna", capacity=2))
+	resource(name="anna", capacity=1).validate()
+	frappe.rows["Booking Offer"] = []
+	resource(name="anna", capacity=2).validate()  # in no collective service
+	frappe.rows["Booking Offer Resource"] = []
+	resource(name="anna", capacity=2).validate()
+	resource(_new=True, name="anna", capacity=2).validate()  # a new resource is in no service yet
 
 
 def test_blank_window_rows_are_refused_before_frappe_fills_the_current_time(frappe):
@@ -446,14 +446,14 @@ def booking(frappe, before=None, **values):
 	return doc
 
 
-def test_editing_status_time_specialist_or_seat_is_refused_outside_the_core(frappe):
+def test_editing_status_time_resource_or_seat_is_refused_outside_the_core(frappe):
 	start = datetime(2027, 3, 1, 9)
 	end = start + timedelta(minutes=30)
-	base = {"status": "Confirmed", "start_utc": start, "end_utc": end, "specialist": "a", "seat": 1}
+	base = {"status": "Confirmed", "start_utc": start, "end_utc": end, "resource": "a", "seat": 1}
 	for change in (
 		{"status": "Cancelled"},
 		{"start_utc": start + timedelta(hours=1), "end_utc": end + timedelta(hours=1)},
-		{"specialist": "b"},
+		{"resource": "b"},
 		{"seat": 2},
 	):
 		doc = booking(frappe, base, **{**base, **change})

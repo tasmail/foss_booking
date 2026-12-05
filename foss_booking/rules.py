@@ -38,12 +38,14 @@ PLACEHOLDERS = (
 	"event_title",
 	"start_local",
 	"location",
-	"specialist",
+	"resource",
 	"business_name",
 	"manage_link",
 	"confirm_link",
 	"data_link",
 )
+# Old names of placeholders that texts edited by an owner may still hold; they are filled like the new name.
+PLACEHOLDER_ALIASES = {"specialist": "resource"}
 OLD_RESERVED_ROUTES = frozenset(
 	"""admin api app assets cart checkout desk error files login logout me method orders private products
 	public search signup socket.io update-password website""".split()  # noqa: SIM905
@@ -97,13 +99,13 @@ MSG_ZONE = "{zone} is not a valid time zone name, for example Europe/Kyiv."
 MSG_LANGUAGE = "{language} is not a language of this app; use uk, ru or en."
 MSG_NO_LANGUAGE = "Choose at least one language."
 MSG_DEFAULT_LANGUAGE = "The default language must be one of the offered languages."
-MSG_TEAM_MIN = "A collective service needs at least two specialists."
+MSG_TEAM_MIN = "A collective service needs at least two resources."
 MSG_TEAM_CAPACITY = (
-	"In a collective service every specialist must have one seat per slot; {specialist} has {seats}."
+	"In a collective service every resource must have one seat per slot; {resource} has {seats}."
 )
-MSG_DUPLICATE_SPECIALIST = "{specialist} is listed more than once."
-MSG_NO_SPECIALIST = "Add at least one specialist before the service is published."
-MSG_NO_SCHEDULE = "Choose a schedule for the specialist."
+MSG_DUPLICATE_RESOURCE = "{resource} is listed more than once."
+MSG_NO_RESOURCE = "Add at least one resource before the service is published."
+MSG_NO_SCHEDULE = "Choose a schedule for the resource."
 MSG_TIME_OFF_ORDER = "A time off must end after it starts."
 MSG_SLUG = "The address part {slug} may use only lower-case letters, digits and single hyphens."
 MSG_SLUG_EMPTY = "Enter the address part (slug); it cannot be made from this title."
@@ -138,8 +140,8 @@ MSG_LOGO_TYPE = "The logo must be a PNG, JPG, GIF or WEBP image; mail programs d
 MSG_LOGO_SIZE = "The logo file is too large; use an image of at most 1 MB."
 MAX_LOGO_BYTES = 1024 * 1024
 MSG_DEPOSIT = "The deposit must not be more than the price."
-MSG_SPECIALIST_COLLECTIVE = (
-	"{specialist} is in the collective service {service}, so it must have one seat per slot."
+MSG_RESOURCE_COLLECTIVE = (
+	"{resource} is in the collective service {service}, so it must have one seat per slot."
 )
 MSG_BOOKING_TIMES = "A booking with this status needs a start and an end."
 MSG_REMINDER_LABEL = "Minutes before the start"
@@ -287,21 +289,21 @@ def check_default_language(default, offered):
 
 
 def check_team(assignment, members, published=False):
-	"""`members` are `(specialist, capacity)`. No specialist twice; a collective service needs at least two, all with
+	"""`members` are `(resource, capacity)`. No resource twice; a collective service needs at least two, all with
 	one seat per slot (the engine intersects free time and the booking takes one seat of each)."""
 	seen = set()
-	for specialist, _capacity in members:
-		if specialist in seen:
-			raise RuleError(MSG_DUPLICATE_SPECIALIST, specialist=specialist)
-		seen.add(specialist)
+	for resource, _capacity in members:
+		if resource in seen:
+			raise RuleError(MSG_DUPLICATE_RESOURCE, resource=resource)
+		seen.add(resource)
 	if published and not members:
-		raise RuleError(MSG_NO_SPECIALIST)
+		raise RuleError(MSG_NO_RESOURCE)
 	if assignment == COLLECTIVE:
 		if len(members) < 2:
 			raise RuleError(MSG_TEAM_MIN)
-		for specialist, capacity in members:
+		for resource, capacity in members:
 			if (capacity or 1) != 1:
-				raise RuleError(MSG_TEAM_CAPACITY, specialist=specialist, seats=capacity)
+				raise RuleError(MSG_TEAM_CAPACITY, resource=resource, seats=capacity)
 
 
 def check_schedule_chosen(schedule, kind="Person"):
@@ -326,7 +328,7 @@ def check_reminders(offsets):
 		check_minutes(MSG_REMINDER_LABEL, value, maximum=MAX_REMINDER_MINUTES)
 
 
-_PLACEHOLDER = re.compile(r"\{\{[ \t]*(" + "|".join(PLACEHOLDERS) + r")[ \t]*\}\}")
+_PLACEHOLDER = re.compile(r"\{\{[ \t]*(" + "|".join((*PLACEHOLDERS, *PLACEHOLDER_ALIASES)) + r")[ \t]*\}\}")
 
 
 def check_template(text):
@@ -344,7 +346,8 @@ def render_text(text, values, html=False):
 	never read as a placeholder; with `html=True` they are HTML-escaped. A known placeholder without a value is empty."""
 
 	def fill(match):
-		value = str(values.get(match.group(1)) or "")
+		name = match.group(1)
+		value = str(values.get(PLACEHOLDER_ALIASES.get(name, name)) or "")
 		return escape(value) if html else value
 
 	return _PLACEHOLDER.sub(fill, text or "")
@@ -471,10 +474,10 @@ def check_money(price, deposit):
 		raise RuleError(MSG_DEPOSIT)
 
 
-def check_specialist_seats(specialist, capacity, collective_services):
-	"""A specialist that is part of a collective service keeps one seat per slot."""
+def check_resource_seats(resource, capacity, collective_services):
+	"""A resource that is part of a collective service keeps one seat per slot."""
 	if collective_services and (capacity or 1) != 1:
-		raise RuleError(MSG_SPECIALIST_COLLECTIVE, specialist=specialist, service=collective_services[0])
+		raise RuleError(MSG_RESOURCE_COLLECTIVE, resource=resource, service=collective_services[0])
 
 
 def check_preview_date(day):

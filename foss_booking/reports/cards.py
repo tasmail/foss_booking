@@ -1,5 +1,5 @@
 """The number cards of the Workspace "Online Booking" (type Custom). Each one is counted for the user who looks: a
-Booking Specialist sees the numbers of their own bookings. Needs a site: covered by `tests/integration`."""
+Booking Resource sees the numbers of their own bookings. Needs a site: covered by `tests/integration`."""
 
 from datetime import datetime, timedelta
 
@@ -10,7 +10,7 @@ from foss_booking.reports import data, logic
 
 @frappe.whitelist()
 def todays_bookings(filters=None):
-	"""Bookings that start today (business zone) and take the time of a specialist."""
+	"""Bookings that start today (business zone) and take the time of a resource."""
 	zone = data.zone()
 	day = data.today(zone)
 	low, high = logic.day_bounds(zone, day, day)

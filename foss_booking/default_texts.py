@@ -2,7 +2,7 @@
 
 The owner edits them in Booking Settings; the installer adds only the missing (kind, language) pairs, so an edit is
 never overwritten. Placeholders are Jinja variables filled when the mail is built: `booker_name`, `event_title`,
-`start_local` (in the booker's zone), `location`, `specialist`, `business_name`, `manage_link`, `confirm_link`,
+`start_local` (in the booker's zone), `location`, `resource`, `business_name`, `manage_link`, `confirm_link`,
 `data_link`. The designed mail (`notify/layout`) carries the date, the place and the buttons itself, so the shipped
 texts of the booking kinds are short: a greeting and one sentence. An owner's own text is never rewritten.
 """
@@ -71,7 +71,7 @@ TEXTS = {
 			(
 				"Booking needs attention: {{ event_title }}, {{ start_local }}.\n"
 				"Customer: {{ booker_name }}.\n"
-				"Specialist: {{ specialist }}.\n"
+				"Resource: {{ resource }}.\n"
 				"This booking needs your attention: for example the time zone rules "
 				"changed and its time may have moved, or the erasure of the customer's "
 				"data did not finish. Check the booking in the list."
@@ -79,7 +79,7 @@ TEXTS = {
 		),
 		"owner_cancelled": (
 			"Booking cancelled: {{ event_title }}",
-			"Customer: {{ booker_name }}.\nSpecialist: {{ specialist }}.",
+			"Customer: {{ booker_name }}.\nResource: {{ resource }}.",
 		),
 		"rental_expired": (
 			"Your rental request has expired",
@@ -99,11 +99,11 @@ TEXTS = {
 		),
 		"owner_new": (
 			"New booking: {{ event_title }}",
-			"Customer: {{ booker_name }}.\nSpecialist: {{ specialist }}.",
+			"Customer: {{ booker_name }}.\nResource: {{ resource }}.",
 		),
 		"owner_update": (
 			"Booking confirmed: {{ event_title }}",
-			"Customer: {{ booker_name }}.\nSpecialist: {{ specialist }}.",
+			"Customer: {{ booker_name }}.\nResource: {{ resource }}.",
 		),
 		"reminder": (
 			"Reminder of your booking",
@@ -176,7 +176,7 @@ TEXTS = {
 			(
 				"Запись требует внимания: {{ event_title }}, {{ start_local }}.\n"
 				"Клиент: {{ booker_name }}.\n"
-				"Специалист: {{ specialist }}.\n"
+				"Мастер или техника: {{ resource }}.\n"
 				"Запись требует вашего внимания: например, правила часового пояса "
 				"изменились и время записи могло сдвинуться, или удаление данных "
 				"клиента не завершилось. Проверьте запись в списке."
@@ -184,7 +184,7 @@ TEXTS = {
 		),
 		"owner_cancelled": (
 			"Запись отменена: {{ event_title }}",
-			"Клиент: {{ booker_name }}.\nСпециалист: {{ specialist }}.",
+			"Клиент: {{ booker_name }}.\nМастер или техника: {{ resource }}.",
 		),
 		"rental_expired": (
 			"Срок рассмотрения вашего запроса на аренду истёк",
@@ -204,11 +204,11 @@ TEXTS = {
 		),
 		"owner_new": (
 			"Новая запись: {{ event_title }}",
-			"Клиент: {{ booker_name }}.\nСпециалист: {{ specialist }}.",
+			"Клиент: {{ booker_name }}.\nМастер или техника: {{ resource }}.",
 		),
 		"owner_update": (
 			"Запись подтверждена: {{ event_title }}",
-			"Клиент: {{ booker_name }}.\nСпециалист: {{ specialist }}.",
+			"Клиент: {{ booker_name }}.\nМастер или техника: {{ resource }}.",
 		),
 		"reminder": (
 			"Напоминание о записи",
@@ -280,7 +280,7 @@ TEXTS = {
 			(
 				"Запис потребує уваги: {{ event_title }}, {{ start_local }}.\n"
 				"Клієнт: {{ booker_name }}.\n"
-				"Спеціаліст: {{ specialist }}.\n"
+				"Майстер або техніка: {{ resource }}.\n"
 				"Запис потребує вашої уваги: наприклад, правила часового поясу "
 				"змінилися і час запису міг зсунутися, або видалення даних клієнта не "
 				"завершилося. Перевірте запис у списку."
@@ -288,7 +288,7 @@ TEXTS = {
 		),
 		"owner_cancelled": (
 			"Запис скасовано: {{ event_title }}",
-			"Клієнт: {{ booker_name }}.\nСпеціаліст: {{ specialist }}.",
+			"Клієнт: {{ booker_name }}.\nМайстер або техніка: {{ resource }}.",
 		),
 		"rental_expired": (
 			"Термін розгляду вашого запиту на оренду минув",
@@ -308,11 +308,11 @@ TEXTS = {
 		),
 		"owner_new": (
 			"Новий запис: {{ event_title }}",
-			"Клієнт: {{ booker_name }}.\nСпеціаліст: {{ specialist }}.",
+			"Клієнт: {{ booker_name }}.\nМайстер або техніка: {{ resource }}.",
 		),
 		"owner_update": (
 			"Запис підтверджено: {{ event_title }}",
-			"Клієнт: {{ booker_name }}.\nСпеціаліст: {{ specialist }}.",
+			"Клієнт: {{ booker_name }}.\nМайстер або техніка: {{ resource }}.",
 		),
 		"reminder": (
 			"Нагадування про запис",

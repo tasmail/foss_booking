@@ -25,7 +25,7 @@ def values(**extra):
 			"event_title": "Consultation",
 			"start_local": "2027-03-01 11:00 (Europe/Kyiv)",
 			"location": "Main street 1",
-			"specialist": "Boris",
+			"resource": "Boris",
 			"business_name": "Acme",
 			"manage_link": "https://x.test/book/manage?id=a",
 			"confirm_link": "",
@@ -156,7 +156,7 @@ def test_text_values_clean_every_value():
 		"event_title",
 		"start_local",
 		"location",
-		"specialist",
+		"resource",
 		"business_name",
 		"manage_link",
 		"confirm_link",
@@ -319,7 +319,7 @@ def test_a_reschedule_and_a_cancel_keep_the_uid_and_raise_the_sequence():
 	assert [p.method for p in parsed] == ["REQUEST", "REQUEST", "CANCEL"]
 
 
-def test_one_attendee_per_participant_booker_needs_action_specialist_accepted():
+def test_one_attendee_per_participant_booker_needs_action_resource_accepted():
 	people = parse_ics(write_ics(event())).attendees
 	assert [(p.email, p.partstat, p.rsvp) for p in people] == [
 		("anna@x.test", "NEEDS-ACTION", True),
@@ -327,14 +327,14 @@ def test_one_attendee_per_participant_booker_needs_action_specialist_accepted():
 	]
 
 
-def test_a_collective_booking_lists_every_specialist_once():
+def test_a_collective_booking_lists_every_resource_once():
 	people = content.attendee_list(
 		"A", "a@x.test", [("B", "b@x.test"), ("C", "c@x.test"), ("B2", "B@x.test"), ("D", None)]
 	)
 	assert [p.email for p in people] == ["a@x.test", "b@x.test", "c@x.test"]
 
 
-def test_the_booker_address_is_not_listed_twice_when_a_specialist_has_it():
+def test_the_booker_address_is_not_listed_twice_when_a_resource_has_it():
 	assert len(content.attendee_list("A", "a@x.test", [("A", "A@X.test")])) == 1
 
 

@@ -7,7 +7,7 @@ the values from the database and calls `preview`. Times with no zone are wall-cl
 
 from datetime import datetime, time, timedelta
 
-from foss_booking.engine import Booked, Rules, Schedule, Specialist, get_slots
+from foss_booking.engine import Booked, Resource, Rules, Schedule, get_slots
 from foss_booking.engine.tz import UTC, first_instant, load_zone, next_day_start
 from foss_booking.rules import ENGINE_MODES, WEEKDAYS, parse_date, parse_datetime, parse_time
 
@@ -52,7 +52,7 @@ def time_off_utc(zone, rows):
 
 
 def _rules(base, override):
-	"""The event type's rules with the non-zero values of a per-specialist override (0 = use the event type's)."""
+	"""The offer's rules with the non-zero values of a per-resource override (0 = use the offer's)."""
 	values = {key: override.get(key) for key in OVERRIDE_KEYS if override.get(key)}
 	if not values:
 		return None
@@ -72,7 +72,7 @@ def _rules(base, override):
 
 
 def base_rules(event, may_overlap_time_off=False):
-	"""The engine `Rules` of an event type given as the `event` dict of `preview`."""
+	"""The engine `Rules` of an offer given as the `event` dict of `preview`."""
 	return Rules(
 		duration=event["duration"],
 		step=event["step"],
@@ -85,13 +85,13 @@ def base_rules(event, may_overlap_time_off=False):
 	)
 
 
-def engine_specialists(base, people):
-	"""The engine `Specialist`s of the `members` dicts of `preview`, in the given order (their sort order)."""
+def engine_resources(base, people):
+	"""The engine `Resource`s of the `members` dicts of `preview`, in the given order (their sort order)."""
 	result = []
 	for order, member in enumerate(people):
 		schedule = schedule_of(member["schedule"])
 		result.append(
-			Specialist(
+			Resource(
 				id=member["id"],
 				schedule=schedule,
 				sort_order=order,
@@ -114,17 +114,17 @@ def preview(
 	"""Return the slots of the business-zone date `day` as a list of dicts.
 
 	`event`: `{"assignment", "duration", "step", "buffer_before", "buffer_after", "min_notice", "horizon_days",
-	"daily_limit"}`. `members`: one dict per specialist of the event type, in sort order: `{"id", "capacity",
+	"daily_limit"}`. `members`: one dict per resource of the offer, in sort order: `{"id", "capacity",
 	"schedule", "time_off", "bookings": [(start, end, blocked_start, blocked_end)], "busy": [(start, end)],
-	"override": {...}}`. `only`: the one specialist a "Customer chooses" service is previewed for. `now`: aware UTC.
+	"override": {...}}`. `only`: the one resource a "Customer chooses" service is previewed for. `now`: aware UTC.
 	Each slot: `start` (business zone, "YYYY-MM-DD HH:MM"), `start_visitor` (visitor zone or None), `start_utc`
-	(ISO), `specialists` (ids), `seats_left`."""
+	(ISO), `resources` (ids), `seats_left`."""
 	zone = load_zone(business_zone)
 	day = parse_date(day)
 	base = base_rules(event, may_overlap_time_off)
 	mode = ENGINE_MODES[event["assignment"]]
 	people = [m for m in members if only is None or m["id"] == only] if mode == "single" else members
-	engine_people = engine_specialists(base, people)
+	engine_people = engine_resources(base, people)
 	start = first_instant(zone, datetime.combine(day, time(0, 0)))
 	slots = get_slots(base, engine_people, mode, now, start, next_day_start(zone, day), business_zone)
 	visitor = load_zone(visitor_zone) if visitor_zone else None
@@ -133,7 +133,7 @@ def preview(
 			"start": slot.start.astimezone(zone).strftime("%Y-%m-%d %H:%M"),
 			"start_visitor": slot.start.astimezone(visitor).strftime("%Y-%m-%d %H:%M") if visitor else None,
 			"start_utc": slot.start.isoformat(),
-			"specialists": list(slot.specialists),
+			"resources": list(slot.resources),
 			"seats_left": slot.seats_left,
 		}
 		for slot in slots

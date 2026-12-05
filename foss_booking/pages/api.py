@@ -50,14 +50,14 @@ def _page_context(lang, embed=False):
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @_guarded
-def slots(slug=None, month=None, day=None, specialist=None, tz=None, lang=None, form="fb-book"):
+def slots(slug=None, month=None, day=None, resource=None, tz=None, lang=None, form="fb-book"):
 	"""The picker for a service: the month grid of the visitor's zone and the slots of one day, as data and as the
 	HTML of the picker. The answer is cached for a few seconds and starts again after any change of a booking."""
 	lang = service.request_language(lang, use_cookie=False)
 	service.limited("slots")
 	event = service.get_event(slug)
-	choices = [row["slug"] for row in service.specialists(event, lang)]
-	chosen = specialist if specialist in choices and event.assignment == "Customer chooses" else None
+	choices = [row["slug"] for row in service.resources(event, lang)]
+	chosen = resource if resource in choices and event.assignment == "Customer chooses" else None
 	if event.assignment == "Customer chooses" and not chosen and choices:
 		chosen = choices[0]
 	query = {"lang": lang}
@@ -117,7 +117,7 @@ def book():
 		lang = frappe.local.lang
 		picker = service.picker(
 			event,
-			form.get("specialist") or None,
+			form.get("resource") or None,
 			form.get("month"),
 			None,
 			form.get("tz"),

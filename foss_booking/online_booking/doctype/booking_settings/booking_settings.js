@@ -34,8 +34,8 @@ function set_zone_options(frm) {
 function preview_slots(frm) {
 	frappe.prompt(
 		[
-			{ fieldname: "event_type", fieldtype: "Link", options: "Booking Event Type", label: __("Service"), reqd: 1 },
-			{ fieldname: "specialist", fieldtype: "Link", options: "Booking Specialist", label: __("Specialist") },
+			{ fieldname: "offer", fieldtype: "Link", options: "Booking Offer", label: __("Service"), reqd: 1 },
+			{ fieldname: "resource", fieldtype: "Link", options: "Booking Resource", label: __("Resource") },
 			{
 				fieldname: "date",
 				fieldtype: "Date",
@@ -60,7 +60,7 @@ function preview_slots(frm) {
 function show_slots(result) {
 	const lines = result.slots.map((slot) => {
 		const visitor = slot.start_visitor ? ` (${frappe.utils.escape_html(slot.start_visitor)})` : "";
-		const who = frappe.utils.escape_html(slot.specialists.join(", "));
+		const who = frappe.utils.escape_html(slot.resources.join(", "));
 		return `<li>${frappe.utils.escape_html(slot.start)}${visitor} &middot; ${who}</li>`;
 	});
 	const body = lines.length ? `<ul>${lines.join("")}</ul>` : __("No free slots on this day.");
@@ -131,7 +131,7 @@ function create_demo(force) {
 		? __(
 				"This site already has real bookings. Creating the demo data on a live site overwrites the public settings (business name, brand colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until you remove it. When ERPNext and Webshop are installed, it also publishes three rental services and three shop products with prices. The real bookings stay as they are. Create it anyway?"
 		  )
-		: __("Create a small demo business with services, specialists and sample bookings? It sends no mail.");
+		: __("Create a small demo business with services, resources and sample bookings? It sends no mail.");
 	frappe.confirm(ask, () => {
 		frappe.call({
 			method: "foss_booking.demo.create_demo_data",
@@ -160,7 +160,7 @@ function create_demo(force) {
 
 function remove_demo() {
 	frappe.confirm(
-		__("Delete all demo data? The demo bookings, services, specialists and rental products are removed and the settings are put back. It is refused while a real booking or order uses them."),
+		__("Delete all demo data? The demo bookings, services, resources and rental products are removed and the settings are put back. It is refused while a real booking or order uses them."),
 		() => {
 			frappe.call({
 				method: "foss_booking.demo.remove_demo_data",

@@ -124,8 +124,8 @@ def booking(**extra):
 	return {
 		"public_id": "abcdefgh1234",
 		"status": "Confirmed",
-		"event_type": "Consultation",
-		"specialists": ["Anna"],
+		"offer": "Consultation",
+		"resources": ["Anna"],
 		"start_utc": datetime(2027, 3, 10, 10),
 		"end_utc": datetime(2027, 3, 10, 10, 30),
 		"booker_name": "Ira",
@@ -154,7 +154,7 @@ def test_the_export_holds_only_the_requesters_own_fields_in_json():
 	assert (
 		entry["id"] == "abcdefgh1234"
 		and entry["start_utc"] == "2027-03-10T10:00:00Z"
-		and entry["specialists"] == ["Anna"]
+		and entry["resources"] == ["Anna"]
 	)
 	assert (
 		entry["answers"] == [{"question": "Why?", "answer": "because"}]

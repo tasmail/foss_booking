@@ -46,7 +46,7 @@
   "use_guard_when_available",
   "embed_allowed_origins",
   "notifications_section",
-  "notify_specialist",
+  "notify_resource",
   "reminder_offsets",
   "email_texts",
   "calendars_section",
@@ -210,7 +210,7 @@
    "fieldtype": "Int",
    "label": "Daily limit",
    "default": "0",
-   "description": "Bookings per specialist per day; 0 = no limit."
+   "description": "Bookings per resource per day; 0 = no limit."
   },
   {
    "fieldname": "buffer_before",
@@ -319,9 +319,9 @@
    "label": "Notifications"
   },
   {
-   "fieldname": "notify_specialist",
+   "fieldname": "notify_resource",
    "fieldtype": "Check",
-   "label": "Notify the specialist",
+   "label": "Notify the resource",
    "default": "1"
   },
   {
@@ -471,7 +471,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-04 13:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Booking Settings",

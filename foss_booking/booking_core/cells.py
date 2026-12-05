@@ -3,9 +3,9 @@
 Lock order of every path (one global order, so no two paths wait on each other in opposite order):
 1. the named lock of the booker's e-mail hash (`named_lock`, connection level; only `book`, only when a per-address
    limit is set, taken before any row lock and released in `finally`);
-2. `Booking Specialist` rows in `name` order (`lock_specialists`, only `book` and only when a daily limit applies);
+2. `Booking Resource` rows in `name` order (`lock_resources`, only `book` and only when a daily limit applies);
 3. `Booking` rows in `name` order (hold protocol H2, `lock_bookings`, or the Booking being changed);
-4. cells (the unique key), always inserted in (cell start, specialist, seat) order.
+4. cells (the unique key), always inserted in (cell start, resource, seat) order.
 Step A (expire the over-due holds) is a transaction of its own that is committed before step B starts.
 
 Every function runs inside the caller's transaction unless it says otherwise; `unit_of_work` is the transaction
@@ -20,7 +20,7 @@ from foss_booking.booking_core import logic
 from foss_booking.booking_core.errors import Busy, Deadlock, SlotTaken
 
 UNIQUE_NAME = "unique_booking_cell"
-CELL_COLUMNS = ("specialist", "cell_start_utc", "seat")
+CELL_COLUMNS = ("resource", "cell_start_utc", "seat")
 CELL_FIELDS = (
 	"name",
 	"creation",
@@ -29,7 +29,7 @@ CELL_FIELDS = (
 	"owner",
 	"docstatus",
 	"idx",
-	"specialist",
+	"resource",
 	"cell_start_utc",
 	"seat",
 	"booking",
@@ -56,7 +56,7 @@ def unique_indexes(table):
 
 
 def ensure_cell_constraint():
-	"""Create the UNIQUE (specialist, cell_start_utc, seat) key once. Safe to run again. When a unique key with these
+	"""Create the UNIQUE (resource, cell_start_utc, seat) key once. Safe to run again. When a unique key with these
 	columns but another name exists, stop with a clear message instead of adding a second one."""
 	for name, columns in unique_indexes("tabBooking Slot Cell").items():
 		if set(columns) == set(CELL_COLUMNS):
@@ -76,15 +76,15 @@ SCOPE_UNIQUE = "unique_schedule_scope"  # one product or item group belongs to o
 
 def ensure_schema():
 	"""The unique key of the cell table, the `(status, start_utc)` index of the jobs, the `start_utc`,
-	`(specialist, start_utc)` and `(event_type, start_utc)` indexes of the reports (a date range is their main
+	`(resource, start_utc)` and `(offer, start_utc)` indexes of the reports (a date range is their main
 	filter), the index of the busy intervals and the unique key of the reminder log (one reminder per booking, offset
 	and start); all idempotent."""
 	ensure_cell_constraint()
 	frappe.db.add_index("Booking", ["status", "start_utc"])
 	frappe.db.add_index("Booking", ["start_utc"])
-	frappe.db.add_index("Booking", ["specialist", "start_utc"])
-	frappe.db.add_index("Booking", ["event_type", "start_utc"])
-	frappe.db.add_index("Booking Specialist Row", ["specialist", "parent"])
+	frappe.db.add_index("Booking", ["resource", "start_utc"])
+	frappe.db.add_index("Booking", ["offer", "start_utc"])
+	frappe.db.add_index("Booking Resource Row", ["resource", "parent"])
 	frappe.db.add_index("Booking Busy Interval", ["connection", "start_utc"])
 	frappe.db.add_unique("Booking Schedule Scope", ["scope_type", "target"], constraint_name=SCOPE_UNIQUE)
 	frappe.db.add_unique(
@@ -139,11 +139,11 @@ def named_lock(name, seconds=LOCK_WAIT_SECONDS):
 		frappe.db.sql("select release_lock(%s)", (name,))
 
 
-def lock_specialists(names):
-	"""Lock Booking Specialist rows in `name` order, so bookings of one specialist are counted one at a time."""
+def lock_resources(names):
+	"""Lock Booking Resource rows in `name` order, so bookings of one resource are counted one at a time."""
 	if names:
 		frappe.db.sql(
-			"select name from `tabBooking Specialist` where name in %(names)s order by name for update",
+			"select name from `tabBooking Resource` where name in %(names)s order by name for update",
 			{"names": tuple(sorted(set(names)))},
 		)
 
@@ -168,19 +168,19 @@ def insert_cells(booking, participants, start, end):
 	user = frappe.session.user
 	values = [
 		(
-			logic.cell_name(specialist, cell, seat),
+			logic.cell_name(resource, cell, seat),
 			stamp,
 			stamp,
 			user,
 			user,
 			0,
 			0,
-			specialist,
+			resource,
 			cell.strftime(_STAMP),
 			seat,
 			booking,
 		)
-		for cell, specialist, seat in logic.cell_rows(participants, start, end)
+		for cell, resource, seat in logic.cell_rows(participants, start, end)
 	]
 	try:
 		frappe.db.bulk_insert("Booking Slot Cell", list(CELL_FIELDS), values)
@@ -206,20 +206,20 @@ def delete_cells(bookings):
 # --- holds: the lock order H1 - H3 of plan 2.3 -------------------------------------------------------------------
 
 
-def expired_holds_over(specialists, start, end, now, own=None):
+def expired_holds_over(resources, start, end, now, own=None):
 	"""H1, no locks: the names of hold bookings whose hold is over and whose cells lie in `[start, end)` for one of
-	the specialists. Uses the unique key (specialist, cell_start_utc, seat)."""
+	the resources. Uses the unique key (resource, cell_start_utc, seat)."""
 	cells = logic.cell_starts(start, end)
 	return frappe.db.sql_list(
 		"""select distinct b.name from `tabBooking` b
 		join `tabBooking Slot Cell` c on c.booking = b.name
 		where b.status in %(holds)s and b.hold_expires_at is not null and b.hold_expires_at < %(now)s
-		and c.specialist in %(specialists)s and c.cell_start_utc >= %(low)s and c.cell_start_utc <= %(high)s
+		and c.resource in %(resources)s and c.cell_start_utc >= %(low)s and c.cell_start_utc <= %(high)s
 		and b.name != %(own)s""",
 		{
 			"holds": logic.HOLDS,
 			"now": now,
-			"specialists": tuple(specialists),
+			"resources": tuple(resources),
 			"low": cells[0],
 			"high": cells[-1],
 			"own": own or "",
@@ -258,10 +258,10 @@ def expire_locked(locked, now, skip=None):
 	return expired
 
 
-def expire_overlapping_holds(specialists, start, end, now, own=None):
+def expire_overlapping_holds(resources, start, end, now, own=None):
 	"""Step A and the first half of `activate_booking`: expire the over-due holds that lie on the range, in the
 	H1 - H3 order. With `own` (the caller's Booking) that row is locked too, in the same `name` order, and its locked
 	`(status, hold_expires_at)` is returned. Returns `(expired names, own's locked row or None)`."""
-	names = expired_holds_over(specialists, start, end, now, own)
+	names = expired_holds_over(resources, start, end, now, own)
 	locked = lock_bookings([*names, own] if own else names)
 	return expire_locked(locked, now, skip=own), locked.get(own)

@@ -4,15 +4,15 @@ from frappe.model.document import Document
 from foss_booking.rules import (
 	MAX_CAPACITY,
 	check_minutes,
+	check_resource_seats,
 	check_schedule_chosen,
-	check_specialist_seats,
 	check_time_off,
 	parse_datetime,
 )
 from foss_booking.utils import label, prepare_slug, rule_errors
 
 
-class BookingSpecialist(Document):
+class BookingResource(Document):
 	def before_naming(self):
 		prepare_slug(self)
 
@@ -21,7 +21,7 @@ class BookingSpecialist(Document):
 		with rule_errors():
 			check_schedule_chosen(self.schedule, self.kind)
 			check_minutes(label(self, "capacity"), self.capacity, positive=True, maximum=MAX_CAPACITY)
-			check_specialist_seats(
+			check_resource_seats(
 				self.name, self.capacity, [] if self.is_new() else self.collective_services()
 			)
 			check_time_off(
@@ -32,15 +32,15 @@ class BookingSpecialist(Document):
 			)
 
 	def collective_services(self):
-		"""The collective services this specialist belongs to."""
+		"""The collective services this resource belongs to."""
 		parents = frappe.get_all(
-			"Booking Event Type Specialist",
-			filters={"specialist": self.name},
+			"Booking Offer Resource",
+			filters={"resource": self.name},
 			pluck="parent",
-			parent_doctype="Booking Event Type",
+			parent_doctype="Booking Offer",
 		)
 		if not parents:
 			return []
 		return frappe.get_all(
-			"Booking Event Type", filters={"name": ["in", parents], "assignment": "Collective"}, pluck="name"
+			"Booking Offer", filters={"name": ["in", parents], "assignment": "Collective"}, pluck="name"
 		)

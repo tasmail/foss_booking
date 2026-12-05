@@ -4,39 +4,38 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "specialist",
-  "seat",
-  "event"
+  "connection",
+  "use_for_busy",
+  "write_bookings"
  ],
  "fields": [
   {
-   "fieldname": "specialist",
+   "fieldname": "connection",
    "fieldtype": "Link",
-   "label": "Specialist",
-   "options": "Booking Specialist",
+   "label": "Connection",
+   "options": "Booking Calendar Connection",
    "reqd": 1,
    "in_list_view": 1
   },
   {
-   "fieldname": "seat",
-   "fieldtype": "Int",
-   "label": "Seat",
+   "fieldname": "use_for_busy",
+   "fieldtype": "Check",
+   "label": "Use for busy time",
    "default": "1",
    "in_list_view": 1
   },
   {
-   "fieldname": "event",
-   "fieldtype": "Link",
-   "label": "Event",
-   "options": "Event",
+   "fieldname": "write_bookings",
+   "fieldtype": "Check",
+   "label": "Write bookings to the calendar",
    "in_list_view": 1
   }
  ],
  "links": [],
- "modified": "2026-12-03 00:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
- "name": "Booking Specialist Row",
+ "name": "Booking Resource Connection",
  "owner": "Administrator",
  "permissions": [],
  "sort_field": "modified",

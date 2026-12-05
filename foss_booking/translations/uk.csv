@@ -2,19 +2,19 @@ Online Booking,Онлайн-запис
 Public booking is on,Публічний запис увімкнено
 "While this is off, no public booking page is open.","Поки вимкнено, жодна публічна сторінка запису не відкрита."
 Booking Manager,Менеджер запису
-Booking Specialist,Спеціаліст запису
+Booking Resource,Майстер або техніка
 0 = keep.,0 = зберігати.
 0 = no limit.,0 = без обмеження.
 0 = use the value of the service.,0 = значення послуги.
 A booking must end after it starts.,Запис має закінчуватися після початку.
-A collective service needs at least two specialists.,Колективній послузі потрібно щонайменше два спеціалісти.
+A collective service needs at least two resources.,Колективній послузі потрібно щонайменше два майстри або одиниці техніки.
 A multiple of 5 minutes.,Кратне 5 хвилинам.
 "A reminder must be a positive number of minutes before the start, and each one only once.","Нагадування — це додатна кількість хвилин до початку, кожне лише один раз."
 A time off must end after it starts.,Вихідний має закінчуватися після початку.
 Access token,Токен доступу
 Account e-mail,Пошта облікового запису
 Active,Активний
-Add at least one specialist before the service is published.,"Додайте хоча б одного спеціаліста, перш ніж публікувати послугу."
+Add at least one resource before the service is published.,"Додайте хоча б одного майстра або одиницю техніки, перш ніж публікувати послугу."
 Address or details,Адреса або подробиці
 Address part (slug),Частина адреси (slug)
 All day,Увесь день
@@ -36,7 +36,7 @@ Booker time zone,Часовий пояс клієнта
 Booking,Запис
 Booking horizon (days),Горизонт запису (днів)
 Bookings per e-mail per day,Записів на одну пошту за добу
-Bookings per specialist per day; 0 = no limit.,Записів на спеціаліста за добу; 0 = без обмеження.
+Bookings per resource per day; 0 = no limit.,Записів на майстра або одиницю техніки за добу; 0 = без обмеження.
 Buffer after (minutes),Буфер після (хвилин)
 Buffer before (minutes),Буфер до (хвилин)
 Buffers may overlap time off,Буфери можуть перетинати вихідні
@@ -56,8 +56,8 @@ Cancelled,Скасовано
 Cancelled by,Скасував
 Cell start (UTC),Початок комірки (UTC)
 Check,Прапорець
-Choose a schedule for the specialist.,Оберіть розклад для спеціаліста.
-Choose a specialist.,Оберіть спеціаліста.
+Choose a schedule for the resource.,Оберіть розклад для майстра або техніки.
+Choose a resource.,Оберіть майстра або техніку.
 Choose at least one language.,Оберіть хоча б одну мову.
 Choose the business time zone before the public pages are opened.,"Оберіть часовий пояс бізнесу, перш ніж відкривати публічні сторінки."
 Choose the business time zone first.,Спершу оберіть часовий пояс бізнесу.
@@ -126,7 +126,7 @@ Failed,Невдало
 Feed address,Адреса стрічки
 Fetched at,Отримано
 Field,Поле
-For a collective service: every specialist of the booking.,Для колективної послуги: усі спеціалісти запису.
+For a collective service: every resource of the booking.,Для колективної послуги: усі майстри та техніка запису.
 "For example https://example.com, without a path.","Наприклад https://example.com, без шляху."
 Friday,П'ятниця
 From,З
@@ -134,13 +134,13 @@ Full prepay,Повна передоплата
 General,Загальне
 Google,Google
 Help text,Підказка
-Hide the specialist,Приховати спеціаліста
+Hide the resource,Приховати майстра або техніку
 Hold expires at,Утримання діє до
 Hold of an unpaid booking (minutes),Утримання неоплаченого запису (хвилин)
 ICS feed,Стрічка ICS
 ICS only,Лише ICS
 Identity,Ідентифікація
-In a collective service every specialist must have one seat per slot; {specialist} has {seats}.,У колективній послузі кожен спеціаліст має мати одне місце на слот; у {specialist} їх {seats}.
+In a collective service every resource must have one seat per slot; {resource} has {seats}.,У колективній послузі кожен майстер або одиниця техніки має мати одне місце на слот; у {resource} їх {seats}.
 In person,Особисто
 In the time zone of the schedule.,У часовому поясі розкладу.
 Integration request,Запит інтеграції
@@ -174,7 +174,7 @@ No-show,Не з'явився
 Nonce hash,Хеш одноразового коду
 None,Немає
 Notifications,Сповіщення
-Notify the specialist,Сповіщати спеціаліста
+Notify the resource,Сповіщати майстра або техніку
 "One option per line, for the answer type Select.","Один варіант на рядок, для типу відповіді «Вибір»."
 Only a Booking Manager can preview slots.,Переглядати слоти може лише менеджер запису.
 Open bookings per e-mail,Відкритих записів на одну пошту
@@ -219,10 +219,10 @@ Replies to the booking e-mails go here.,Відповіді на листи пр�
 Required,Обов'язково
 Reschedule up to (hours before the start),Перенесення за (годин до початку)
 Rescheduled from,Перенесено з
-Resource,Ресурс
+Resource,Майстер або техніка
 Retention applies to paid bookings,Строк зберігання діє й для оплачених записів
 Round robin,По черзі
-Round robin gives the booking to the least recently booked free specialist; collective needs all of them free at once.,"«По черзі» віддає запис вільному спеціалісту, якого записували найдавніше; «Колективно» потребує, щоб усі були вільні одночасно."
+Round robin gives the booking to the least recently booked free resource; collective needs all of them free at once.,"«По черзі» віддає запис вільному майстру або техніці, яких записували найдавніше; «Колективно» потребує, щоб усі були вільні одночасно."
 Route,Маршрут
 Running,Виконується
 Safety,Безпека
@@ -243,8 +243,7 @@ Sites that may embed the booking page,"Сайти, що можуть вбудо�
 Slot step (minutes),Крок слотів (хвилин)
 Small Text,Короткий текст
 Source,Джерело
-Specialist,Спеціаліст
-Specialists,Спеціалісти
+Resources,Майстри або техніка
 Staff,Співробітник
 Start (UTC),Початок (UTC)
 Start (wall clock),Початок (місцевий час)
@@ -311,7 +310,7 @@ tz_rules,Змінилися правила часового поясу
 {kind} is not a kind of e-mail text.,{kind} не є видом тексту листа.
 "{language} is not a language of this app; use uk, ru or en.","{language} не є мовою застосунку; використовуйте uk, ru або en."
 {origin} is not a site address like https://example.com.,{origin} не схоже на адресу сайту на кшталт https://example.com.
-{specialist} is listed more than once.,{specialist} вказано більше одного разу.
+{resource} is listed more than once.,{resource} вказано більше одного разу.
 "{zone} is not a valid time zone name, for example Europe/Kyiv.","{zone} не є чинною назвою часового поясу, наприклад Europe/Kyiv."
 A booking with this status needs a start and an end.,Запис із цим статусом потребує початку й кінця.
 "A text may contain only these placeholders in double braces, written like {{{{ name }}}}: {names}.","Текст може містити лише ці підстановки в подвійних дужках, записані як {{{{ name }}}}: {names}."
@@ -324,9 +323,9 @@ Booking Closed Day,Закритий день
 Booking Data Request,Запит даних запису
 Booking Email Text,Текст листа запису
 Booking Embed Origin,Сайт для вбудовування
-Booking Event Type,Послуга запису
-Booking Event Type Question,Запитання послуги
-Booking Event Type Specialist,Спеціаліст послуги
+Booking Offer,Послуга запису
+Booking Offer Question,Запитання послуги
+Booking Offer Resource,Майстер або техніка послуги
 Booking External Event,Зовнішня подія запису
 Booking Offered Language,Доступна мова запису
 Booking Question,Запитання запису
@@ -336,9 +335,9 @@ Booking Schedule Override,Інші години дати
 Booking Schedule Window,Вікно розкладу
 Booking Settings,Налаштування запису
 Booking Slot Cell,Комірка слота
-Booking Specialist Connection,Підключення календаря спеціаліста
-Booking Specialist Row,Учасник запису
-Booking Time Off,Вихідний спеціаліста
+Booking Resource Connection,Підключення календаря майстра або техніки
+Booking Resource Row,Учасник запису
+Booking Time Off,Вихідний майстра або техніки
 Booking Translation,Переклад запису
 Enter the public address.,Введіть публічну адресу.
 The address part cannot be changed after the first save.,Частину адреси не можна змінити після першого збереження.
@@ -347,7 +346,7 @@ The deposit must not be more than the price.,Аванс не може бути �
 Write bookings to the calendar,Записувати до календаря
 {field} must not be more than {maximum}.,{field} не може бути більше за {maximum}.
 {route} is reserved by the site; choose another public address.,{route} зарезервовано сайтом; оберіть іншу публічну адресу.
-"{specialist} is in the collective service {service}, so it must have one seat per slot.","{specialist} входить до колективної послуги {service}, тому має мати одне місце на слот."
+"{resource} is in the collective service {service}, so it must have one seat per slot.","{resource} входить до колективної послуги {service}, тому має мати одне місце на слот."
 {url} is not a web address starting with http:// or https://.,"{url} не є веб-адресою, що починається з http:// або https://."
 A booking can be marked as done only after it has started.,Запис можна позначити виконаним лише після його початку.
 A booking that is {current} cannot be rescheduled.,Запис зі статусом {current} не можна перенести.
@@ -384,7 +383,7 @@ Enter a valid phone number.,Введіть дійсний номер телеф�
 Enter a valid date and time.,Введіть дійсну дату й час.
 The answers are not valid.,Відповіді недійсні.
 This service does not exist.,Такої послуги не існує.
-"A booking is changed with the buttons Approve, Reschedule booking, Cancel booking, Mark as completed and Mark as no-show; its status, time, specialist and seat cannot be edited.","Запис змінюють кнопками «Підтвердити», «Перенести запис», «Скасувати запис», «Позначити виконаним» і «Позначити неявку»; його статус, час, спеціаліста та місце редагувати не можна."
+"A booking is changed with the buttons Approve, Reschedule booking, Cancel booking, Mark as completed and Mark as no-show; its status, time, resource and seat cannot be edited.","Запис змінюють кнопками «Підтвердити», «Перенести запис», «Скасувати запис», «Позначити виконаним» і «Позначити неявку»; його статус, час, майстра або техніку та місце редагувати не можна."
 E-mail not sent,Лист не надіслано
 An e-mail of this booking could not be queued; the booking itself is valid.,Лист цього запису не вдалося поставити в чергу; сам запис дійсний.
 Created (UTC),Створено (UTC)
@@ -443,7 +442,7 @@ Booking confirmation,Підтвердження запису
 Bookings,Записи
 Bookings by Period,Записи за періодами
 Bookings by Service,Записи за послугами
-Bookings by Specialist,Записи за спеціалістами
+Bookings by Resource,Записи за майстрами та технікою
 Bookings per Day,Записи за днями
 Bookings today,Записи на сьогодні
 Brand colour,Колір бренду
@@ -464,7 +463,7 @@ Late payment,Оплата із запізненням
 Lead time (days),Попередність (днів)
 Less than 1 day,Менше 1 дня
 Load (%),Завантаження (%)
-Load by Specialist,Завантаження спеціалістів
+Load by Resource,Завантаження майстрів і техніки
 Logo,Логотип
 Median (days),Медіана (днів)
 Needs Attention,Потребує уваги
@@ -567,7 +566,7 @@ Waiting for confirmation,Очікує підтвердження
 Waiting for payment,Очікує оплати
 We also sent this link to your e-mail.,Ми також надіслали це посилання на вашу пошту.
 "We sent a message to your address. Open it and confirm the booking within {0} minutes, or the time will be released.","Ми надіслали лист на вашу адресу. Відкрийте його й підтвердьте запис протягом {0} хв, інакше час буде звільнено."
-With: {0},Спеціалісти: {0}
+With: {0},Майстри або техніка: {0}
 "Yes, cancel the booking","Так, скасувати запис"
 You can ask for a copy of your data or ask us to delete it. We will send a message with a link to your e-mail address.,Ви можете попросити копію ваших даних або їх видалення. Ми надішлемо лист із посиланням на вашу адресу ел. пошти.
 Your booking,Ваш запис
@@ -606,9 +605,9 @@ These buttons work on this page only. Open a booking now: the page cannot be sho
 You have no open bookings.,У вас немає чинних записів.
 Your bookings,Ваші записи
 Ask for a new link,Попросити нове посилання
-"Create a small demo business with services, specialists and sample bookings? It sends no mail.","Створити невеликий демонстраційний бізнес із послугами, спеціалістами та зразками записів? Листи не надсилаються."
+"Create a small demo business with services, resources and sample bookings? It sends no mail.","Створити невеликий демонстраційний бізнес із послугами, майстрами або технікою та зразками записів? Листи не надсилаються."
 Create demo data,Створити демонстраційні дані
-"Delete all demo data? The demo bookings, services, specialists and rental products are removed and the settings are put back. It is refused while a real booking or order uses them.","Видалити всі демонстраційні дані? Демонстраційні записи, послуги, спеціалістів і товари для оренди буде видалено, а налаштування повернуто. Це відхиляється, доки їх використовує справжній запис або замовлення."
+"Delete all demo data? The demo bookings, services, resources and rental products are removed and the settings are put back. It is refused while a real booking or order uses them.","Видалити всі демонстраційні дані? Демонстраційні записи, послуги, майстрів або техніку і товари для оренди буде видалено, а налаштування повернуто. Це відхиляється, доки їх використовує справжній запис або замовлення."
 Demo data,Демонстраційні дані
 Demo data created.,Демонстраційні дані створено.
 Demo data removed.,Демонстраційні дані видалено.
@@ -623,8 +622,8 @@ Available (min),Доступно (хв)
 Booked (min),Зайнято (хв)
 Free (min),Вільно (хв)
 Duration (min),Тривалість (хв)
-"A service, a specialist or a schedule named {name} already exists. The demo data was not created.","Послуга, спеціаліст або розклад з назвою {name} уже існує. Демо-дані не створено."
-"Real bookings or orders use the demo services, specialists or rental products. The demo data was not removed.","Справжні записи або замовлення використовують демо-послуги, спеціалістів або товари для оренди. Демо-дані не видалено."
+"A service, a resource or a schedule named {name} already exists. The demo data was not created.","Послуга, майстер або техніка або розклад з назвою {name} уже існує. Демо-дані не створено."
+"Real bookings or orders use the demo services, resources or rental products. The demo data was not removed.","Справжні записи або замовлення використовують демо-послуги, майстрів або техніку або товари для оренди. Демо-дані не видалено."
 The confirmation was not understood.,Підтвердження не розпізнано.
 "This site already has real bookings. Creating the demo data on a live site overwrites the public settings (business name, brand colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until you remove it. When ERPNext and Webshop are installed, it also publishes three rental services and three shop products with prices. The real bookings stay as they are. Create it anyway?","На цьому сайті вже є справжні записи. Створення демо-даних на робочому сайті перезаписує публічні налаштування (назву бізнесу, колір бренду, текст згоди, підвал, контактну пошту, мову за замовчуванням) і публікує три послуги, доступні для запису, доки ви їх не видалите. Якщо встановлено ERPNext і Webshop, також публікуються три послуги оренди та три товари в магазині з цінами. Справжні записи не змінюються. Усе одно створити?"
 The number the customer sees on the booking page and in the mails.,"Номер, який клієнт бачить на сторінці запису та в листах."
@@ -650,11 +649,10 @@ Maximum hours must not be below the minimum.,Максимум годин не м
 Appointment,Запис на прийом
 Booking mode,Тип запису
 Rental,Оренда
-A rental cannot be assigned to all specialists at once.,Оренду не можна призначити всім спеціалістам одночасно.
+A rental cannot be assigned to all resources at once.,Оренду не можна призначити всій техніці одночасно.
 The longest rental and the buffers together must fit in {days} days.,Найдовша оренда разом із буферами має вміщатися в {days} дн.
 Choose the end of the rental.,Оберіть кінець оренди.
 This service has a fixed duration: there is no end to choose.,Ця послуга має сталу тривалість: кінець обирати не потрібно.
-The item {item} is already used by another rental service.,Товар {item} уже використовується іншою послугою оренди.
 The booking mode cannot be changed while the service has open bookings.,"Тип запису не можна змінити, поки в послуги є відкриті записи."
 Minimum hours,Мінімум годин
 Maximum hours,Максимум годин
@@ -670,7 +668,6 @@ Item group,Група товарів
 Item group type,Тип групи товарів
 Item groups need ERPNext.,Групи товарів потребують ERPNext.
 Only one schedule can be the default for all products; {other} is.,Лише один розклад може бути типовим для всіх товарів; ним є {other}.
-Product,Товар
 Target,Ціль
 Used by a rental machine that has no schedule of its own and no product or group match. Only one schedule can be the default.,"Використовує машина оренди без власного розкладу, якщо немає збігу за товаром чи групою. Типовим може бути лише один розклад."
 Working hours for rental,Робочі години для оренди
@@ -680,10 +677,8 @@ chosen on the machine,обрано на машині
 default for all products,типовий для всіх товарів
 item group {0},група товарів {0}
 no schedule,немає розкладу
-this product,цей товар
 {scope} {target} already applies to the schedule {other}.,{scope} {target} уже входить до розкладу {other}.
 {scope} {target} is listed twice.,{scope} {target} вказано двічі.
-Choose the product or the item group in every row of Applies to.,Оберіть товар або групу товарів у кожному рядку «Застосовується до».
 chosen on the person,обрано на особі
 A started hour is billed as a whole hour. The minimum is {0} h.,Розпочата година оплачується як повна. Мінімум — {0} год.
 After that the business decides on your request; nothing is confirmed before.,Після цього бізнес вирішує щодо вашого запиту; до того нічого не підтверджено.
@@ -736,3 +731,10 @@ Decide by ({0}),Рішення до ({0})
 This request has expired: the time to decide on it is over.,Цей запит втратив чинність: час на рішення минув.
 Request this machine,Подати запит на цю техніку
 Demo data created. The rental products were skipped: they need ERPNext and Webshop.,Демо-дані створено. Товари для оренди пропущено: потрібні ERPNext і Webshop.
+Offer,Послуга
+this offer,ця послуга
+Choose the offer or the item group in every row of Applies to.,Оберіть послугу або групу товарів у кожному рядку «Застосовується до».
+The item {item} already has the booking offer {offer}.,Для товару {item} уже є пропозиція запису {offer}.
+One Item belongs to one Offer only.,Один товар належить лише одній послузі.
+Reply address,Адреса для відповідей
+"Replies to the mails of this offer go here. Empty: the contact address of Booking Settings, then the sender address of the site.","Сюди надходять відповіді на листи цієї послуги. Порожньо: контактна адреса з налаштувань запису, далі адреса відправника сайту."

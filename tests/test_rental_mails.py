@@ -179,7 +179,7 @@ def test_the_desk_form_shows_the_billed_hours_of_a_rental_only():
 
 
 def test_the_reports_and_the_slip_see_a_rental_that_is_on_during_the_range():
-	assert "overlap=True" in read("online_booking/report/load_by_specialist/load_by_specialist.py")
+	assert "overlap=True" in read("online_booking/report/load_by_resource/load_by_resource.py")
 	assert "overlap=True" in read("online_booking/report/upcoming_day_list/upcoming_day_list.py")
 	data = read("reports/data.py")
 	assert (
@@ -220,23 +220,23 @@ def test_only_a_range_past_the_midnight_shows_the_date_of_its_end():
 	)  # only the owner sees the total
 
 
-def test_a_rental_names_its_unit_a_machine_everywhere_and_an_appointment_a_specialist():
+def test_a_rental_names_its_unit_a_machine_everywhere_and_an_appointment_a_resource():
 	for language, word, old in (
-		("en", "Machine:", "Specialist:"),
-		("uk", "Техніка:", "Спеціаліст:"),
-		("ru", "Техника:", "Специалист:"),
+		("en", "Machine:", "Resource:"),
+		("uk", "Техніка:", "Майстер або техніка:"),
+		("ru", "Техника:", "Мастер или техника:"),
 	):
 		rental = mail("rental_received", language, rental=True)
 		assert word in rental.text and old not in rental.text
 	assert (
-		"Specialist:" in mail("confirmation", "en").text and "Machine:" not in mail("confirmation", "en").text
+		"Resource:" in mail("confirmation", "en").text and "Machine:" not in mail("confirmation", "en").text
 	)
 	assert STRINGS["uk"]["label"]["machine"] == "Техніка" and STRINGS["ru"]["label"]["machine"] == "Техника"
 	macros = read("templates/booking/_macros.html")
 	assert '_("Machine") if view.rental else' in macros  # the result and manage pages
 	slip = read("online_booking/print_format/booking_confirmation_slip/booking_confirmation_slip.json")
-	assert '_(\\"Machine\\" if s.rental else \\"Specialist\\", s.lang)' in slip
+	assert '_(\\"Machine\\" if s.rental else \\"Resource\\", s.lang)' in slip
 	assert '"rental": event.booking_mode == "Rental"' in read("reports/printing.py")
-	assert 'frm.set_df_property("specialist", "label", __("Machine"))' in read(
+	assert 'frm.set_df_property("resource", "label", __("Machine"))' in read(
 		"online_booking/doctype/booking/booking.js"
 	)

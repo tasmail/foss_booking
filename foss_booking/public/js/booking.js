@@ -99,14 +99,14 @@
 		var values = {
 			slug: box.getAttribute("data-slug"),
 			lang: box.getAttribute("data-lang"),
-			specialist: box.getAttribute("data-specialist"),
+			resource: box.getAttribute("data-resource"),
 			tz: box.getAttribute("data-tz"),
 			form: box.getAttribute("data-form")
 		};
 		if (filter) {
-			var specialist = filter.querySelector("[name=specialist]");
+			var resource = filter.querySelector("[name=resource]");
 			var zone = filter.querySelector("[name=tz]");
-			values.specialist = specialist ? specialist.value : values.specialist;
+			values.resource = resource ? resource.value : values.resource;
 			values.tz = zone ? zone.value : values.tz;
 		}
 		Object.keys(extra || {}).forEach(function (key) {

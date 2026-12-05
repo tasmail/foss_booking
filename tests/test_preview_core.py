@@ -36,7 +36,7 @@ def test_the_acceptance_day_lists_09_00_to_16_30_in_both_zones():
 	assert slots[0]["start_visitor"] == "2026-12-07 02:00" and slots[0]["start_utc"].startswith(
 		"2026-12-07T07:00"
 	)
-	assert slots[0]["specialists"] == ["anna"] and slots[0]["seats_left"] == 1
+	assert slots[0]["resources"] == ["anna"] and slots[0]["seats_left"] == 1
 
 
 def test_without_a_visitor_zone_the_field_is_empty():
@@ -98,25 +98,23 @@ def test_bookings_and_busy_time_block_slots_and_capacity_allows_more():
 	assert "09:00" in starts(slots) and "09:30" not in starts(slots)  # the booking holds its own buffers
 
 
-def test_a_customer_chooses_service_lists_only_the_chosen_specialist():
+def test_a_customer_chooses_service_lists_only_the_chosen_resource():
 	team = [member("anna"), member("boris", schedule=week("10:00:00", "18:00:00"))]
 	slots = preview(EVENT, team, "Europe/Kyiv", MONDAY, NOW, only="boris")
-	assert {name for slot in slots for name in slot["specialists"]} == {"boris"} and starts(slots)[
-		0
-	] == "10:00"
+	assert {name for slot in slots for name in slot["resources"]} == {"boris"} and starts(slots)[0] == "10:00"
 
 
-def test_round_robin_offers_a_slot_when_any_specialist_is_free_collective_when_all():
+def test_round_robin_offers_a_slot_when_any_resource_is_free_collective_when_all():
 	team = [member("anna"), member("boris", schedule=week("10:00:00", "18:00:00"))]
 	round_robin = preview({**EVENT, "assignment": "Round robin"}, team, "Europe/Kyiv", MONDAY, NOW)
 	collective = preview({**EVENT, "assignment": "Collective"}, team, "Europe/Kyiv", MONDAY, NOW)
 	assert starts(round_robin)[0] == "09:00" and starts(round_robin)[-1] == "17:30"
-	assert round_robin[0]["specialists"] == ["anna"] and round_robin[2]["specialists"] == ["anna", "boris"]
+	assert round_robin[0]["resources"] == ["anna"] and round_robin[2]["resources"] == ["anna", "boris"]
 	assert starts(collective)[0] == "10:00" and starts(collective)[-1] == "16:30"
-	assert collective[0]["specialists"] == ["anna", "boris"]
+	assert collective[0]["resources"] == ["anna", "boris"]
 
 
-def test_an_override_of_the_rules_applies_to_one_specialist_and_zero_means_inherit():
+def test_an_override_of_the_rules_applies_to_one_resource_and_zero_means_inherit():
 	team = [
 		member("anna", override={"buffer_after": 0, "daily_limit": 0}),
 		member("boris", override={"buffer_before": 20}),

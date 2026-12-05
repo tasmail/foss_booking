@@ -134,7 +134,7 @@ def test_a_saved_or_deleted_rental_service_makes_the_cached_pages_again(monkeypa
 	webshop.clear_product_pages(types.SimpleNamespace(), "on_trash")
 	assert len(calls) == 2
 	hooks = read("hooks.py")
-	events = hooks[hooks.index('"Booking Event Type": {') :]
+	events = hooks[hooks.index('"Booking Offer": {') :]
 	assert '"on_update": "foss_booking.webshop.clear_product_pages"' in events
 	assert '"on_trash": "foss_booking.webshop.clear_product_pages"' in events
 

@@ -85,8 +85,8 @@ def _local(value, zone):
 
 def _event_values(doc):
 	zone = _system_zone()
-	title = frappe.db.get_value("Booking Event Type", doc.event_type, "title")
-	color = frappe.db.get_value("Booking Event Type", doc.event_type, "color")
+	title = frappe.db.get_value("Booking Offer", doc.offer, "title")
+	color = frappe.db.get_value("Booking Offer", doc.offer, "color")
 	return {
 		"subject": f"{title}: {doc.booker_name}",
 		"starts_on": _local(doc.start_utc, zone),
@@ -117,13 +117,13 @@ def _sync_event(doc):
 			"reference_docname": doc.name,
 			"owner": "Administrator",
 			"event_participants": [
-				{"reference_doctype": "Booking Specialist", "reference_docname": name}
+				{"reference_doctype": "Booking Resource", "reference_docname": name}
 				for name, _seat in participants(doc.name)
 			],
 		}
 	)
 	event.insert(ignore_permissions=True)
-	frappe.db.set_value("Booking Specialist Row", {"parent": doc.name}, "event", event.name)
+	frappe.db.set_value("Booking Resource Row", {"parent": doc.name}, "event", event.name)
 	return event.name
 
 
@@ -172,7 +172,7 @@ def _drop(name):
 	event = frappe.db.get_value("Booking", name, "event")
 	if event:
 		frappe.db.set_value("Booking", name, "event", None, update_modified=False)
-		frappe.db.set_value("Booking Specialist Row", {"parent": name}, "event", None)
+		frappe.db.set_value("Booking Resource Row", {"parent": name}, "event", None)
 		frappe.delete_doc("Event", event, ignore_permissions=True, force=True)
 
 

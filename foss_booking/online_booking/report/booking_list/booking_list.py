@@ -1,4 +1,4 @@
-"""Script report "Booking List": the bookings of a date range (business zone), with filters. A Booking Specialist
+"""Script report "Booking List": the bookings of a date range (business zone), with filters. A Booking Resource
 sees only their own bookings, a Booking Manager all of them."""
 
 import frappe
@@ -28,7 +28,7 @@ def columns(zone):
 			"width": 170,
 		},
 		{"label": _("Service"), "fieldname": "service", "fieldtype": "Data", "width": 160},
-		{"label": _("Specialist"), "fieldname": "specialists", "fieldtype": "Data", "width": 200},
+		{"label": _("Resource"), "fieldname": "resources", "fieldtype": "Data", "width": 200},
 		{"label": _("Booker"), "fieldname": "booker", "fieldtype": "Data", "width": 160},
 		{"label": _("Customer e-mail"), "fieldname": "email", "fieldtype": "Data", "width": 270},
 		{"label": _("Customer phone"), "fieldname": "phone", "fieldtype": "Data", "width": 170},
@@ -59,21 +59,21 @@ def execute(filters=None):
 		low,
 		high,
 		statuses=[filters.status] if filters.status else None,
-		specialist=filters.specialist,
-		event_type=filters.event_type,
+		resource=filters.resource,
+		offer=filters.offer,
 		source=filters.source,
 		fields=EXTRA,
 	)
-	people = data.specialists_of(rows, extra=True)
-	services = data.titles("Booking Event Type", [r.event_type for r in rows])
-	names = data.titles("Booking Specialist", [n for group in people.values() for n in group])
+	people = data.resources_of(rows, extra=True)
+	services = data.titles("Booking Offer", [r.offer for r in rows])
+	names = data.titles("Booking Resource", [n for group in people.values() for n in group])
 	result = [
 		{
 			"name": r.name,
 			"start": data.local_text(r.start_utc, zone),
 			"end": data.local_text(r.end_utc, zone),
-			"service": logic.csv_safe(services.get(r.event_type, r.event_type)),
-			"specialists": logic.csv_safe(", ".join(names.get(n, n) for n in people[r.name])),
+			"service": logic.csv_safe(services.get(r.offer, r.offer)),
+			"resources": logic.csv_safe(", ".join(names.get(n, n) for n in people[r.name])),
 			"booker": logic.csv_safe(r.booker_name),
 			"email": logic.csv_safe(r.booker_email),
 			"phone": logic.csv_safe(r.booker_phone),

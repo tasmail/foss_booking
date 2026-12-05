@@ -29,7 +29,7 @@ def test_a_resource_needs_no_schedule_and_a_person_does():
 
 def test_the_controller_passes_the_kind():
 	assert "check_schedule_chosen(self.schedule, self.kind)" in read(
-		"online_booking/doctype/booking_specialist/booking_specialist.py"
+		"online_booking/doctype/booking_resource/booking_resource.py"
 	)
 
 
@@ -44,7 +44,7 @@ def test_every_loader_and_the_load_report_take_the_schedule_through_one_function
 	for path in (
 		"booking_core/loader.py",
 		"online_booking/preview.py",
-		"online_booking/report/load_by_specialist/load_by_specialist.py",
+		"online_booking/report/load_by_resource/load_by_resource.py",
 	):
 		assert "person_schedule(" in read(path), path
 	assert 'frappe.get_doc("Booking Availability Schedule", person.schedule)' not in read(
@@ -111,10 +111,10 @@ def test_every_rental_message_is_translated():
 			assert getattr(rental, name) in rows, (code, name)
 
 
-def test_the_event_type_has_a_booking_mode_defaulting_to_appointment():
+def test_the_offer_has_a_booking_mode_defaulting_to_appointment():
 	import json
 
-	meta = json.loads(read("online_booking/doctype/booking_event_type/booking_event_type.json"))
+	meta = json.loads(read("online_booking/doctype/booking_offer/booking_offer.json"))
 	field = {f["fieldname"]: f for f in meta["fields"]}["booking_mode"]
 	assert field["options"].split("\n") == ["Appointment", "Rental"] and field["default"] == "Appointment"
 	order = meta["field_order"]

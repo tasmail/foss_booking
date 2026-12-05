@@ -1,7 +1,7 @@
-"""The pure part of the reports (plan 0b): periods, counts, rates, lead time and the load of a specialist. Standard
+"""The pure part of the reports (plan 0b): periods, counts, rates, lead time and the load of a resource. Standard
 library and the engine only, no Frappe. Everything is counted in the business zone: a booking belongs to the local
 date of its start in that zone (a day with a clock change is 23 or 25 hours long, never miscounted), and the available
-time of a specialist is the working windows of the schedule in the schedule's own zone, converted to instants, less
+time of a resource is the working windows of the schedule in the schedule's own zone, converted to instants, less
 the time off.
 """
 
@@ -199,7 +199,7 @@ def subtract_intervals(windows, cuts):
 
 
 def available_minutes(schedule, time_off, low, high, capacity=1):
-	"""The working minutes of a specialist between `low` and `high` (aware instants), times its seats: the windows of
+	"""The working minutes of a resource between `low` and `high` (aware instants), times its seats: the windows of
 	the schedule (overrides and closed days applied, clock changes exact), cut to the range, less the time off."""
 	windows = intersect_intervals(expand_windows(schedule, low, high), [(low, high)])
 	free = subtract_intervals(windows, merge_intervals(time_off))

@@ -14,15 +14,13 @@ import frappe
 from frappe import _
 
 LANGUAGES = ("uk", "ru", "en")
-MSG_EXISTS = (
-	"A service, a specialist or a schedule named {name} already exists. The demo data was not created."
-)
-MSG_IN_USE = "Real bookings or orders use the demo services, specialists or rental products. The demo data was not removed."
+MSG_EXISTS = "A service, a resource or a schedule named {name} already exists. The demo data was not created."
+MSG_IN_USE = "Real bookings or orders use the demo services, resources or rental products. The demo data was not removed."
 MARK = "[foss_booking:demo]"  # the staff note of every demo booking
 REGISTRY = "foss_booking_demo"
 ZONE = "Europe/Kyiv"
 MANAGERS = frozenset({"System Manager", "Booking Manager"})
-SPECIALISTS = (
+RESOURCES = (
 	("olena-kovalenko", "Olena Kovalenko"),
 	("andriy-shevchenko", "Andriy Shevchenko"),
 	("maria-bondar", "Maria Bondar"),
@@ -58,7 +56,7 @@ BOOKERS = (
 	"Yaroslav Oliinyk",
 	"Alina Pavlenko",
 )
-# (week from this week's Monday, weekday 0-4, start, service, specialist or None for the team, outcome). The weeks
+# (week from this week's Monday, weekday 0-4, start, service, resource or None for the team, outcome). The weeks
 # before this one are past (done, cancelled, noshow), the weeks after it are future (ok, cancelled, attention).
 BOOKINGS = (
 	(-3, 0, "10:00", "consultation", "olena-kovalenko", "done"),
@@ -92,7 +90,7 @@ BOOKINGS = (
 	(4, 0, "10:30", "consultation", "olena-kovalenko", "ok"),
 )
 FILLER_WEEKS = (-2, -1)  # the two weeks before this one, and the days of this week before today
-FILLER = {  # specialist -> (service, the usual start times of an ordinary day)
+FILLER = {  # resource -> (service, the usual start times of an ordinary day)
 	"olena-kovalenko": ("consultation", ("09:30", "10:30", "11:30", "12:30", "14:00", "15:00", "16:00")),
 	"andriy-shevchenko": ("haircut", ("09:00", "10:00", "11:30", "13:00", "14:30", "16:30")),
 	"maria-bondar": ("haircut", ("09:30", "10:30", "12:00", "13:30", "15:00", "17:00")),
@@ -127,7 +125,7 @@ TEXTS = {
 		"workshop": (
 			"Team workshop",
 			(
-				"A small-group workshop for a team of up to five people: a practical hour with two specialists, "
+				"A small-group workshop for a team of up to five people: a practical hour with two of our people, "
 				"tailored to your team."
 			),
 		),
@@ -171,7 +169,7 @@ TEXTS = {
 		"workshop": (
 			"Командний воркшоп",
 			(
-				"Воркшоп для невеликої команди до п'яти людей: практична година з двома спеціалістами, "
+				"Воркшоп для невеликої команди до п'яти людей: практична година з двома нашими співробітниками, "
 				"підлаштована під вашу команду."
 			),
 		),
@@ -215,7 +213,7 @@ TEXTS = {
 		"workshop": (
 			"Командный воркшоп",
 			(
-				"Воркшоп для небольшой команды до пяти человек: практический час с двумя специалистами, "
+				"Воркшоп для небольшой команды до пяти человек: практический час с двумя нашими сотрудниками, "
 				"подстроенный под вашу команду."
 			),
 		),
@@ -235,7 +233,7 @@ TEXTS = {
 	},
 }
 
-# the services: key -> duration, step, buffer after, price, team mode, specialists
+# the services: key -> duration, step, buffer after, price, team mode, resources
 SERVICES = {
 	"consultation": (30, 30, 0, 600, "Customer chooses", ("olena-kovalenko", "andriy-shevchenko")),
 	"haircut": (45, 15, 10, 450, "Customer chooses", ("andriy-shevchenko", "maria-bondar")),
@@ -361,14 +359,14 @@ def _clock(text):
 	return time(int(hours), int(minutes))
 
 
-def _row(index, day, clock, service, specialist, outcome, name_index=None):
+def _row(index, day, clock, service, resource, outcome, name_index=None):
 	"""One demo booking as a dict (`start` is the naive wall clock of the business zone)."""
 	position = index if name_index is None else name_index
 	name = BOOKERS[position % len(BOOKERS)]
 	return {
 		"start": datetime.combine(day, _clock(clock)),
 		"service": service,
-		"specialist": specialist,
+		"resource": resource,
 		"outcome": outcome,
 		"booker": name,
 		"email": name.lower().replace(" ", ".") + "@example.com",
@@ -380,21 +378,21 @@ def _row(index, day, clock, service, specialist, outcome, name_index=None):
 
 
 def _busy(row):
-	"""`[(specialist, start, end)]` the booking blocks, the buffer after it included (the team for a workshop)."""
+	"""`[(resource, start, end)]` the booking blocks, the buffer after it included (the team for a workshop)."""
 	length, _step, after, _price, _mode, team = SERVICES[row["service"]]
-	people = team if row["specialist"] is None else (row["specialist"],)
+	people = team if row["resource"] is None else (row["resource"],)
 	end = row["start"] + timedelta(minutes=length + after)
 	return [(slug, row["start"], end) for slug in people]
 
 
 def _window(slug, weekday):
-	"""The working minutes `(from, to)` of a specialist on a weekday: a short Wednesday for Andriy."""
+	"""The working minutes `(from, to)` of a resource on a weekday: a short Wednesday for Andriy."""
 	return (540, 840) if slug == "andriy-shevchenko" and weekday == 2 else (540, 1080)
 
 
 def filler_rows(monday, taken, first_index, today=None):
-	"""The ordinary weeks before this one: four or five bookings a day for every specialist at fixed times, leaving out a time that clashes with a booking in `taken` or is outside the working hours.
-	Most are done, a few cancelled or missed, so the load of the specialists is believable."""
+	"""The ordinary weeks before this one: four or five bookings a day for every resource at fixed times, leaving out a time that clashes with a booking in `taken` or is outside the working hours.
+	Most are done, a few cancelled or missed, so the load of the resources is believable."""
 	busy = [item for row in taken for item in _busy(row)]
 	rows = []
 	for week in FILLER_WEEKS + ((0,) if today else ()):  # this week too, but only its days before today
@@ -436,12 +434,12 @@ def current_week_rows(monday, today, first_index):
 
 
 def booking_rows(monday, today=None):
-	"""The demo bookings as dicts: `start` (naive wall clock of the business zone), `service`, `specialist` (None for
+	"""The demo bookings as dicts: `start` (naive wall clock of the business zone), `service`, `resource` (None for
 	the team), `outcome`, `booker`, `email`, `phone`, `source`, `lead_days`, `answer` (index into the sample answers).
 	The hand-made weeks first, then this week, then the ordinary days before today."""
 	rows = [
-		_row(index, monday + timedelta(days=7 * week + weekday), clock, service, specialist, outcome)
-		for index, (week, weekday, clock, service, specialist, outcome) in enumerate(BOOKINGS)
+		_row(index, monday + timedelta(days=7 * week + weekday), clock, service, resource, outcome)
+		for index, (week, weekday, clock, service, resource, outcome) in enumerate(BOOKINGS)
 	]
 	if today is not None:
 		rows += current_week_rows(monday, today, len(rows))
@@ -462,7 +460,7 @@ def time_off(monday):
 
 def demo_plan(language, today):
 	"""Everything `create_demo` writes, as plain data, in the language: the texts (with the other two languages as
-	translations), the schedules, the services with their questions, the specialists, the holidays and the bookings."""
+	translations), the schedules, the services with their questions, the resources, the holidays and the bookings."""
 	language = site_language(language)
 	monday = week_start(today)
 	texts = TEXTS[language]
@@ -478,9 +476,9 @@ def demo_plan(language, today):
 				"days": {**{d: ("09:00", "18:00") for d in range(5)}, 2: ("09:00", "14:00")},
 			},
 		},
-		"specialists": [
+		"resources": [
 			{"slug": slug, "title": title, "schedule": "short" if slug == "andriy-shevchenko" else "week"}
-			for slug, title in SPECIALISTS
+			for slug, title in RESOURCES
 		],
 		"services": SERVICES,
 		"questions": QUESTIONS,
@@ -559,14 +557,14 @@ def _translations(plan, getter):
 
 def _conflicts(plan, prefix):
 	"""The address part or the title of a real record that the demo would collide with, or None."""
-	for slug, _title in SPECIALISTS:
-		if frappe.db.exists("Booking Specialist", {"slug": prefix + slug}) or frappe.db.exists(
-			"Booking Specialist", prefix + slug
+	for slug, _title in RESOURCES:
+		if frappe.db.exists("Booking Resource", {"slug": prefix + slug}) or frappe.db.exists(
+			"Booking Resource", prefix + slug
 		):
 			return prefix + slug
 	for key in SERVICES:
-		if frappe.db.exists("Booking Event Type", {"slug": prefix + key}) or frappe.db.exists(
-			"Booking Event Type", prefix + key
+		if frappe.db.exists("Booking Offer", {"slug": prefix + key}) or frappe.db.exists(
+			"Booking Offer", prefix + key
 		):
 			return prefix + key
 	for key in plan["schedules"]:
@@ -588,7 +586,7 @@ def item_code(prefix, key):
 
 def create_demo(prefix="", force=False, language=None, today=None, now=None):
 	"""Make the demo business, all or nothing. Idempotent (a second call does nothing); refuses a site that has real
-	bookings unless `force`, and a site that already has a service, a specialist or a schedule with the same address
+	bookings unless `force`, and a site that already has a service, a resource or a schedule with the same address
 	part or title (it never touches that record). Sends no mail. Returns `{"status": "created" | "exists" |
 	"refused", ...}`; a refusal carries a translated `message`."""
 	_check_manager()
@@ -673,7 +671,7 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 		)
 		schedules[key] = doc.name
 	people = {}
-	for person in plan["specialists"]:
+	for person in plan["resources"]:
 		extra = {}
 		if person["slug"] == "maria-bondar":
 			first, last = plan["time_off"]
@@ -682,7 +680,7 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 			]
 		doc = _insert(
 			reg,
-			"Booking Specialist",
+			"Booking Resource",
 			title=person["title"],
 			slug=prefix + person["slug"],
 			schedule=schedules[person["schedule"]],
@@ -697,7 +695,7 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 		title, description = texts[key]
 		doc = _insert(
 			reg,
-			"Booking Event Type",
+			"Booking Offer",
 			title=title,
 			slug=prefix + key,
 			is_published=1,
@@ -719,7 +717,7 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 			price=price,
 			currency=currency,
 			payment_mode="None",
-			specialists=[{"specialist": people[slug]} for slug in team],
+			resources=[{"resource": people[slug]} for slug in team],
 			questions=[
 				{"question": questions[name], "required": required}
 				for name, _kind, required in QUESTIONS[key]
@@ -794,13 +792,13 @@ def _bookings(reg, plan, events, people, questions, zone, now):
 		)
 		booker["email_hash"] = logic.email_hash(booker["email"], salt)
 		answers = [{"question": questions[key], "value": value} for key, value in answer_for(plan, row)]
-		specialist = people[row["specialist"]] if row["specialist"] else None
+		resource = people[row["resource"]] if row["resource"] else None
 		result = cells.retry_deadlock(
 			service._book_once,
 			events[row["service"]],
 			start,
 			booker,
-			specialist,
+			resource,
 			answers,
 			"Staff",
 			"Desk",
@@ -832,9 +830,9 @@ def _bookings(reg, plan, events, people, questions, zone, now):
 
 
 def _in_use(reg):
-	"""How many real bookings (not marked as demo) use a demo service or a demo specialist."""
-	events = reg.get("names", {}).get("Booking Event Type", [])
-	people = reg.get("names", {}).get("Booking Specialist", [])
+	"""How many real bookings (not marked as demo) use a demo service or a demo resource."""
+	events = reg.get("names", {}).get("Booking Offer", [])
+	people = reg.get("names", {}).get("Booking Resource", [])
 	if not events and not people:
 		return 0
 	from foss_booking import demo_rentals
@@ -843,8 +841,8 @@ def _in_use(reg):
 	marks = {"mark": MARK, "events": tuple(events) or ("",), "people": tuple(people) or ("",)}
 	bookings = frappe.db.sql(
 		"""select count(distinct b.name) from `tabBooking` b
-		where coalesce(b.staff_notes, '') != %(mark)s and (b.event_type in %(events)s or b.specialist in %(people)s
-			or exists (select 1 from `tabBooking Specialist Row` r where r.parent = b.name and r.specialist in %(people)s))""",
+		where coalesce(b.staff_notes, '') != %(mark)s and (b.offer in %(events)s or b.resource in %(people)s
+			or exists (select 1 from `tabBooking Resource Row` r where r.parent = b.name and r.resource in %(people)s))""",
 		marks,
 	)[0][0]
 	return bookings + orders
@@ -852,7 +850,7 @@ def _in_use(reg):
 
 def remove_demo():
 	"""Delete everything the demo made and put the settings back; safe to call twice. Refused (nothing deleted) while a
-	real booking uses a demo service or specialist. Deletes by the registry and the marker, never by a name, and leaves
+	real booking uses a demo service or resource. Deletes by the registry and the marker, never by a name, and leaves
 	no copy behind (no Deleted Document, no Version, no Comment)."""
 	_check_manager()
 	reg = registry()
@@ -882,8 +880,8 @@ def _remove(reg):
 		"Website Item",
 		"Item Price",
 		"Item",
-		"Booking Event Type",
-		"Booking Specialist",
+		"Booking Offer",
+		"Booking Resource",
 		"Booking Question",
 		"Booking Availability Schedule",
 	):

@@ -10,7 +10,7 @@
  "idx": 0,
  "is_standard": "Yes",
  "json": "",
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Upcoming Day List",
@@ -24,7 +24,7 @@
    "role": "Booking Manager"
   },
   {
-   "role": "Booking Specialist"
+   "role": "Booking Resource"
   },
   {
    "role": "System Manager"

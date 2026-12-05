@@ -21,7 +21,7 @@ from foss_booking.booking_core import service as core
 from foss_booking.booking_core.errors import (
 	MSG_EMAIL,
 	MSG_NAME,
-	MSG_NO_SPECIALIST,
+	MSG_NO_RESOURCE,
 	MSG_PHONE,
 	MSG_QUESTION_REQUIRED,
 	MSG_RENTAL_BUSY,
@@ -62,7 +62,7 @@ FIELDS = {  # the message of a refused booking -> the form field it is about
 	MSG_EMAIL: "email",
 	MSG_PHONE: "phone",
 	MSG_TIME: "start",
-	MSG_NO_SPECIALIST: "specialist",
+	MSG_NO_RESOURCE: "resource",
 	rental.MSG_NO_START: "start_date",
 	rental.MSG_START_STEP: "start_date",
 	rental.MSG_BAD_START: "start_date",
@@ -201,16 +201,16 @@ def _service_row(event, lang):
 	if event.booking_mode == "Rental":
 		return {
 			"slug": event.name,
-			"title": translated("Booking Event Type", event.name, "title", lang),
-			"description": translated("Booking Event Type", event.name, "description", lang),
+			"title": translated("Booking Offer", event.name, "title", lang),
+			"description": translated("Booking Offer", event.name, "description", lang),
 			"duration": rental_from_text(event, lang),
 			"price": "",
 			"rental": True,
 		}
 	return {
 		"slug": event.name,
-		"title": translated("Booking Event Type", event.name, "title", lang),
-		"description": translated("Booking Event Type", event.name, "description", lang),
+		"title": translated("Booking Offer", event.name, "title", lang),
+		"description": translated("Booking Offer", event.name, "description", lang),
 		"duration": logic.duration_text(event.duration_minutes, lang),
 		"price": logic.price_text(event.price, event.currency),
 	}
@@ -232,7 +232,7 @@ def rental_interval(event, params):
 		end = rental.resolve_wall(zone, times[1], False, "end")[0]
 		# the cheap limits first: a span of a century, the past or the far future never reach the database
 		horizon = rental.loosest_horizon(
-			event.horizon_days, [row.get("horizon_days") for row in event.specialists]
+			event.horizon_days, [row.get("horizon_days") for row in event.resources]
 		)  # the loosest of the product and its machines' overrides: a valid interval is never refused early
 		rental.check_span(start, end, datetime.now(UTC), zone, event.rental_max_hours, horizon)
 	except RuleError as error:
@@ -285,30 +285,30 @@ def quote(params):
 
 
 def services(lang):
-	"""The published services that have at least one active specialist, by title."""
+	"""The published services that have at least one active resource, by title."""
 	rows = []
-	for name in frappe.get_all("Booking Event Type", filters={"is_published": 1}, pluck="name"):
-		event = frappe.get_cached_doc("Booking Event Type", name)
+	for name in frappe.get_all("Booking Offer", filters={"is_published": 1}, pluck="name"):
+		event = frappe.get_cached_doc("Booking Offer", name)
 		if active_rows(event):
 			rows.append(_service_row(event, lang))
 	return sorted(rows, key=lambda row: row["title"].lower())
 
 
 def get_event(slug):
-	"""The published service of a slug with its active specialists, else `PublicError` 404 (the same for all)."""
-	if not isinstance(slug, str) or not slug or not frappe.db.exists("Booking Event Type", slug):
+	"""The published service of a slug with its active resources, else `PublicError` 404 (the same for all)."""
+	if not isinstance(slug, str) or not slug or not frappe.db.exists("Booking Offer", slug):
 		raise PublicError(404, _("This page does not exist."), "not_found")
-	event = frappe.get_cached_doc("Booking Event Type", slug)
+	event = frappe.get_cached_doc("Booking Offer", slug)
 	if not event.is_published or not active_rows(event):
 		raise PublicError(404, _("This page does not exist."), "not_found")
 	return event
 
 
-def specialists(event, lang):
+def resources(event, lang):
 	return [
 		{
-			"slug": row.specialist,
-			"title": translated("Booking Specialist", row.specialist, "title", lang),
+			"slug": row.resource,
+			"title": translated("Booking Resource", row.resource, "title", lang),
 		}
 		for row in active_rows(event)
 	]
@@ -362,29 +362,29 @@ def _slot_version(event):
 	return int(value) if value else 0
 
 
-def bump_slots(event_type):
+def bump_slots(offer):
 	cache = frappe.cache()
-	cache.incr(cache.make_key(f"foss_booking:slotsv:{event_type}"))
+	cache.incr(cache.make_key(f"foss_booking:slotsv:{offer}"))
 
 
 def booking_changed(doc, method=None):
 	"""`doc_events` of a Booking: after the commit, the cached slot answers of its service are dropped."""
-	event_type = doc.get("event_type")
-	if event_type:
-		frappe.db.after_commit.add(lambda: bump_slots(event_type))
+	offer = doc.get("offer")
+	if offer:
+		frappe.db.after_commit.add(lambda: bump_slots(offer))
 
 
-def free_slots(event, specialist, low, high, now=None):
+def free_slots(event, resource, low, high, now=None):
 	"""The free slots of the service between two aware instants, from the short cache when it is still current."""
 	cache = frappe.cache()
-	key = f"{event}:{specialist or ''}:{_slot_version(event)}:{low:%Y%m%d%H%M}:{high:%Y%m%d%H%M}"
+	key = f"{event}:{resource or ''}:{_slot_version(event)}:{low:%Y%m%d%H%M}:{high:%Y%m%d%H%M}"
 	if now is None:
 		cached = cache.get_value(f"foss_booking:slots:{key}")
 		if cached is not None:
 			return cached
-	slots = core.get_free_slots(event, low, high, None, specialist, now=now)
+	slots = core.get_free_slots(event, low, high, None, resource, now=now)
 	slots = [
-		{"start_utc": s["start_utc"], "specialists": s["specialists"], "seats_left": s["seats_left"]}
+		{"start_utc": s["start_utc"], "resources": s["resources"], "seats_left": s["seats_left"]}
 		for s in slots
 	]
 	if now is None:
@@ -392,7 +392,7 @@ def free_slots(event, specialist, low, high, now=None):
 	return slots
 
 
-def picker(event, specialist, month, day, zone_name, lang, query=None, form="fb-book", now=None):
+def picker(event, resource, month, day, zone_name, lang, query=None, form="fb-book", now=None):
 	"""What the picker shows: a month grid of the visitor's zone with the days that have free slots, and the slots of
 	one day. `query` is what every link of the picker keeps (language, theme), `form` the id of the form the radio buttons
 	belong to. Returns a dict for the template and for the JSON endpoint. `month` is `YYYY-MM` (default: the month of
@@ -413,7 +413,7 @@ def picker(event, specialist, month, day, zone_name, lang, query=None, form="fb-
 
 	def load(year, mon):
 		low, high = logic.month_range_utc(zone_name, year, mon)
-		slots = free_slots(event.name, specialist, max(low, now), high)
+		slots = free_slots(event.name, resource, max(low, now), high)
 		return logic.group_by_day(slots, zone_name)
 
 	year, mon = chosen or first_month
@@ -442,7 +442,7 @@ def picker(event, specialist, month, day, zone_name, lang, query=None, form="fb-
 	selected = day if isinstance(day, str) and day in days else (min(days) if days else None)
 	names = logic.MONTH_NAMES[lang]
 	previous, following = logic.shift_month(year, mon, -1), logic.shift_month(year, mon, 1)
-	keep = {**(query or {}), **({"specialist": specialist} if specialist else {}), "tz": zone_name}
+	keep = {**(query or {}), **({"resource": resource} if resource else {}), "tz": zone_name}
 
 	def href(month_value, day_value=""):
 		return "?" + urlencode({**keep, "month": month_value, **({"day": day_value} if day_value else {})})
@@ -456,7 +456,7 @@ def picker(event, specialist, month, day, zone_name, lang, query=None, form="fb-
 	same_zone = zone_name == business or logic.same_clock(zone_name, business, now)
 	return {
 		"slug": event.name,
-		"specialist": specialist or "",
+		"resource": resource or "",
 		"lang": lang,
 		"form": form,
 		"month": logic.month_key(year, mon),
@@ -508,7 +508,7 @@ def book(form, embed=False):
 		return _book(form, embed)
 	except PublicError as error:
 		slug = form.get("slug")
-		if isinstance(slug, str) and slug and frappe.db.exists("Booking Event Type", slug):
+		if isinstance(slug, str) and slug and frappe.db.exists("Booking Offer", slug):
 			error.extra.setdefault("ts", form_stamp(slug))
 		raise
 
@@ -566,7 +566,7 @@ def _book(form, embed):
 			event.name,
 			start,
 			booker,
-			specialist=form.get("specialist") or None,
+			resource=form.get("resource") or None,
 			answers=given,
 			source="Embed" if embed else "Page",
 			end=end,
@@ -608,9 +608,9 @@ def booking_view(doc, lang, token=None):
 	business = s.business_time_zone or doc.schedule_zone
 	zone = logic.valid_zone(doc.booker_time_zone) or business
 	start = booking_logic.from_db(get_datetime(doc.start_utc))
-	event = frappe.get_cached_doc("Booking Event Type", doc.event_type)
+	event = frappe.get_cached_doc("Booking Offer", doc.offer)
 	people = [
-		translated("Booking Specialist", name, "title", lang) for name, _seat in core.participants(doc.name)
+		translated("Booking Resource", name, "title", lang) for name, _seat in core.participants(doc.name)
 	]
 	now = _now_db()
 	status = doc.status
@@ -642,10 +642,10 @@ def booking_view(doc, lang, token=None):
 		"hold": hold,
 		"waiting": waiting,
 		"hold_minutes": s.email_confirmation_hold_minutes or 15,
-		"service": translated("Booking Event Type", doc.event_type, "title", lang),
-		"slug": doc.event_type,
-		"specialist_names": people,
-		"specialist": doc.specialist,
+		"service": translated("Booking Offer", doc.offer, "title", lang),
+		"slug": doc.offer,
+		"resource_names": people,
+		"resource": doc.resource,
 		"collective": len(people) > 1,
 		"when": layout.format_when(start, zone, business or "UTC", lang),
 		"when_business": (
@@ -677,7 +677,7 @@ def ics_file(doc, lang, token):
 	"""`(file name, text)` of the invitation of a Confirmed booking, built like the one of the confirmation mail."""
 	s = settings()
 	people = send._participants(doc.name)
-	title = translated("Booking Event Type", doc.event_type, "title", lang)
+	title = translated("Booking Offer", doc.offer, "title", lang)
 	start, end = (
 		booking_logic.from_db(get_datetime(doc.start_utc)),
 		booking_logic.from_db(get_datetime(doc.end_utc)),
@@ -711,7 +711,7 @@ def confirm(public_id, token, lang):
 	try:
 		core.activate_booking(doc.name, token=token)
 	except SlotTaken as error:
-		raise PublicError(409, message_of(error), "slot_taken", {"slug": doc.event_type}) from None
+		raise PublicError(409, message_of(error), "slot_taken", {"slug": doc.offer}) from None
 	except frappe.DoesNotExistError:
 		raise invalid_link() from None
 	return booking_view(frappe.get_doc("Booking", doc.name), lang, token=token)
@@ -731,8 +731,8 @@ def reschedule(public_id, token, start, lang):
 	try:
 		result = core.reschedule_booking(doc.name, start, by="Booker")
 	except SlotTaken as error:
-		bump_slots(doc.event_type)
-		raise PublicError(409, message_of(error), "slot_taken", {"slug": doc.event_type}) from None
+		bump_slots(doc.offer)
+		raise PublicError(409, message_of(error), "slot_taken", {"slug": doc.offer}) from None
 	except RuleError as error:
 		raise PublicError(getattr(error, "http_status", 400), message_of(error), "refused") from None
 	return booking_view(frappe.get_doc("Booking", doc.name), lang, token=result.get("token") or token)

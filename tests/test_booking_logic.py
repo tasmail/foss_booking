@@ -178,11 +178,11 @@ def test_round_robin_tries_the_least_recently_booked_first():
 
 
 def test_the_first_ranked_is_what_the_engine_picks():
-	from foss_booking.engine import pick_specialist
+	from foss_booking.engine import pick_resource
 
 	utc = lambda day: datetime(2027, 3, day, tzinfo=UTC)
 	last = {"a": utc(5), "b": utc(2), "c": utc(9)}
-	assert logic.rank_candidates(["a", "b", "c"], last)[0] == pick_specialist(["a", "b", "c"], last)
+	assert logic.rank_candidates(["a", "b", "c"], last)[0] == pick_resource(["a", "b", "c"], last)
 
 
 def test_the_attempts_of_step_b():
@@ -383,14 +383,14 @@ def test_the_booking_row_carries_the_instant_and_the_intent():
 	)
 	assert row["start_local"] == datetime(2027, 3, 1, 11, 0) and row["start_utc_offset_minutes"] == 120
 	assert row["schedule_zone"] == "Europe/Kyiv" and row["ics_uid"] == "abcdefghijkl@site.example"
-	assert row["ics_sequence"] == 0 and (row["specialist"], row["seat"]) == ("anna", 2)
-	assert row["booker_email_hash"] == "h" * 64 and "specialist_rows" not in row
+	assert row["ics_sequence"] == 0 and (row["resource"], row["seat"]) == ("anna", 2)
+	assert row["booker_email_hash"] == "h" * 64 and "resource_rows" not in row
 
 
 def test_a_collective_booking_lists_every_participant():
 	_, row = values(event={**EVENT, "mode": "collective"}, participants=[("anna", 1), ("boris", 1)])
-	assert row["specialist"] == "anna"
-	assert row["specialist_rows"] == [{"specialist": "anna", "seat": 1}, {"specialist": "boris", "seat": 1}]
+	assert row["resource"] == "anna"
+	assert row["resource_rows"] == [{"resource": "anna", "seat": 1}, {"resource": "boris", "seat": 1}]
 
 
 def test_the_webhook_payload_is_a_fixed_set_of_fields():
@@ -403,8 +403,8 @@ def test_the_webhook_payload_is_a_fixed_set_of_fields():
 		"status": "Pending confirmation",
 		"start_utc": "2027-03-01T09:00:00Z",
 		"end_utc": "2027-03-01T09:30:00Z",
-		"event_type": "Consultation",
-		"specialists": ["Anna", "Boris"],
+		"offer": "Consultation",
+		"resources": ["Anna", "Boris"],
 	}
 	text = str(payload)
 	for secret in (row["token_hash"], "secret answer", "anna@example.com", "Anna@", "America/New_York"):
@@ -418,7 +418,7 @@ def test_the_webhook_payload_reads_database_strings_and_empty_times():
 		[],
 	)
 	assert payload["start_utc"] == "2027-03-01T09:00:00Z" and payload["end_utc"] is None
-	assert payload["specialists"] == []
+	assert payload["resources"] == []
 
 
 def test_the_string_coverage_scan_reads_the_booking_core():
@@ -561,7 +561,7 @@ def test_the_local_day_of_the_daily_limit_follows_the_zone_and_dst():
 
 
 def test_only_the_protected_fields_count_as_a_change_of_a_booking():
-	before = {"status": "Confirmed", "start_utc": D, "specialist": "a", "seat": 1, "specialist_rows": []}
+	before = {"status": "Confirmed", "start_utc": D, "resource": "a", "seat": 1, "resource_rows": []}
 	assert logic.protected_changes(before, dict(before)) == []
 	assert logic.protected_changes(before, {**before, "start_utc": str(D)}) == []  # the same time as text
 	assert logic.protected_changes(before, {**before, "seat": None, "notes": "x"}) == ["seat"]
@@ -571,7 +571,7 @@ def test_only_the_protected_fields_count_as_a_change_of_a_booking():
 		"status",
 		"start_utc",
 	]
-	assert logic.protected_changes(before, {**before, "specialist_rows": [("a", 1)]}) == ["specialist_rows"]
+	assert logic.protected_changes(before, {**before, "resource_rows": [("a", 1)]}) == ["resource_rows"]
 	assert logic.protected_changes({"end_utc": None}, {"end_utc": ""}) == []
 
 

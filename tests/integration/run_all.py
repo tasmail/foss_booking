@@ -7,10 +7,10 @@ Run from the `sites` folder of a bench that has the app installed on a throw-awa
 Scenarios (letters follow the milestone text): a concurrent duplicate, b forced IntegrityError, deadlock and timeout
 injection, c real lock wait timeout, d round robin collision retry, e collective against single bookings, f hold
 expiry and `activate_booking`, g cancel and reschedule, h seats, i ERPNext link, j DST day; and k free slots fed from
-the database, l staff action and Specialist actions, m limits, tokens, webhook, approval, n schema and job, o guards and hostile input, p limits under parallel requests; and (M3b)
+the database, l staff action and Resource actions, m limits, tokens, webhook, approval, n schema and job, o guards and hostile input, p limits under parallel requests; and (M3b)
 q every mail kind in the Email Queue with its recipients, language, ICS and token link, r no mail on a clash and a failing
 queue leaves the booking, s reminders exactly once with parallel workers, t purge, hostile names, rate limit, u reminders and purge on a site with an east and a west system zone, v a reschedule that
-changes the specialist and one to the same time; (M3c) w the SSRF matrix and the limits of the feed fetcher on a local HTTPS server, x the feed into the slots, the fail policy, the job, the Desk button and the final re-check of book, y guest requests, links, export and rate limits, z erasure (every table, a crash after each step, the owner's choices), zc two confirms and two jobs at the same moment, za the retention and purge job, zb the tz recheck; (M3d) zm the designed mail in the Email Queue, zn the Preview e-mail action, zr the seven script reports (numbers, permissions, CSV), zx EXPLAIN of the report queries on 50 000 rows, zw the Workspace with its number cards and charts, zp the print formats, zo the carried-over items of the M3c review; (M4, in `m4.py`, against a real `bench serve`) pa routes, headers, indexing and enabled off, pb GET changes nothing, pc the form booking and every refusal, pd the manage page, pe send me a new link, pf language and time zone, pg hostile markup in every page, ph the embed, pi hygiene of every page, pj the JSON endpoints, the slot cache and the limits, pk the walk without a script and the one-time address; (M5) da the demo data. The
+changes the resource and one to the same time; (M3c) w the SSRF matrix and the limits of the feed fetcher on a local HTTPS server, x the feed into the slots, the fail policy, the job, the Desk button and the final re-check of book, y guest requests, links, export and rate limits, z erasure (every table, a crash after each step, the owner's choices), zc two confirms and two jobs at the same moment, za the retention and purge job, zb the tz recheck; (M3d) zm the designed mail in the Email Queue, zn the Preview e-mail action, zr the seven script reports (numbers, permissions, CSV), zx EXPLAIN of the report queries on 50 000 rows, zw the Workspace with its number cards and charts, zp the print formats, zo the carried-over items of the M3c review; (M4, in `m4.py`, against a real `bench serve`) pa routes, headers, indexing and enabled off, pb GET changes nothing, pc the form booking and every refusal, pd the manage page, pe send me a new link, pf language and time zone, pg hostile markup in every page, ph the embed, pi hygiene of every page, pj the JSON endpoints, the slot cache and the limits, pk the walk without a script and the one-time address; (M5) da the demo data. The
 fixtures are named `ZZ ...` and removed at the end. Exit code 1 when a check fails.
 """
 
@@ -61,10 +61,10 @@ WORKERS = 8
 ROUNDS = 5
 
 
-def book(event, start, tag, specialist=None, **extra):
+def book(event, start, tag, resource=None, **extra):
 	from foss_booking.booking_core import service
 
-	return service.book(N[event], start, booker(tag), specialist=N.get(specialist), **extra)
+	return service.book(N[event], start, booker(tag), resource=N.get(resource), **extra)
 
 
 def status(name):
@@ -91,7 +91,7 @@ def scenario_a():
 	from foss_booking.booking_core import cells
 
 	mails = count("Email Queue")
-	targets = [{"event_type": N["single"], "specialist": N["anna"]}]
+	targets = [{"offer": N["single"], "resource": N["anna"]}]
 	jobs = [  # 14 slots a day (09:00 to 15:30) on the weekdays of week 0: up to 70 rounds
 		{
 			"id": r,
@@ -114,7 +114,7 @@ def scenario_a():
 	R.check(
 		"a totals", kinds == {"win": ROUNDS, "409": ROUNDS * (WORKERS - 1)}, f"{kinds}, slowest {slowest}s"
 	)
-	bookings = frappe.get_all("Booking", filters={"event_type": N["single"]}, pluck="name")
+	bookings = frappe.get_all("Booking", filters={"offer": N["single"]}, pluck="name")
 	R.check("a no Booking of a loser remains", len(bookings) == ROUNDS, len(bookings))
 	R.check(
 		"a every Booking has all its cells, no more",
@@ -252,16 +252,14 @@ def scenario_d():
 	slot = local_slot(3, 10)
 	taken = book("single", slot, "d0", "anna")
 	original = service._offered
-	service._offered = lambda ctx, start, now, chosen: [
-		s.id for s in ctx.specialists
-	]  # a stale engine answer
+	service._offered = lambda ctx, start, now, chosen: [s.id for s in ctx.resources]  # a stale engine answer
 	try:
 		result = book("rr", slot, "d1")
 		doc = frappe.get_doc("Booking", result["name"])
 		R.check(
 			"d a collision on the first candidate retries the next one",
-			doc.specialist == N["boris"],
-			doc.specialist,
+			doc.resource == N["boris"],
+			doc.resource,
 		)
 		R.check(
 			"d the other booking is untouched and the retry left no stray cells",
@@ -279,10 +277,10 @@ def scenario_d():
 	first = book("rr", next_slot, "d3")
 	second = book("rr", next_slot, "d4")
 	R.check(
-		"d two bookings of the same time go to two different specialists, in order",
+		"d two bookings of the same time go to two different resources, in order",
 		{
-			frappe.db.get_value("Booking", first["name"], "specialist"),
-			frappe.db.get_value("Booking", second["name"], "specialist"),
+			frappe.db.get_value("Booking", first["name"], "resource"),
+			frappe.db.get_value("Booking", second["name"], "resource"),
 		}
 		== {N["anna"], N["boris"]},
 	)
@@ -293,22 +291,22 @@ def scenario_d():
 	)  # both were last booked at 11:00: the tie goes to the first (Anna)
 	pick = book("rr", third_slot, "d7")  # Anna was booked later, so Boris is the least recently booked
 	R.check(
-		"d the least recently booked specialist is picked",
-		frappe.db.get_value("Booking", d6["name"], "specialist") == N["anna"]
-		and frappe.db.get_value("Booking", pick["name"], "specialist") == N["boris"],
+		"d the least recently booked resource is picked",
+		frappe.db.get_value("Booking", d6["name"], "resource") == N["anna"]
+		and frappe.db.get_value("Booking", pick["name"], "resource") == N["boris"],
 	)
-	# real race: 8 processes, 2 specialists: exactly 2 win
+	# real race: 8 processes, 2 resources: exactly 2 win
 	race = local_slot(3, 14)
 	results = run_workers(
 		SITE,
 		SITES,
 		WORKERS,
-		[{"id": 0, "kind": "book", "start": iso(race), "targets": [{"event_type": N["rr"]}]}],
+		[{"id": 0, "kind": "book", "start": iso(race), "targets": [{"offer": N["rr"]}]}],
 	)
 	wins = [o for o in results[0] if o["ok"]]
-	who = {frappe.db.get_value("Booking", o["name"], "specialist") for o in wins}
+	who = {frappe.db.get_value("Booking", o["name"], "resource") for o in wins}
 	R.check(
-		"d 8 processes on a 2-specialist round robin slot: 2 win, 6 get 409",
+		"d 8 processes on a 2-resource round robin slot: 2 win, 6 get 409",
 		len(wins) == 2
 		and who == {N["anna"], N["boris"]}
 		and sum(1 for o in results[0] if o.get("status") == 409) == 6,
@@ -323,9 +321,9 @@ def scenario_d():
 def scenario_e():
 	first = local_slot(4, 9)
 	targets = (
-		[{"event_type": N["single"], "specialist": N["anna"]}] * 3
-		+ [{"event_type": N["single"], "specialist": N["boris"]}] * 3
-		+ [{"event_type": N["team"]}] * 2
+		[{"offer": N["single"], "resource": N["anna"]}] * 3
+		+ [{"offer": N["single"], "resource": N["boris"]}] * 3
+		+ [{"offer": N["team"]}] * 2
 	)
 	rounds = 10
 	jobs = [
@@ -337,10 +335,10 @@ def scenario_e():
 	for r in range(rounds):
 		start = start_cell(first + timedelta(minutes=30 * r))
 		rows = frappe.get_all(
-			"Booking", filters={"start_utc": start}, fields=["name", "event_type", "specialist", "status"]
+			"Booking", filters={"start_utc": start}, fields=["name", "offer", "resource", "status"]
 		)
-		team = [b for b in rows if b.event_type == N["team"]]
-		singles = [b for b in rows if b.event_type == N["single"]]
+		team = [b for b in rows if b.offer == N["team"]]
+		singles = [b for b in rows if b.offer == N["single"]]
 		ok = (len(team) == 1 and not singles) or (not team and 1 <= len(singles) <= 2)
 		collective_wins += len(team)
 		single_wins += len(singles)
@@ -351,18 +349,16 @@ def scenario_e():
 			ok and wins == len(rows) and not hard,
 			(len(team), len(singles)),
 		)
-	bookings = frappe.get_all(
-		"Booking", filters={"event_type": ["in", [N["team"], N["single"]]]}, pluck="name"
-	)
+	bookings = frappe.get_all("Booking", filters={"offer": ["in", [N["team"], N["single"]]]}, pluck="name")
 	partial = [b for b in bookings if len(cells_of(b)) != expected_cells(b)]
 	R.check("e every booking has exactly the cells of all its participants", not partial, partial)
-	for name in frappe.get_all("Booking", filters={"event_type": N["team"]}, pluck="name"):
+	for name in frappe.get_all("Booking", filters={"offer": N["team"]}, pluck="name"):
 		per = frappe.db.sql(
-			"select specialist, count(*) from `tabBooking Slot Cell` where booking = %s group by specialist",
+			"select resource, count(*) from `tabBooking Slot Cell` where booking = %s group by resource",
 			name,
 		)
 		R.check(
-			"e a collective booking has the same cells for both specialists",
+			"e a collective booking has the same cells for both resources",
 			len(per) == 2 and per[0][1] == per[1][1] == 6,
 			per,
 		)
@@ -392,10 +388,10 @@ def scenario_f():
 		pending["status"] == "Pending confirmation" and len(cells_of(pending["name"])) == 6,
 	)
 	live = service.get_free_slots(
-		N["single"], iso(slot), iso(slot + timedelta(minutes=30)), specialist=N["clara"]
+		N["single"], iso(slot), iso(slot + timedelta(minutes=30)), resource=N["clara"]
 	)
 	over = service.get_free_slots(
-		N["single"], iso(slot), iso(slot + timedelta(minutes=30)), specialist=N["clara"], now=later
+		N["single"], iso(slot), iso(slot + timedelta(minutes=30)), resource=N["clara"], now=later
 	)
 	R.check("f a live hold blocks the slot, an over-due one frees it", not live and len(over) == 1)
 	R.check(
@@ -559,8 +555,8 @@ def scenario_g():
 		slot + timedelta(hours=6),
 	)
 	# the cutoff of the booker
-	frappe.db.set_value("Booking Event Type", N["single"], "cancel_cutoff_hours", 24)
-	frappe.db.set_value("Booking Event Type", N["single"], "reschedule_cutoff_hours", 24)
+	frappe.db.set_value("Booking Offer", N["single"], "cancel_cutoff_hours", 24)
+	frappe.db.set_value("Booking Offer", N["single"], "reschedule_cutoff_hours", 24)
 	frappe.db.commit()
 	soon = book(
 		"single",
@@ -592,8 +588,8 @@ def scenario_g():
 		"g a booker may cancel outside the cutoff",
 		service.cancel_booking(far["name"], by="Booker")["status"] == "Cancelled",
 	)
-	frappe.db.set_value("Booking Event Type", N["single"], "cancel_cutoff_hours", 0)
-	frappe.db.set_value("Booking Event Type", N["single"], "reschedule_cutoff_hours", 0)
+	frappe.db.set_value("Booking Offer", N["single"], "cancel_cutoff_hours", 0)
+	frappe.db.set_value("Booking Offer", N["single"], "reschedule_cutoff_hours", 0)
 	frappe.db.commit()
 	# a race: two bookings reschedule into the same free slot
 	x = book("single", local_slot(6, 9, weekday=2), "g7", "boris")
@@ -634,7 +630,7 @@ def scenario_h():
 		SITE,
 		SITES,
 		5,
-		[{"id": 0, "kind": "book", "start": iso(slot), "targets": [{"event_type": N["seats"]}]}],
+		[{"id": 0, "kind": "book", "start": iso(slot), "targets": [{"offer": N["seats"]}]}],
 	)
 	wins = [o["name"] for o in results[0] if o["ok"]]
 	seats = sorted(frappe.db.get_value("Booking", n, "seat") for n in wins)
@@ -656,7 +652,7 @@ def scenario_h():
 	)
 	R.check(
 		"h cells: 6 per booking, 2 per key",
-		count("Booking Slot Cell", specialist=N["room"]) == 6 * 4 and orphan_cells() == (0, 0),
+		count("Booking Slot Cell", resource=N["room"]) == 6 * 4 and orphan_cells() == (0, 0),
 	)
 
 
@@ -686,7 +682,7 @@ def scenario_i():
 	frappe.db.commit()
 	slot = local_slot(8, 9)
 	events = count("Event")
-	new = service.book(N["single"], slot, booker("i1"), specialist=N["anna"])
+	new = service.book(N["single"], slot, booker("i1"), resource=N["anna"])
 	doc = frappe.get_doc("Booking", new["name"])
 	event = frappe.get_doc("Event", doc.event)
 	R.check(
@@ -713,7 +709,7 @@ def scenario_i():
 		N["single"],
 		slot + timedelta(hours=1),
 		{"name": f"{PREFIX} Customer", "email": f"{PREFIX.lower()}-cust@example.com"},
-		specialist=N["anna"],
+		resource=N["anna"],
 	)
 	known_doc = frappe.get_doc("Booking", known["name"])
 	R.check(
@@ -721,7 +717,7 @@ def scenario_i():
 		known_doc.customer == customer.name and known_doc.contact == contact.name and not known_doc.lead,
 	)
 	set_settings(create_lead=1)
-	lead_booking = service.book(N["single"], slot + timedelta(hours=2), booker("i2"), specialist=N["anna"])
+	lead_booking = service.book(N["single"], slot + timedelta(hours=2), booker("i2"), resource=N["anna"])
 	lead_doc = frappe.get_doc("Booking", lead_booking["name"])
 	R.check(
 		"i create_lead on: a Lead is created and linked",
@@ -729,7 +725,7 @@ def scenario_i():
 		and lead_doc.created_lead == 1
 		and count("Lead", email_id=f"{PREFIX.lower()}-i2@example.com") == 1,
 	)
-	again = service.book(N["single"], slot + timedelta(hours=3), booker("i2"), specialist=N["anna"])
+	again = service.book(N["single"], slot + timedelta(hours=3), booker("i2"), resource=N["anna"])
 	again_doc = frappe.get_doc("Booking", again["name"])
 	R.check(
 		"i the same address reuses the Lead",
@@ -742,10 +738,10 @@ def scenario_i():
 	team = service.book(N["team"], slot + timedelta(hours=4), booker("i3"))
 	team_doc = frappe.get_doc("Booking", team["name"])
 	R.check(
-		"i a collective booking has ONE Event with every specialist",
+		"i a collective booking has ONE Event with every resource",
 		team_doc.event
 		and len(frappe.get_doc("Event", team_doc.event).event_participants) == 2
-		and {r.event for r in team_doc.specialist_rows} == {team_doc.event},
+		and {r.event for r in team_doc.resource_rows} == {team_doc.event},
 	)
 	# reschedule moves it, cancel deletes it
 	before = frappe.db.get_value("Event", doc.event, "starts_on")
@@ -768,7 +764,7 @@ def scenario_i():
 
 	erp._sync_event = broken
 	try:
-		hurt = service.book(N["single"], slot + timedelta(hours=7), booker("i4"), specialist=N["anna"])
+		hurt = service.book(N["single"], slot + timedelta(hours=7), booker("i4"), resource=N["anna"])
 	finally:
 		erp._sync_event = original
 	hurt_doc = frappe.get_doc("Booking", hurt["name"])
@@ -789,7 +785,7 @@ def scenario_i():
 	# without ERPNext
 	erp.erpnext_installed, saved = (lambda: False), erp.erpnext_installed
 	try:
-		plain = service.book(N["single"], local_slot(8, 9, weekday=1), booker("i5"), specialist=N["anna"])
+		plain = service.book(N["single"], local_slot(8, 9, weekday=1), booker("i5"), resource=N["anna"])
 	finally:
 		erp.erpnext_installed = saved
 	plain_doc = frappe.get_doc("Booking", plain["name"])
@@ -876,11 +872,11 @@ def scenario_k():
 
 	day = local_slot(9, 9)
 
-	def free(event, specialist=None, **kw):
+	def free(event, resource=None, **kw):
 		return [
 			datetime.fromisoformat(s["start_utc"].replace("Z", "+00:00"))
 			for s in service.get_free_slots(
-				N[event], iso(day), iso(day + timedelta(hours=8)), specialist=N.get(specialist), **kw
+				N[event], iso(day), iso(day + timedelta(hours=8)), resource=N.get(resource), **kw
 			)
 		]
 
@@ -903,7 +899,7 @@ def scenario_k():
 		and day + timedelta(hours=2) in after,
 		[x.strftime("%H:%M") for x in after][:6],
 	)
-	clara = frappe.get_doc("Booking Specialist", N["clara"])
+	clara = frappe.get_doc("Booking Resource", N["clara"])
 	clara.append(
 		"time_off",
 		{
@@ -919,9 +915,9 @@ def scenario_k():
 		and day + timedelta(hours=3, minutes=30) not in free("buffered", "clara"),
 	)
 	connection = insert(
-		"Booking Calendar Connection", label=f"{PREFIX} feed", specialist=N["clara"], provider="ICS feed"
+		"Booking Calendar Connection", label=f"{PREFIX} feed", resource=N["clara"], provider="ICS feed"
 	)
-	spec = frappe.get_doc("Booking Specialist", N["clara"])
+	spec = frappe.get_doc("Booking Resource", N["clara"])
 	spec.append("calendar_connections", {"connection": connection.name, "use_for_busy": 1})
 	spec.save(ignore_permissions=True)
 	insert(
@@ -943,12 +939,12 @@ def scenario_k():
 	spec.save(ignore_permissions=True)
 	frappe.db.commit()
 	# a closed day on a schedule of its own would hide the whole day: use the daily limit instead
-	frappe.db.set_value("Booking Event Type", N["single"], "daily_limit", 2)
+	frappe.db.set_value("Booking Offer", N["single"], "daily_limit", 2)
 	frappe.db.commit()
 	book("single", day, "k2", "boris")
 	book("single", day + timedelta(minutes=30), "k3", "boris")
 	R.check(
-		"k the daily limit hides the rest of the day for that specialist",
+		"k the daily limit hides the rest of the day for that resource",
 		not free("single", "boris") and len(free("single", "anna")) == 16,
 	)
 	from foss_booking.booking_core.errors import SlotTaken
@@ -962,12 +958,12 @@ def scenario_k():
 		"k4",
 		"boris",
 	)
-	frappe.db.set_value("Booking Event Type", N["single"], "daily_limit", 0)
+	frappe.db.set_value("Booking Offer", N["single"], "daily_limit", 0)
 	frappe.db.commit()
 
 	def first_local(zone):
 		args = (N["single"], iso(day), iso(day + timedelta(hours=1)))
-		return service.get_free_slots(*args, visitor_zone=zone, specialist=N["anna"])[0]["start_visitor"]
+		return service.get_free_slots(*args, visitor_zone=zone, resource=N["anna"])[0]["start_visitor"]
 
 	R.check(
 		"k an unknown visitor zone falls back to the business zone, never to a fixed one",
@@ -975,7 +971,7 @@ def scenario_k():
 	)
 
 
-# --- l: staff action and specialist actions ----------------------------------------------------------------------
+# --- l: staff action and resource actions ----------------------------------------------------------------------
 
 
 def scenario_l():
@@ -990,7 +986,7 @@ def scenario_l():
 			manager_slot,
 			f"{PREFIX} Walk-in",
 			f"{PREFIX.lower()}-walk@example.com",
-			specialist=N["anna"],
+			resource=N["anna"],
 			override=0,
 		)
 		R.check("l staff without the override is held to the working hours", False)
@@ -1005,7 +1001,7 @@ def scenario_l():
 		manager_slot,
 		f"{PREFIX} Walk-in",
 		f"{PREFIX.lower()}-walk@example.com",
-		specialist=N["anna"],
+		resource=N["anna"],
 		override=1,
 	)
 	doc = frappe.get_doc("Booking", made["name"])
@@ -1022,36 +1018,36 @@ def scenario_l():
 			manager_slot,
 			f"{PREFIX} Other",
 			f"{PREFIX.lower()}-other@example.com",
-			specialist=N["anna"],
+			resource=N["anna"],
 			override=1,
 		)
 		R.check("l the override never ignores the cell table", False)
 	except Exception as error:  # noqa: BLE001
 		R.check("l the override never ignores the cell table", "no longer available" in str(error))
-	# a Specialist
+	# a Resource
 	anna_user = insert(
 		"User",
 		email=f"{PREFIX.lower()}-anna@example.com",
 		first_name=f"{PREFIX} Anna",
 		send_welcome_email=0,
-		roles=[{"role": "Booking Specialist"}],
+		roles=[{"role": "Booking Resource"}],
 	).name
-	frappe.db.set_value("Booking Specialist", N["anna"], "user", anna_user)
+	frappe.db.set_value("Booking Resource", N["anna"], "user", anna_user)
 	frappe.db.commit()
 	past = local_slot(-2, 10)
 	then = past - timedelta(days=2)
 	mine = [
 		service.book(
-			N["single"], past + timedelta(minutes=30 * i), booker(f"l{i}"), specialist=N["anna"], now=then
+			N["single"], past + timedelta(minutes=30 * i), booker(f"l{i}"), resource=N["anna"], now=then
 		)
 		for i in range(3)
 	]
-	theirs = service.book(N["single"], past, booker("l9"), specialist=N["boris"], now=then)
+	theirs = service.book(N["single"], past, booker("l9"), resource=N["boris"], now=then)
 	future = book("single", local_slot(10, 10, weekday=1), "l8", "anna")
 	frappe.set_user(anna_user)
 	try:
 		R.check(
-			"l a Specialist can mark their own booking Completed (cells released)",
+			"l a Resource can mark their own booking Completed (cells released)",
 			actions.mark_completed(mine[0]["name"])["status"] == "Completed"
 			and not cells_of(mine[0]["name"]),
 		)
@@ -1065,13 +1061,13 @@ def scenario_l():
 		)
 		for action in (actions.mark_completed, actions.mark_no_show, actions.cancel):
 			R.raises(
-				f"l a Specialist cannot {action.__name__} a colleague's booking",
+				f"l a Resource cannot {action.__name__} a colleague's booking",
 				frappe.PermissionError,
 				action,
 				theirs["name"],
 			)
 		R.raises(
-			"l a Specialist cannot create bookings",
+			"l a Resource cannot create bookings",
 			frappe.PermissionError,
 			actions.new_booking,
 			N["single"],
@@ -1079,7 +1075,7 @@ def scenario_l():
 			"x",
 			"x@example.com",
 		)
-		R.raises("l a Specialist cannot approve", frappe.PermissionError, actions.approve, future["name"])
+		R.raises("l a Resource cannot approve", frappe.PermissionError, actions.approve, future["name"])
 	finally:
 		frappe.set_user("Administrator")
 	R.check(
@@ -1102,7 +1098,7 @@ def scenario_m():
 		N["single"],
 		day,
 		{"name": f"{PREFIX} Lim", "email": f"{PREFIX}-LIM@Example.com"},
-		specialist=N["anna"],
+		resource=N["anna"],
 	)
 	stored = frappe.db.get_value("Booking", one["name"], ["booker_email", "booker_email_hash"], as_dict=True)
 	R.check(
@@ -1115,7 +1111,7 @@ def scenario_m():
 		N["single"],
 		day + timedelta(hours=1),
 		{"name": f"{PREFIX} Lim", "email": f"{PREFIX.lower()}-lim@example.com"},
-		specialist=N["anna"],
+		resource=N["anna"],
 	)
 	error = None
 	try:
@@ -1123,7 +1119,7 @@ def scenario_m():
 			N["single"],
 			day + timedelta(hours=2),
 			{"name": f"{PREFIX} Lim", "email": f" {PREFIX.lower()}-lim@EXAMPLE.com"},
-			specialist=N["anna"],
+			resource=N["anna"],
 		)
 	except BookingError as caught:
 		error = caught
@@ -1137,7 +1133,7 @@ def scenario_m():
 			N["single"],
 			day + timedelta(hours=3),
 			{"name": f"{PREFIX} Lim", "email": f"{PREFIX.lower()}-lim@example.com"},
-			specialist=N["anna"],
+			resource=N["anna"],
 		)
 		error = None
 	except BookingError as caught:
@@ -1191,9 +1187,9 @@ def scenario_m():
 	payload = json.loads(text)
 	R.check(
 		"m the webhook payload (via the Jinja method) is the fixed set, with no token hash, answers or booker data",
-		set(payload) == {"public_id", "status", "start_utc", "end_utc", "event_type", "specialists"}
+		set(payload) == {"public_id", "status", "start_utc", "end_utc", "offer", "resources"}
 		and payload["public_id"] == doc.public_id
-		and payload["specialists"] == [f"{PREFIX} anna"]
+		and payload["resources"] == [f"{PREFIX} anna"]
 		and doc.token_hash not in text
 		and doc.booker_email not in text
 		and doc.booker_name not in text,
@@ -1204,7 +1200,7 @@ def scenario_m():
 		"m a Booking cannot be inserted without the core (no cells)",
 		frappe.ValidationError,
 		lambda: frappe.get_doc(
-			{"doctype": "Booking", "event_type": N["single"], "specialist": N["anna"], "booker_name": "x"}
+			{"doctype": "Booking", "offer": N["single"], "resource": N["anna"], "booker_name": "x"}
 		).insert(ignore_permissions=True),
 	)
 	frappe.db.rollback()
@@ -1227,7 +1223,7 @@ def scenario_m():
 		N["single"],
 		day + timedelta(hours=6),
 		{"name": "x", "email": "nope"},
-		specialist=N["anna"],
+		resource=N["anna"],
 	)
 	R.check("m logic is wired", logic.email_hash("a@b.co", "s") != "")
 
@@ -1245,7 +1241,7 @@ def scenario_n():
 	R.check(
 		"n the unique key has the three columns in order",
 		cells.unique_indexes("tabBooking Slot Cell").get("unique_booking_cell")
-		== ["specialist", "cell_start_utc", "seat"],
+		== ["resource", "cell_start_utc", "seat"],
 	)
 	indexes = frappe.db.sql(
 		"select distinct index_name from information_schema.statistics where table_schema = database() "
@@ -1256,7 +1252,7 @@ def scenario_n():
 	# a pre-existing unique key with another name stops the patch with a clear message
 	frappe.db.sql_ddl("alter table `tabBooking Slot Cell` drop index `unique_booking_cell`")
 	frappe.db.sql_ddl(
-		"alter table `tabBooking Slot Cell` add unique `other_name` (specialist, cell_start_utc, seat)"
+		"alter table `tabBooking Slot Cell` add unique `other_name` (resource, cell_start_utc, seat)"
 	)
 	try:
 		error = R.raises(
@@ -1446,7 +1442,7 @@ def scenario_o():
 			args.get("event", N["single"]),
 			args["start"],
 			args["booker"],
-			specialist=N["anna"],
+			resource=N["anna"],
 			answers=args.get("answers"),
 		)
 	R.raises(
@@ -1467,10 +1463,10 @@ def scenario_o():
 	)
 	R.check(
 		"o nothing was written by the refused calls",
-		count("Booking", event_type=N["single"], booker_email=["like", "zz-o4%"]) == 0,
+		count("Booking", offer=N["single"], booker_email=["like", "zz-o4%"]) == 0,
 	)
 	odd = {**good, "time_zone": "../../x", "notes": "n" * 5_000_000, "name": "N" * 500, "language": "xx"}
-	made = service.book(N["single"], slot, odd, specialist=N["anna"])
+	made = service.book(N["single"], slot, odd, resource=N["anna"])
 	stored = frappe.db.get_value(
 		"Booking", made["name"], ["booker_time_zone", "notes", "booker_name", "booker_language"], as_dict=True
 	)
@@ -1493,7 +1489,7 @@ def scenario_o():
 	# an off-grid time blocks the whole cells it touches
 	off = local_slot(9, 10, 3, weekday=3)
 	odd_booking = service.book(
-		N["single"], off, booker("o5"), specialist=N["clara"], through="Desk", source="Staff", override=True
+		N["single"], off, booker("o5"), resource=N["clara"], through="Desk", source="Staff", override=True
 	)
 	found = sorted(cells_of(odd_booking["name"]))
 	R.check(
@@ -1528,9 +1524,9 @@ def scenario_p():
 	frappe.db.sql("delete from `tabBooking Slot Cell`")
 	frappe.db.sql("delete from `tabBooking`")
 	frappe.db.commit()
-	frappe.db.set_value("Booking Event Type", N["single"], "daily_limit", 1)
+	frappe.db.set_value("Booking Offer", N["single"], "daily_limit", 1)
 	frappe.db.commit()
-	targets = [{"event_type": N["single"], "specialist": N["anna"]}]
+	targets = [{"offer": N["single"], "resource": N["anna"]}]
 	start = iso(local_slot(11, 9, weekday=3))
 	results = run_workers(
 		SITE,
@@ -1541,10 +1537,10 @@ def scenario_p():
 	wins, bad = outcome(results)
 	R.check(
 		"p daily limit 1, 8 processes, 8 different times: exactly 1 booking",
-		wins == 1 and not bad and count("Booking", event_type=N["single"]) == 1,
+		wins == 1 and not bad and count("Booking", offer=N["single"]) == 1,
 		(wins, [o.get("kind") for o in bad]),
 	)
-	frappe.db.set_value("Booking Event Type", N["single"], "daily_limit", 0)
+	frappe.db.set_value("Booking Offer", N["single"], "daily_limit", 0)
 	frappe.db.commit()
 	frappe.db.sql("delete from `tabBooking Slot Cell`")
 	frappe.db.sql("delete from `tabBooking`")
@@ -1594,7 +1590,7 @@ def scenario_p():
 
 	# the storm: 16 processes, both kinds of lock active, 4 contested slots per round
 	set_settings(max_bookings_per_email_per_day=1000, max_open_bookings_per_email=1000)
-	frappe.db.set_value("Booking Event Type", N["single"], "daily_limit", 100)
+	frappe.db.set_value("Booking Offer", N["single"], "daily_limit", 100)
 	frappe.db.commit()
 	jobs = [
 		{
@@ -1623,7 +1619,7 @@ def scenario_p():
 		summary(results)[0],
 	)
 	R.check("p ... no orphans", orphan_cells() == (0, 0))
-	frappe.db.set_value("Booking Event Type", N["single"], "daily_limit", 0)
+	frappe.db.set_value("Booking Offer", N["single"], "daily_limit", 0)
 	set_settings(max_bookings_per_email_per_day=0, max_open_bookings_per_email=0)
 
 
@@ -1634,14 +1630,14 @@ MAIL_A, MAIL_B = f"{PREFIX.lower()}-mail-a@example.com", f"{PREFIX.lower()}-mail
 
 
 def mail_fixtures():
-	"""Two specialists with a user each (own specialists: no clash with the other scenarios) and their services."""
+	"""Two resources with a user each (own resources: no clash with the other scenarios) and their services."""
 	if "mail_single" in N:
 		return N
 	for email in (MAIL_A, MAIL_B):
 		insert("User", email=email, first_name=f"{PREFIX} {email[:12]}", send_welcome_email=0)
 	for key, email in (("mail_a", MAIL_A), ("mail_b", MAIL_B)):
 		N[key] = insert(
-			"Booking Specialist", title=f"{PREFIX} {key}", schedule=N["week"], capacity=1, user=email
+			"Booking Resource", title=f"{PREFIX} {key}", schedule=N["week"], capacity=1, user=email
 		).name
 	base = {
 		"is_published": 1,
@@ -1653,33 +1649,33 @@ def mail_fixtures():
 		"reschedule_cutoff_hours": 0,
 	}
 	N["mail_single"] = insert(
-		"Booking Event Type", title=f"{PREFIX} mail single", specialists=[{"specialist": N["mail_a"]}], **base
+		"Booking Offer", title=f"{PREFIX} mail single", resources=[{"resource": N["mail_a"]}], **base
 	).name
 	N["mail_team"] = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title=f"{PREFIX} mail team",
 		assignment="Collective",
-		specialists=[{"specialist": N["mail_a"]}, {"specialist": N["mail_b"]}],
+		resources=[{"resource": N["mail_a"]}, {"resource": N["mail_b"]}],
 		**base,
 	).name
 	N["mail_appr"] = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title=f"{PREFIX} mail approval",
 		confirm_mode="Owner approves",
-		specialists=[{"specialist": N["mail_b"]}],
+		resources=[{"resource": N["mail_b"]}],
 		**base,
 	).name
 	N["mail_single_b"] = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title=f"{PREFIX} mail single b",
-		specialists=[{"specialist": N["mail_b"]}],
+		resources=[{"resource": N["mail_b"]}],
 		**base,
 	).name
 	N["mail_rr"] = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title=f"{PREFIX} mail rr",
 		assignment="Round robin",
-		specialists=[{"specialist": N["mail_a"]}, {"specialist": N["mail_b"]}],
+		resources=[{"resource": N["mail_a"]}, {"resource": N["mail_b"]}],
 		**base,
 	).name
 	frappe.db.commit()
@@ -1690,7 +1686,7 @@ def mail_settings(**extra):
 	set_settings(
 		**{
 			"contact_email": OWNER,
-			"notify_specialist": 1,
+			"notify_resource": 1,
 			"default_language": "uk",
 			"confirm_by_email": 0,
 			"max_mails_per_recipient_per_day": 0,
@@ -1716,7 +1712,7 @@ def scenario_q():
 	events = count("Email Queue", reference_doctype="Event")
 	who = booker("q1", language="uk", time_zone="Asia/Tokyo")
 	slot = local_slot(0, 9)
-	first = service.book(N["mail_single"], slot, who, specialist=N["mail_a"])
+	first = service.book(N["mail_single"], slot, who, resource=N["mail_a"])
 	name, pid, token = first["name"], first["public_id"], first["token"]
 	mails = read_mails(name)
 	R.check(
@@ -1752,7 +1748,7 @@ def scenario_q():
 		[m["to"] for m in mails],
 	)
 	R.check(
-		"q ... staff = owner and the specialist's user, each in a mail of its own",
+		"q ... staff = owner and the resource's user, each in a mail of its own",
 		sorted(m["to"][0] for m in staff) == sorted([OWNER, MAIL_A]),
 	)
 	doc = frappe.get_doc("Booking", name)
@@ -1766,7 +1762,7 @@ def scenario_q():
 		(ics.method, ics.uid, ics.sequence),
 	)
 	R.check(
-		"q ... one ATTENDEE per participant: the booker (needs action) and the specialist (accepted)",
+		"q ... one ATTENDEE per participant: the booker (needs action) and the resource (accepted)",
 		{(a.email, a.partstat) for a in ics.attendees}
 		== {(who["email"], "NEEDS-ACTION"), (MAIL_A, "ACCEPTED")},
 	)
@@ -1851,7 +1847,7 @@ def scenario_q():
 	)
 	# a booking cancelled before the address was confirmed tells nobody
 	mail_settings(confirm_by_email=1)
-	pending = service.book(N["mail_single"], local_slot(1, 9), booker("q2"), specialist=N["mail_a"])
+	pending = service.book(N["mail_single"], local_slot(1, 9), booker("q2"), resource=N["mail_a"])
 	service.cancel_booking(pending["name"], by="Booker")
 	R.check(
 		"q an unconfirmed booking that is cancelled sends nothing more", len(read_mails(pending["name"])) == 1
@@ -1871,7 +1867,7 @@ def scenario_q():
 			N["mail_single"],
 			local_slot(2, 9) + timedelta(minutes=30 * index),
 			booker(f"q3{tag}", **extra),
-			specialist=N["mail_a"],
+			resource=N["mail_a"],
 		)
 		got = to_booker(read_mails(one["name"]), f"{PREFIX.lower()}-q3{tag}@example.com")
 		R.check(
@@ -1879,21 +1875,21 @@ def scenario_q():
 			len(got) == 1 and got[0]["subject"] == TEXTS[expected]["confirmation"][0],
 			[g["subject"] for g in got],
 		)
-	# collective: one ATTENDEE per specialist, a staff mail for each of them
-	team = service.book(N["mail_team"], local_slot(3, 9), booker("q4", language="en"), specialist=None)
+	# collective: one ATTENDEE per resource, a staff mail for each of them
+	team = service.book(N["mail_team"], local_slot(3, 9), booker("q4", language="en"), resource=None)
 	mails = read_mails(team["name"])
 	bk = to_booker(mails, f"{PREFIX.lower()}-q4@example.com")
 	R.check(
-		"q collective: staff = owner + both specialists; ICS has booker + two specialists",
+		"q collective: staff = owner + both resources; ICS has booker + two resources",
 		len(mails) == 4
 		and sorted(m["to"][0] for m in mails if m not in bk) == sorted([OWNER, MAIL_A, MAIL_B])
 		and {a.email for a in bk[0]["ics"].attendees} == {f"{PREFIX.lower()}-q4@example.com", MAIL_A, MAIL_B},
 		[m["to"] for m in mails],
 	)
-	mail_settings(notify_specialist=0)
-	one = service.book(N["mail_team"], local_slot(3, 10), booker("q5"), specialist=None)
+	mail_settings(notify_resource=0)
+	one = service.book(N["mail_team"], local_slot(3, 10), booker("q5"), resource=None)
 	R.check(
-		"q notify_specialist off: the owner only",
+		"q notify_resource off: the owner only",
 		sorted(
 			m["to"][0] for m in read_mails(one["name"]) if m["to"][0] != f"{PREFIX.lower()}-q5@example.com"
 		)
@@ -1901,7 +1897,7 @@ def scenario_q():
 	)
 	mail_settings()
 	# owner approval without an e-mail step: the owner is told, the booker is not; the approval tells the booker
-	wait = service.book(N["mail_appr"], local_slot(4, 9), booker("q6"), specialist=None)
+	wait = service.book(N["mail_appr"], local_slot(4, 9), booker("q6"), resource=None)
 	mails = read_mails(wait["name"])
 	R.check(
 		"q waiting for approval: only the staff are told",
@@ -1921,7 +1917,7 @@ def scenario_q():
 	book_addr = f"{PREFIX.lower()}-q6@example.com"
 	per = {a: [m for m in everything if m["to"] == [a]] for a in (OWNER, MAIL_B, book_addr)}
 	R.check(
-		"q approved: owner and specialist got ONE `new booking` and ONE update; the booker ONE mail; nothing else",
+		"q approved: owner and resource got ONE `new booking` and ONE update; the booker ONE mail; nothing else",
 		len(everything) == 5
 		and [len(per[a]) for a in (OWNER, MAIL_B, book_addr)] == [2, 2, 1]
 		and all(
@@ -1958,7 +1954,7 @@ def scenario_q():
 		local_slot(5, 9).astimezone(KYIV).strftime("%Y-%m-%d %H:%M"),
 		f"{PREFIX} q7",
 		f"{PREFIX.lower()}-q7@example.com",
-		specialist=N["mail_a"],
+		resource=N["mail_a"],
 	)
 	mails = read_mails(made["name"])
 	bk = to_booker(mails, f"{PREFIX.lower()}-q7@example.com")
@@ -1992,7 +1988,7 @@ def scenario_r():
 	mail_fixtures()
 	mail_settings()
 	slot = local_slot(6, 9)
-	service.book(N["mail_single"], slot, booker("r1"), specialist=N["mail_a"])
+	service.book(N["mail_single"], slot, booker("r1"), resource=N["mail_a"])
 	before = count("Email Queue")
 	R.raises(
 		"r a clash is a 409",
@@ -2001,7 +1997,7 @@ def scenario_r():
 		N["mail_single"],
 		slot,
 		booker("r2"),
-		specialist=N["mail_a"],
+		resource=N["mail_a"],
 	)
 	R.raises(
 		"r a clash with the staff override is a 409 too",
@@ -2010,7 +2006,7 @@ def scenario_r():
 		N["mail_single"],
 		slot,
 		booker("r3"),
-		specialist=N["mail_a"],
+		resource=N["mail_a"],
 		override=True,
 		source="Staff",
 		through="Desk",
@@ -2023,7 +2019,7 @@ def scenario_r():
 			"id": 0,
 			"kind": "book",
 			"start": iso(local_slot(6, 10)),
-			"targets": [{"event_type": N["mail_single"], "specialist": N["mail_a"]}],
+			"targets": [{"offer": N["mail_single"], "resource": N["mail_a"]}],
 		}
 	]
 	results = run_workers(SITE, SITES, WORKERS, jobs)
@@ -2036,7 +2032,7 @@ def scenario_r():
 		limit=3,
 	)
 	R.check(
-		"r 8 workers: one winner, 3 new mails (booker, owner, specialist), all of the winner's booking",
+		"r 8 workers: one winner, 3 new mails (booker, owner, resource), all of the winner's booking",
 		len(wins) == 1
 		and count("Email Queue") == before + 3
 		and {row.reference_name for row in new} == {wins[0]["name"]},
@@ -2052,7 +2048,7 @@ def scenario_r():
 
 	QueueBuilder.process = broken  # the designed mail is queued through the builder (`notify.send._queue`)
 	try:
-		made = service.book(N["mail_single"], local_slot(7, 9), booker("r4"), specialist=N["mail_a"])
+		made = service.book(N["mail_single"], local_slot(7, 9), booker("r4"), resource=N["mail_a"])
 	finally:
 		QueueBuilder.process = real
 	frappe.db.rollback()
@@ -2065,11 +2061,11 @@ def scenario_r():
 		and count("Error Log", reference_doctype="Booking") > errors
 		and not read_mails(made["name"]),
 	)
-	one = service.book(N["mail_single"], local_slot(7, 10), booker("r5"), specialist=N["mail_a"])
+	one = service.book(N["mail_single"], local_slot(7, 10), booker("r5"), resource=N["mail_a"])
 	R.check("r the next booking is mailed again", len(read_mails(one["name"])) == 3)
 	# the rollback of a failed activation: no mail
 	set_settings(confirm_by_email=1)
-	held = service.book(N["mail_single"], local_slot(8, 9), booker("r6"), specialist=N["mail_a"])
+	held = service.book(N["mail_single"], local_slot(8, 9), booker("r6"), resource=N["mail_a"])
 	mails_before = len(read_mails(held["name"]))
 	frappe.db.set_value("Booking", held["name"], "hold_expires_at", "2000-01-01 00:00:00")
 	service.cancel_booking(held["name"], by="Staff")
@@ -2098,7 +2094,7 @@ def scenario_s():
 	frappe.clear_cache(doctype="Booking Settings")
 	starts = [local_slot(9, 9) + timedelta(minutes=30 * i) for i in range(4)]
 	made = [
-		service.book(N["mail_single"], start, booker(f"s{i}"), specialist=N["mail_a"])
+		service.book(N["mail_single"], start, booker(f"s{i}"), resource=N["mail_a"])
 		for i, start in enumerate(starts[:3])
 	]
 	made.append(None)
@@ -2177,7 +2173,7 @@ def scenario_s():
 		N["mail_single"],
 		soon,
 		booker("s9"),
-		specialist=N["mail_a"],
+		resource=N["mail_a"],
 		override=True,
 		source="Staff",
 		through="Desk",
@@ -2191,7 +2187,7 @@ def scenario_s():
 	)
 	# the grace cap: a reminder whose moment is 150 minutes old is not sent, one that is 110 minutes old is
 	capped = local_slot(9, 15)
-	cap = service.book(N["mail_single"], capped, booker("s8"), specialist=N["mail_a"])
+	cap = service.book(N["mail_single"], capped, booker("s8"), resource=N["mail_a"])
 	late = reminders.send_reminders(now=capped - timedelta(minutes=1440 - 150))
 	R.check(
 		"s past the grace (the moment is 150 minutes old): no 24 h reminder",
@@ -2205,7 +2201,7 @@ def scenario_s():
 	# a reminder that the per-address limit drops is not counted as sent
 	set_settings(max_mails_per_recipient_per_day=1)
 	limited = local_slot(9, 16)
-	one = service.book(N["mail_single"], limited, booker("s7"), specialist=N["mail_a"])
+	one = service.book(N["mail_single"], limited, booker("s7"), resource=N["mail_a"])
 	dropped = reminders.send_reminders(now=limited - timedelta(minutes=1430))
 	set_settings(max_mails_per_recipient_per_day=0)
 	cache = frappe.cache()
@@ -2233,9 +2229,7 @@ def scenario_t():
 	frappe.clear_cache(doctype="Booking Settings")
 	# purge: old mails of bookings go (with their recipients), new ones, foreign ones and a Sending one stay
 	set_settings(confirm_by_email=1)
-	one = service.book(
-		N["mail_single"], local_slot(10, 9), booker("t1", language="en"), specialist=N["mail_a"]
-	)
+	one = service.book(N["mail_single"], local_slot(10, 9), booker("t1", language="en"), resource=N["mail_a"])
 	set_settings(confirm_by_email=0)
 	service.activate_booking(one["name"], token=one["token"])
 	rows = [m["name"] for m in read_mails(one["name"])]
@@ -2295,7 +2289,7 @@ def scenario_t():
 		N["mail_single"],
 		local_slot(10, 10),
 		{"name": hostile, "email": f"{PREFIX.lower()}-t2@example.com", "language": "en"},
-		specialist=N["mail_a"],
+		resource=N["mail_a"],
 	)
 	mails = read_mails(bad["name"])
 	bk = to_booker(mails, f"{PREFIX.lower()}-t2@example.com")[0]
@@ -2343,7 +2337,7 @@ def scenario_t():
 			N["mail_single"],
 			local_slot(11, 9) + timedelta(minutes=30 * i),
 			{"name": f"{PREFIX} t3", "email": address},
-			specialist=N["mail_a"],
+			resource=N["mail_a"],
 		)
 		for i in range(3)
 	]
@@ -2386,7 +2380,7 @@ def scenario_u():
 		for i, zone in enumerate(("Europe/Kyiv", "America/New_York")):
 			set_system_zone(zone)
 			now = datetime.now(UTC)
-			extra = {"specialist": N["mail_b"], "override": True, "source": "Staff", "through": "Desk"}
+			extra = {"resource": N["mail_b"], "override": True, "source": "Staff", "through": "Desk"}
 			late = service.book(
 				N["mail_single_b"], now + timedelta(minutes=60 + 45 * i), booker(f"u{i}a"), **extra
 			)
@@ -2475,25 +2469,25 @@ def scenario_v():
 
 	mail_fixtures()
 	mail_settings()
-	rr = service.book(N["mail_rr"], local_slot(0, 11), booker("v1"), specialist=None)
+	rr = service.book(N["mail_rr"], local_slot(0, 11), booker("v1"), resource=None)
 	name = rr["name"]
-	old = frappe.db.get_value("Booking", name, "specialist")
+	old = frappe.db.get_value("Booking", name, "resource")
 	old_user, new_user = (MAIL_A, MAIL_B) if old == N["mail_a"] else (MAIL_B, MAIL_A)
 	blocker = N["mail_single"] if old == N["mail_a"] else N["mail_single_b"]
 	target = local_slot(1, 11)
-	service.book(blocker, target, booker("v2"), specialist=old)  # the old specialist is busy then
+	service.book(blocker, target, booker("v2"), resource=old)  # the old resource is busy then
 	before = len(read_mails(name))
 	moved = service.reschedule_booking(name, target, by="Staff")
 	doc = frappe.get_doc("Booking", name)
 	R.check(
-		"v round robin: the move gave the booking to the other specialist",
-		doc.specialist != old and moved["left"] == [old],
-		(doc.specialist, moved["left"]),
+		"v round robin: the move gave the booking to the other resource",
+		doc.resource != old and moved["left"] == [old],
+		(doc.resource, moved["left"]),
 	)
 	after = read_mails(name)[before:]
 	gone = [m for m in after if m["to"] == [old_user]]
 	R.check(
-		"v the previous specialist gets ONE mail: a CANCEL file, the booking's UID, the new sequence",
+		"v the previous resource gets ONE mail: a CANCEL file, the booking's UID, the new sequence",
 		len(gone) == 1
 		and gone[0]["subject"].startswith("Запис скасовано")
 		and gone[0]["ics"].method == "CANCEL"
@@ -2502,7 +2496,7 @@ def scenario_v():
 		[(m["to"], m["subject"]) for m in after],
 	)
 	R.check(
-		"v the booker, the owner and the new specialist get the new time (REQUEST), once each",
+		"v the booker, the owner and the new resource get the new time (REQUEST), once each",
 		sorted(m["to"][0] for m in after if m["ics"] and m["ics"].method == "REQUEST")
 		== sorted([f"{PREFIX.lower()}-v1@example.com", OWNER, new_user]),
 		[(m["to"], m["subject"]) for m in after],

@@ -18,7 +18,7 @@ def columns(zone):
 			"width": 170,
 		},
 		{"label": _("Service"), "fieldname": "service", "fieldtype": "Data", "width": 160},
-		{"label": _("Specialist"), "fieldname": "specialists", "fieldtype": "Data", "width": 160},
+		{"label": _("Resource"), "fieldname": "resources", "fieldtype": "Data", "width": 160},
 		{"label": _("Booker"), "fieldname": "booker", "fieldtype": "Data", "width": 160},
 		{"label": _("Status"), "fieldname": "status", "fieldtype": "Data", "width": 110},
 		{"label": _("Cancelled by"), "fieldname": "cancelled_by", "fieldtype": "Data", "width": 110},
@@ -35,8 +35,8 @@ def execute(filters=None):
 		low,
 		high,
 		statuses=STATUSES,
-		specialist=filters.specialist,
-		event_type=filters.event_type,
+		resource=filters.resource,
+		offer=filters.offer,
 		source=filters.source,
 		fields="b.booker_name, b.cancelled_by, b.cancel_reason",
 	)
@@ -44,15 +44,15 @@ def execute(filters=None):
 	shown = [r for r in rows if r.status != "Completed"]
 	cancelled = sum(1 for r in shown if r.status == "Cancelled")
 	no_show = len(shown) - cancelled
-	people = data.specialists_of(shown, extra=True)
-	services = data.titles("Booking Event Type", [r.event_type for r in shown])
-	names = data.titles("Booking Specialist", [n for group in people.values() for n in group])
+	people = data.resources_of(shown, extra=True)
+	services = data.titles("Booking Offer", [r.offer for r in shown])
+	names = data.titles("Booking Resource", [n for group in people.values() for n in group])
 	result = [
 		{
 			"name": r.name,
 			"start": data.local_text(r.start_utc, zone),
-			"service": logic.csv_safe(services.get(r.event_type, r.event_type)),
-			"specialists": logic.csv_safe(", ".join(names.get(n, n) for n in people[r.name])),
+			"service": logic.csv_safe(services.get(r.offer, r.offer)),
+			"resources": logic.csv_safe(", ".join(names.get(n, n) for n in people[r.name])),
 			"booker": logic.csv_safe(r.booker_name),
 			"status": _(r.status),
 			"cancelled_by": _(r.cancelled_by) if r.cancelled_by else "",

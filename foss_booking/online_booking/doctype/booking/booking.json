@@ -13,8 +13,8 @@
   "attention_reason",
   "token_hash",
   "what_section",
-  "event_type",
-  "specialist",
+  "offer",
+  "resource",
   "seat",
   "duration_minutes",
   "billed_hours",
@@ -29,7 +29,7 @@
   "start_utc_offset_minutes",
   "ics_uid",
   "ics_sequence",
-  "specialist_rows",
+  "resource_rows",
   "who_section",
   "booker_name",
   "booker_email",
@@ -150,19 +150,19 @@
    "label": "What"
   },
   {
-   "fieldname": "event_type",
+   "fieldname": "offer",
    "fieldtype": "Link",
    "label": "Service",
-   "options": "Booking Event Type",
+   "options": "Booking Offer",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "permlevel": 1
   },
   {
-   "fieldname": "specialist",
+   "fieldname": "resource",
    "fieldtype": "Link",
-   "label": "Specialist",
-   "options": "Booking Specialist",
+   "label": "Resource",
+   "options": "Booking Resource",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "permlevel": 1
@@ -263,11 +263,11 @@
    "permlevel": 1
   },
   {
-   "fieldname": "specialist_rows",
+   "fieldname": "resource_rows",
    "fieldtype": "Table",
    "label": "Participants",
-   "options": "Booking Specialist Row",
-   "description": "For a collective service: every specialist of the booking.",
+   "options": "Booking Resource Row",
+   "description": "For a collective service: every resource of the booking.",
    "permlevel": 1
   },
   {
@@ -612,7 +612,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Booking",
@@ -643,7 +643,7 @@
    "report": 1
   },
   {
-   "role": "Booking Specialist",
+   "role": "Booking Resource",
    "read": 1,
    "write": 1,
    "print": 1,
@@ -677,7 +677,7 @@
    "report": 1
   },
   {
-   "role": "Booking Specialist",
+   "role": "Booking Resource",
    "permlevel": 1,
    "read": 1
   }

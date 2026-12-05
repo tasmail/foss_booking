@@ -216,9 +216,9 @@ def export_rows(email_hash):
 						"created_utc",
 					)
 				},
-				"event_type": frappe.db.get_value("Booking Event Type", doc.event_type, "title"),
-				"specialists": [
-					frappe.db.get_value("Booking Specialist", s, "title") or s
+				"offer": frappe.db.get_value("Booking Offer", doc.offer, "title"),
+				"resources": [
+					frappe.db.get_value("Booking Resource", s, "title") or s
 					for s, _seat in participants(name)
 				],
 				"answers": [{"label": a.label, "value": a.value} for a in doc.answers if a.value],

@@ -269,7 +269,7 @@ def with_pages(function):
 	return run
 
 
-def book_through_form(slug, start, tag, specialist=None, waited=True, **extra):
+def book_through_form(slug, start, tag, resource=None, waited=True, **extra):
 	"""GET the service page, wait the minimum fill time, POST the form. Returns `(response, address, form)`."""
 	page = http_call("GET", f"/book/{slug}?lang=en")
 	form = hidden(page.text, 'id="fb-book"')
@@ -284,16 +284,16 @@ def book_through_form(slug, start, tag, specialist=None, waited=True, **extra):
 		"notes": "a note",
 		"consent": "1",
 		"start": start,
-		**({"specialist": specialist} if specialist else {}),
+		**({"resource": resource} if resource else {}),
 		**extra,
 	}
 	return http_call("POST", f"/book/{slug}", data), address, form
 
 
-def new_booking(event, start, tag, specialist=None, **kw):
+def new_booking(event, start, tag, resource=None, **kw):
 	from foss_booking.booking_core import service
 
-	return service.book(N[event], start, booker(tag, **kw), specialist=N.get(specialist))
+	return service.book(N[event], start, booker(tag, **kw), resource=N.get(resource))
 
 
 # --- pa: every route, its status and headers; enabled off is a 404 everywhere ----------------------------------------
@@ -331,7 +331,7 @@ def check_headers(name, response, kind, origins=()):
 
 
 def scenario_pa():
-	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	slug = frappe.db.get_value("Booking Offer", N["single"], "slug")
 	set_origins(["https://shop.example", "http://localhost:9999"])
 	routes = {
 		"list": ("/book", "page"),
@@ -380,14 +380,14 @@ def scenario_pa():
 		"/book/manage/x",
 	):
 		R.check(f"pa unknown path {path} is 404", http_call("GET", path).status == 404, path)
-	unpublished = frappe.db.get_value("Booking Event Type", N["night"], "slug")
-	frappe.db.set_value("Booking Event Type", N["night"], "is_published", 0)
+	unpublished = frappe.db.get_value("Booking Offer", N["night"], "slug")
+	frappe.db.set_value("Booking Offer", N["night"], "is_published", 0)
 	frappe.db.commit()
-	frappe.clear_cache(doctype="Booking Event Type")
+	frappe.clear_cache(doctype="Booking Offer")
 	R.check("pa an unpublished service is a 404", http_call("GET", f"/book/{unpublished}").status == 404)
-	frappe.db.set_value("Booking Event Type", N["night"], "is_published", 1)
+	frappe.db.set_value("Booking Offer", N["night"], "is_published", 1)
 	frappe.db.commit()
-	frappe.clear_cache(doctype="Booking Event Type")
+	frappe.clear_cache(doctype="Booking Offer")
 	R.check(
 		"pa a method other than GET and POST is refused",
 		http_call("DELETE", "/book").status in (404, 405, 400),
@@ -442,7 +442,7 @@ def scenario_pa():
 		("the embed loader", http_call("GET", "/book/embed.js")),
 		(
 			"a JSON GET",
-			http_call("GET", f"/api/method/foss_booking.pages.api.slots?slug={slug}&specialist={N['anna']}"),
+			http_call("GET", f"/api/method/foss_booking.pages.api.slots?slug={slug}&resource={N['anna']}"),
 		),
 		(
 			"a JSON POST",
@@ -504,7 +504,7 @@ def scenario_pa():
 	frappe.db.commit()
 	R.check("pa saving the settings with the route they already have is fine while the pages are on", True)
 	# D3: a service with no free time shows an empty state and no booking form
-	empty = http_call("GET", f"/book/{frappe.db.get_value('Booking Event Type', N['night'], 'slug')}?lang=en")
+	empty = http_call("GET", f"/book/{frappe.db.get_value('Booking Offer', N['night'], 'slug')}?lang=en")
 	R.check(
 		"pa a service with no free time: a clear empty state, the booking form is hidden",
 		empty.status == 200
@@ -715,9 +715,9 @@ def scenario_pc():
 	from foss_booking.pages import logic as pages_logic
 	from foss_booking.pages import service as pages
 
-	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	slug = frappe.db.get_value("Booking Offer", N["single"], "slug")
 	start = page_time(6, 13)
-	response, address, _form = book_through_form(slug, start, "pc1", specialist=N["anna"])
+	response, address, _form = book_through_form(slug, start, "pc1", resource=N["anna"])
 	location = response.headers.get("location", "")
 	R.check(
 		"pc the form POST books and answers with a redirect to a GET address (no token, no personal data in it)",
@@ -811,7 +811,7 @@ def scenario_pc():
 		again.status == 200 and frappe.db.get_value("Booking", booking[0].name, "status") == "Confirmed",
 	)
 	# a taken slot
-	response2, address2, _ = book_through_form(slug, start, "pc2", specialist=N["anna"])
+	response2, address2, _ = book_through_form(slug, start, "pc2", resource=N["anna"])
 	R.check(
 		"pc the same time again is a 409 with the fresh picker, the typed details kept and the time no longer offered",
 		response2.status == 409
@@ -838,7 +838,7 @@ def scenario_pc():
 				"email": f"{PREFIX.lower()}-m4-t@example.com",
 				"consent": "1",
 				"start": other,
-				"specialist": N["anna"],
+				"resource": N["anna"],
 				**good,
 				**data,
 			},
@@ -875,7 +875,7 @@ def scenario_pc():
 	try_post("the time is not a time", {"start": "tomorrow"}, 400)
 	try_post("the time is a megabyte of text", {"start": "9" * 100000}, 400)
 	try_post("the time is not on offer (3 in the morning)", {"start": page_time(6, 1)}, 409)
-	try_post("the specialist is unknown", {"specialist": "nobody"}, 400)
+	try_post("the resource is unknown", {"resource": "nobody"}, 400)
 	nothing = http_call(
 		"POST", "/book/nothing", {**good, "name": "x", "email": "x@example.com", "start": other}
 	)
@@ -909,7 +909,7 @@ def scenario_pc():
 			"email": "limit@example.com",
 			"start": other,
 			"consent": "1",
-			"specialist": N["anna"],
+			"resource": N["anna"],
 		},
 	)
 	R.check(
@@ -926,7 +926,7 @@ def scenario_pc():
 	blind = http_call(
 		"POST",
 		f"/book/{slug}",
-		{"name": "x", "email": "blind@example.com", "start": other, "consent": "1", "specialist": N["anna"]},
+		{"name": "x", "email": "blind@example.com", "start": other, "consent": "1", "resource": N["anna"]},
 		headers={"Origin": "https://evil.test", "Referer": "https://evil.test/x"},
 	)
 	R.check(
@@ -947,8 +947,8 @@ def scenario_pc():
 # --- pd: the manage page: view, cancel, reschedule, calendar, wrong and replayed tokens ----------------------------------
 
 
-def confirmed_booking(tag, week, hour=13, specialist="anna"):
-	made = new_booking("single", local_slot(week, hour), tag, specialist)
+def confirmed_booking(tag, week, hour=13, resource="anna"):
+	made = new_booking("single", local_slot(week, hour), tag, resource)
 	from foss_booking.booking_core import service
 
 	service.activate_booking(made["name"], token=made["token"])
@@ -1043,7 +1043,7 @@ def scenario_pd():
 	)
 	R.check(
 		"pd the cancelled booking offers 'Book again' (a link to the service)",
-		f"/book/{frappe.db.get_value('Booking Event Type', N['single'], 'slug')}?lang=en" in done.text
+		f"/book/{frappe.db.get_value('Booking Offer', N['single'], 'slug')}?lang=en" in done.text
 		and "Book again" in done.text,
 	)
 	repeat = http_call("POST", "/book/manage", {"id": pid, "t": token, "do": "cancel_confirm", "lang": "en"})
@@ -1154,12 +1154,12 @@ def scenario_pd():
 		)
 	# the cutoff
 	frappe.db.set_value(
-		"Booking Event Type",
+		"Booking Offer",
 		N["single"],
 		{"cancel_cutoff_hours": 24 * 400, "reschedule_cutoff_hours": 24 * 400},
 	)
 	frappe.db.commit()
-	frappe.clear_cache(doctype="Booking Event Type")
+	frappe.clear_cache(doctype="Booking Offer")
 	late = confirmed_booking("pd4", 9)
 	view = http_call("POST", "/book/manage", {"id": late["public_id"], "t": late["token"], "lang": "en"})
 	attempt = http_call(
@@ -1176,10 +1176,10 @@ def scenario_pd():
 		(attempt.status,),
 	)
 	frappe.db.set_value(
-		"Booking Event Type", N["single"], {"cancel_cutoff_hours": 0, "reschedule_cutoff_hours": 0}
+		"Booking Offer", N["single"], {"cancel_cutoff_hours": 0, "reschedule_cutoff_hours": 0}
 	)
 	frappe.db.commit()
-	frappe.clear_cache(doctype="Booking Event Type")
+	frappe.clear_cache(doctype="Booking Offer")
 	# a booking that is over
 	frappe.db.set_value(
 		"Booking",
@@ -1468,9 +1468,9 @@ def scenario_pe():
 def scenario_pk():
 	from foss_booking.pages import service as pages
 
-	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	slug = frappe.db.get_value("Booking Offer", N["single"], "slug")
 	reset_counters()
-	response, address, _form = book_through_form(slug, page_time(6, 15), "pk1", specialist=N["clara"])
+	response, address, _form = book_through_form(slug, page_time(6, 15), "pk1", resource=N["clara"])
 	frappe.db.rollback()
 	booking = frappe.get_all(
 		"Booking", filters={"booker_email": address}, fields=["name", "public_id", "status"]
@@ -1563,7 +1563,7 @@ def lang_of(response):
 
 
 def scenario_pf():
-	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	slug = frappe.db.get_value("Booking Offer", N["single"], "slug")
 	R.check("pf no signal: the default language of the settings", lang_of(http_call("GET", "/book")) == "uk")
 	R.check(
 		"pf the browser's language is used when it is offered",
@@ -1633,7 +1633,7 @@ def scenario_pf():
 	set_settings(business_time_zone="Europe/Kyiv")
 	slots = http_call(
 		"GET",
-		f"/api/method/foss_booking.pages.api.slots?slug={slug}&lang=en&specialist={N['anna']}&tz=America/New_York&month=2027-03",
+		f"/api/method/foss_booking.pages.api.slots?slug={slug}&lang=en&resource={N['anna']}&tz=America/New_York&month=2027-03",
 	)
 	body = slots.json()
 	R.check(
@@ -1643,7 +1643,7 @@ def scenario_pf():
 	)
 	same = http_call(
 		"GET",
-		f"/api/method/foss_booking.pages.api.slots?slug={slug}&lang=en&specialist={N['anna']}&tz=Europe/Kiev&month=2027-03",
+		f"/api/method/foss_booking.pages.api.slots?slug={slug}&lang=en&resource={N['anna']}&tz=Europe/Kiev&month=2027-03",
 	).json()
 	R.check(
 		"pf an old name of the business zone (Europe/Kiev) is the same clock: no second zone line",
@@ -1676,7 +1676,7 @@ def scenario_pg():
 	)
 	check = insert("Booking Question", label=f"ZZ {XSS[1]}", field_type="Check", required=0)
 	event = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title=f"ZZ xss {XSS[0]}",
 		slug="zz-xss",
 		is_published=1,
@@ -1687,11 +1687,11 @@ def scenario_pg():
 		horizon_days=90,
 		location_type="In person",
 		location_text=XSS[1],
-		specialists=[{"specialist": N["anna"]}],
+		resources=[{"resource": N["anna"]}],
 		questions=[{"question": question.name}, {"question": check.name}],
 		translations=[{"language": "en", "field": "title", "text": XSS[0] + " " + XSS[1]}],
 	)
-	frappe.db.set_value("Booking Specialist", N["anna"], "title", f"ZZ anna {XSS[1]}")
+	frappe.db.set_value("Booking Resource", N["anna"], "title", f"ZZ anna {XSS[1]}")
 	set_settings(
 		business_name=XSS[0],
 		consent_text=XSS[1],
@@ -1700,12 +1700,12 @@ def scenario_pg():
 		privacy_url="https://example.com/p?a=1&b=<x>",
 	)
 	frappe.db.commit()
-	frappe.clear_cache(doctype="Booking Specialist")
+	frappe.clear_cache(doctype="Booking Resource")
 	pages = {
 		"list": http_call("GET", "/book?lang=en"),
 		"service": http_call(
 			"GET",
-			"/book/zz-xss?lang=en&month=%22%3E%3Cscript%3E&day=%27&specialist=%22%3E%3Cimg%20src=x%20onerror=alert(2)%3E&tz=%3Cscript%3Ealert(1)%3C/script%3E&theme=%22%3E",
+			"/book/zz-xss?lang=en&month=%22%3E%3Cscript%3E&day=%27&resource=%22%3E%3Cimg%20src=x%20onerror=alert(2)%3E&tz=%3Cscript%3Ealert(1)%3C/script%3E&theme=%22%3E",
 		),
 		"embed": http_call("GET", "/book/embed/zz-xss?lang=en&theme=%22%3E%3Cscript%3E"),
 		"confirm": http_call(
@@ -1717,7 +1717,7 @@ def scenario_pg():
 	}
 	pages["slots"] = http_call(
 		"GET",
-		"/api/method/foss_booking.pages.api.slots?slug=zz-xss&lang=en&specialist=" + "%22%3E%3Cscript%3E",
+		"/api/method/foss_booking.pages.api.slots?slug=zz-xss&lang=en&resource=" + "%22%3E%3Cscript%3E",
 	)
 	for key, response in pages.items():
 		R.check(
@@ -1747,7 +1747,7 @@ def scenario_pg():
 		"zz-xss",
 		local_slot(11, 13),
 		hostile,
-		specialist=N["anna"],
+		resource=N["anna"],
 		answers=[{"question": question.name, "value": XSS[1]}, {"question": check.name, "value": "1"}],
 	)
 	frappe.db.commit()
@@ -1761,7 +1761,7 @@ def scenario_pg():
 		"POST", "/book/manage", {"id": made["public_id"], "t": made["token"], "do": "cancel", "lang": "en"}
 	)
 	R.check(
-		"pg manage page, picker and cancel question: no raw markup (title, specialist, place, status)",
+		"pg manage page, picker and cancel question: no raw markup (title, resource, place, status)",
 		all(not raw_leaks(p.text) and p.status == 200 for p in (view, picker, cancel)),
 		[p.status for p in (view, picker, cancel)],
 	)
@@ -1786,7 +1786,7 @@ def scenario_pg():
 			"notes": XSS[1],
 			"consent": "1",
 			"start": page_time(11, 14),
-			"specialist": N["anna"],
+			"resource": N["anna"],
 			f"q_{question.name}": XSS[1],
 			f"q_{check.name}": XSS[2],
 			"tz": XSS[0],
@@ -1806,7 +1806,7 @@ def scenario_pg():
 			"email": "zz-m4-xss3@example.com",
 			"notes": XSS[1],
 			"start": page_time(11, 13),
-			"specialist": N["anna"],
+			"resource": N["anna"],
 			"consent": "1",
 			f"q_{question.name}": XSS[1],
 		},
@@ -1816,9 +1816,9 @@ def scenario_pg():
 		not raw_leaks(conflict.text) and "&lt;script&gt;alert(1)&lt;/script&gt;" in conflict.text,
 		conflict.status,
 	)
-	frappe.db.set_value("Booking Specialist", N["anna"], "title", f"{PREFIX} anna")
+	frappe.db.set_value("Booking Resource", N["anna"], "title", f"{PREFIX} anna")
 	frappe.db.commit()
-	frappe.clear_cache(doctype="Booking Specialist")
+	frappe.clear_cache(doctype="Booking Resource")
 	set_settings(
 		business_name="ZZ Salon",
 		footer_text_en="",
@@ -1826,13 +1826,13 @@ def scenario_pg():
 		privacy_url="https://example.com/privacy",
 	)
 	frappe.db.sql(
-		"delete from `tabBooking Answer` where parent in (select name from `tabBooking` where event_type = 'zz-xss')"
+		"delete from `tabBooking Answer` where parent in (select name from `tabBooking` where offer = 'zz-xss')"
 	)
 	frappe.db.sql(
-		"delete from `tabBooking Slot Cell` where booking in (select name from `tabBooking` where event_type = 'zz-xss')"
+		"delete from `tabBooking Slot Cell` where booking in (select name from `tabBooking` where offer = 'zz-xss')"
 	)
-	frappe.db.sql("delete from `tabBooking` where event_type = 'zz-xss'")
-	frappe.delete_doc("Booking Event Type", event.name, force=True, ignore_permissions=True)
+	frappe.db.sql("delete from `tabBooking` where offer = 'zz-xss'")
+	frappe.delete_doc("Booking Offer", event.name, force=True, ignore_permissions=True)
 	frappe.delete_doc("Booking Question", question.name, force=True, ignore_permissions=True)
 	frappe.delete_doc("Booking Question", check.name, force=True, ignore_permissions=True)
 	frappe.db.commit()
@@ -1842,7 +1842,7 @@ def scenario_pg():
 
 
 def scenario_ph():
-	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	slug = frappe.db.get_value("Booking Offer", N["single"], "slug")
 	set_origins(["https://shop.example"])
 	embed = http_call("GET", f"/book/embed/{slug}?lang=en")
 	csp = embed.headers.get("content-security-policy", "")
@@ -1896,7 +1896,7 @@ def scenario_ph():
 
 
 def scenario_pi():
-	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	slug = frappe.db.get_value("Booking Offer", N["single"], "slug")
 	for key, path in {
 		"list": "/book",
 		"service": f"/book/{slug}",
@@ -1966,7 +1966,7 @@ def scenario_pi():
 def scenario_pj():
 	from foss_booking.pages import service as pages
 
-	slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+	slug = frappe.db.get_value("Booking Offer", N["single"], "slug")
 	api = "/api/method/foss_booking.pages.api."
 	R.check(
 		"pj slots is GET only", http_call("POST", api + "slots", {"slug": slug}).status in (403, 404, 405)
@@ -1974,7 +1974,7 @@ def scenario_pj():
 	for method in ("book", "confirm", "cancel", "reschedule", "get_booking", "send_manage_link"):
 		answer = http_call("GET", f"{api}{method}?id=a&t=b")
 		R.check(f"pj {method} is POST only", answer.status in (403, 404, 405), answer.status)
-	headers = http_call("GET", f"{api}slots?slug={slug}&specialist={N['anna']}").headers
+	headers = http_call("GET", f"{api}slots?slug={slug}&resource={N['anna']}").headers
 	R.check(
 		"pj the JSON answers are never stored, sniffed or indexed",
 		headers.get("cache-control") == "no-store"
@@ -2010,11 +2010,11 @@ def scenario_pj():
 	day = (datetime.now(UTC) + timedelta(days=40)).date()
 	month = f"{day:%Y-%m}"
 	target = local_slot(10, 13)
-	path = f"{api}slots?slug={slug}&specialist={N['anna']}&tz=Europe/Kyiv&month={target.astimezone().strftime('%Y-%m')}&day={target.astimezone(UTC).strftime('%Y-%m-%d')}&lang=en"
+	path = f"{api}slots?slug={slug}&resource={N['anna']}&tz=Europe/Kyiv&month={target.astimezone().strftime('%Y-%m')}&day={target.astimezone(UTC).strftime('%Y-%m-%d')}&lang=en"
 	import zoneinfo
 
 	local = target.astimezone(zoneinfo.ZoneInfo("Europe/Kyiv"))
-	path = f"{api}slots?slug={slug}&specialist={N['anna']}&tz=Europe/Kyiv&month={local:%Y-%m}&day={local:%Y-%m-%d}&lang=en"
+	path = f"{api}slots?slug={slug}&resource={N['anna']}&tz=Europe/Kyiv&month={local:%Y-%m}&day={local:%Y-%m-%d}&lang=en"
 	first = http_call("GET", path).json()
 	second = http_call("GET", path).json()
 	R.check(
@@ -2043,7 +2043,7 @@ def scenario_pj():
 			"email": "zz-m4-json@example.com",
 			"consent": "1",
 			"start": iso(target),
-			"specialist": N["anna"],
+			"resource": N["anna"],
 			"tz": "Europe/Kyiv",
 			"month": f"{local:%Y-%m}",
 		},
@@ -2069,7 +2069,7 @@ def scenario_pj():
 			"email": "zz-m4-json2@example.com",
 			"consent": "1",
 			"start": page_time(10, 14),
-			"specialist": N["anna"],
+			"resource": N["anna"],
 		},
 	)
 	fresh = stale.json().get("ts", "")
@@ -2084,7 +2084,7 @@ def scenario_pj():
 			"email": "zz-m4-json2@example.com",
 			"consent": "1",
 			"start": page_time(10, 14),
-			"specialist": N["anna"],
+			"resource": N["anna"],
 		},
 	)
 	R.check(
@@ -2105,7 +2105,7 @@ def scenario_pj():
 			"email": "zz-m4-json3@example.com",
 			"consent": "1",
 			"start": page_time(10, 13),
-			"specialist": N["anna"],
+			"resource": N["anna"],
 		},
 	)
 	R.check(
@@ -2123,7 +2123,7 @@ def scenario_pj():
 			"email": "zz-m4-json@example.com",
 			"consent": "1",
 			"start": freeze,
-			"specialist": N["anna"],
+			"resource": N["anna"],
 			"tz": "Europe/Kyiv",
 		},
 	)
@@ -2182,11 +2182,11 @@ def scenario_pr():
 	from foss_booking.pages import logic as pages_logic
 
 	made = {"bookings": [], "events": [], "people": []}
-	crane = insert("Booking Specialist", title=f"{PREFIX} Public Crane", kind="Resource", capacity=1)
+	crane = insert("Booking Resource", title=f"{PREFIX} Public Crane", kind="Resource", capacity=1)
 	made["people"].append(crane.name)
 	currency = "UAH" if frappe.db.exists("Currency", "UAH") else None
 	rental = insert(
-		"Booking Event Type",
+		"Booking Offer",
 		title=f"{PREFIX} Public Rental",
 		description="A 50 t crane with an operator.",
 		is_published=1,
@@ -2198,7 +2198,7 @@ def scenario_pr():
 		horizon_days=700,
 		price=450,
 		currency=currency,
-		specialists=[{"specialist": crane.name}],
+		resources=[{"resource": crane.name}],
 	)
 	made["events"].append(rental.name)
 	frappe.db.commit()
@@ -2281,7 +2281,7 @@ def scenario_pr():
 			codes,
 		)
 		reset_counters()
-		appointment_slug = frappe.db.get_value("Booking Event Type", N["single"], "slug")
+		appointment_slug = frappe.db.get_value("Booking Offer", N["single"], "slug")
 		R.check(
 			"pr the quote of an appointment service is a 404",
 			http_call(
@@ -2325,7 +2325,7 @@ def scenario_pr():
 				row,
 				location,
 				frappe.db.sql(
-					"select booker_email, event_type, status from `tabBooking` order by creation desc limit 3"
+					"select booker_email, offer, status from `tabBooking` order by creation desc limit 3"
 				),
 			),
 		)
@@ -2507,10 +2507,10 @@ def scenario_pr():
 			bool(staff["name"]) and public_far.status == 400 and "too far ahead" in public_far.text,
 			(staff, public_far.status),
 		)
-		crane_h = insert("Booking Specialist", title=f"{PREFIX} Horizon Crane", kind="Resource", capacity=1)
+		crane_h = insert("Booking Resource", title=f"{PREFIX} Horizon Crane", kind="Resource", capacity=1)
 		made["people"].append(crane_h.name)
 		wide = insert(
-			"Booking Event Type",
+			"Booking Offer",
 			title=f"{PREFIX} Horizon Rental",
 			is_published=1,
 			booking_mode="Rental",
@@ -2518,7 +2518,7 @@ def scenario_pr():
 			slot_step_minutes=60,
 			min_notice_minutes=0,
 			horizon_days=100,
-			specialists=[{"specialist": crane_h.name, "horizon_days": 900}],
+			resources=[{"resource": crane_h.name, "horizon_days": 900}],
 		)
 		made["events"].append(wide.name)
 		frappe.db.commit()
@@ -2578,9 +2578,9 @@ def scenario_pr():
 			cells.delete_cells([name])
 			frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
 		for name in made["events"]:
-			frappe.delete_doc("Booking Event Type", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Booking Offer", name, force=True, ignore_permissions=True)
 		for name in made["people"]:
-			frappe.delete_doc("Booking Specialist", name, force=True, ignore_permissions=True)
+			frappe.delete_doc("Booking Resource", name, force=True, ignore_permissions=True)
 		frappe.db.sql(
 			"delete from `tabEmail Queue Recipient` where recipient like %s", f"{PREFIX.lower()}-m4-pr%"
 		)

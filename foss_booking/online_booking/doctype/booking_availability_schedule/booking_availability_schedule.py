@@ -3,7 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 
 from foss_booking.rules import RuleError, check_overrides, check_windows, check_zone, parse_time
-from foss_booking.schedule.resolve import MSG_CHOOSE_TARGET, PRODUCT, check_scopes
+from foss_booking.schedule.resolve import MSG_CHOOSE_TARGET, OFFER, check_scopes
 from foss_booking.utils import rule_errors
 
 
@@ -25,10 +25,10 @@ class BookingAvailabilitySchedule(Document):
 		return parse_time(row.from_time), parse_time(row.to_time)
 
 	def check_scope(self):
-		"""The rows of "Applies to" and the default flag (see `schedule/resolve.py`): no duplicate, no product or group
+		"""The rows of "Applies to" and the default flag (see `schedule/resolve.py`): no duplicate, no offer or group
 		of another schedule, at most one default; the database has a unique key as the backstop for a race."""
 		for row in self.applies_to:
-			row.target = row.product if row.scope_type == PRODUCT else row.item_group
+			row.target = row.offer if row.scope_type == OFFER else row.item_group
 			if not row.target:
 				raise RuleError(MSG_CHOOSE_TARGET)
 		elsewhere = {

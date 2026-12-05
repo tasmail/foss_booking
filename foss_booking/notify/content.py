@@ -156,12 +156,18 @@ def clean_line(value, limit=MAX_LINE):
 	return text[:limit].rstrip()
 
 
+def reply_address(offer_address, settings_address):
+	"""The reply address of a booking's mails: the Offer's own, else the one of Booking Settings, else "" (then Frappe
+	sends from the default outgoing Email Account and sets no Reply-To)."""
+	return clean_line(offer_address) or clean_line(settings_address)
+
+
 def text_values(
 	booker_name,
 	event_title,
 	start_local,
 	location,
-	specialist,
+	resource,
 	business_name,
 	manage_link="",
 	confirm_link="",
@@ -173,7 +179,7 @@ def text_values(
 		"event_title": clean_line(event_title),
 		"start_local": clean_line(start_local),
 		"location": clean_line(location),
-		"specialist": clean_line(specialist),
+		"resource": clean_line(resource),
 		"business_name": clean_line(business_name),
 		"manage_link": clean_line(manage_link, 1000),
 		"confirm_link": clean_line(confirm_link, 1000),
@@ -282,12 +288,12 @@ def invite_is_tentative(status, kind):
 # --- the invitation ----------------------------------------------------------------------------------------------
 
 
-def attendee_list(booker_name, booker_email, specialists):
-	"""One ATTENDEE per participant: the booker (needs action, answers requested) and each specialist that has an
-	address (accepted, no answer). `specialists` are `(name, email)`. An address is listed once."""
+def attendee_list(booker_name, booker_email, resources):
+	"""One ATTENDEE per participant: the booker (needs action, answers requested) and each resource that has an
+	address (accepted, no answer). `resources` are `(name, email)`. An address is listed once."""
 	people = [Attendee(email=booker_email, name=clean_line(booker_name), partstat="NEEDS-ACTION", rsvp=True)]
 	seen = {booker_email.lower()}
-	for name, email in specialists:
+	for name, email in resources:
 		if email and email.lower() not in seen:
 			seen.add(email.lower())
 			people.append(Attendee(email=email, name=clean_line(name), partstat="ACCEPTED", rsvp=False))
