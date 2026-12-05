@@ -54,6 +54,8 @@ MSG_CAP = "The longest rental and the buffers together must fit in {days} days."
 MSG_END_REQUIRED = "Choose the end of the rental."
 MSG_END_FOR_APPOINTMENT = "This service has a fixed duration: there is no end to choose."
 MSG_ITEM_USED = "The item {item} already has the booking offer {offer}."
+MSG_ITEM_REQUIRED = "A rental offer needs an Item: choose the Item that is rented out."
+MSG_ITEM_STOCK = "The item {item} is kept in stock: a rental item must be a non-stock item."
 MSG_MODE_LOCKED = "The booking mode cannot be changed while the service has open bookings."
 BY_END = {
 	"start": {"gap": MSG_NO_START, "step": MSG_START_STEP, "bad": MSG_BAD_START},
