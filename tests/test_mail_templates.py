@@ -292,3 +292,29 @@ def test_every_shipped_template_names_its_values_in_a_comment_that_is_not_render
 		"{#" not in sample_mail("confirmation", "en")[1]
 		and "Values of this mail" not in sample_mail("reminder")[1]
 	)
+
+
+def test_a_failed_template_leaves_no_message_for_the_guest_and_the_log_names_the_document(
+	frappe, monkeypatch
+):
+	"""`frappe.render_template` throws: the message (the template source and a traceback) would go back to the guest in
+	the JSON answer of the booking page. The sender removes it and writes the Error Log row with the Booking name."""
+	from foss_booking.notify import send
+
+	frappe.local.message_log = []
+	logged = []
+
+	def throwing(source, context):
+		if "nope" in source:
+			frappe.local.message_log.append({"message": "<pre>template source and traceback</pre>"})
+			raise frappe.ValidationError("Jinja Template Error")
+		return render_template(source, context)
+
+	monkeypatch.setattr(frappe, "render_template", throwing, raising=False)
+	monkeypatch.setattr(frappe, "clear_last_message", lambda: frappe.local.message_log.pop(), raising=False)
+	monkeypatch.setattr(frappe, "log_error", lambda **kwargs: logged.append(kwargs), raising=False)
+	monkeypatch.setattr(send, "_template", lambda kind, language: ("Mine", "<p>{{ manage_link.nope() }}</p>"))
+	subject, html = send.render("confirmation", "en", sample_context("confirmation", "en"), "BKG-1")
+	assert subject == TEXTS["en"]["confirmation"][0] and "Manage booking" in html
+	assert frappe.local.message_log == []
+	assert len(logged) == 1 and "Booking: confirmation (en) BKG-1" in logged[0]["message"]

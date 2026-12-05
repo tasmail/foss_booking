@@ -197,6 +197,38 @@ def scenario_zm():
 			and "<img src=x" not in hostile["html"].replace("&lt;img src=x", "")
 			and hostile["html"].count("<table") == hostile["html"].count("</table>"),
 		)
+		# an edited template that fails to render: the guest's booking still mails the shipped text, the guest's answer
+		# carries no message (the template source and a traceback), and the Error Log row names the booking
+		broken = _edit_template("Booking: confirmation (uk)", response_html="<p>{{ manage_link.nope() }}</p>")
+		try:
+			frappe.local.message_log = []
+			frappe.set_user("Guest")
+			try:
+				failed = service.book(
+					N["single"], local_slot(12, 14), booker("m3d5", language="uk"), resource=N["anna"]
+				)
+				leftover = list(frappe.local.message_log)
+			finally:
+				frappe.set_user("Administrator")
+			sent = next(
+				m for m in read_mails(failed["name"]) if m["to"] == [f"{PREFIX.lower()}-m3d5@example.com"]
+			)
+			R.check(
+				"zm a broken edited template: the shipped mail goes out, no message reaches the guest, the log names the booking",
+				sent["subject"] == templates.default_template("confirmation", "uk")[0]
+				and not leftover
+				and not frappe.db.get_value("Booking", failed["name"], "mail_failed")
+				and frappe.db.exists(
+					"Error Log",
+					{
+						"method": "Booking: e-mail template failed, the shipped text was sent",
+						"error": ["like", f"%{failed['name']}%"],
+					},
+				),
+				leftover,
+			)
+		finally:
+			_edit_template("Booking: confirmation (uk)", **broken)
 		# the data request mail (export link): the same wrapper, in Russian, one button, no booking summary
 		before = queue_count()
 		name = send.send_data_link("ZZ-M3D-REQ", who["email"], "export_link", "Anna", "nonce123", "ru")

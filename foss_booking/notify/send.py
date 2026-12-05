@@ -139,13 +139,15 @@ def _template(kind, language):
 	return doc.subject, body
 
 
-def render(kind, language, context):
-	"""`(subject, html)` of a kind rendered with `context` (`templates.context`)."""
+def render(kind, language, context, reference=""):
+	"""`(subject, html)` of a kind rendered with `context` (`templates.context`); `reference` names the document of the
+	mail in the Error Log row of a template that failed to render."""
 
 	def log(error):
+		frappe.clear_last_message()  # render_template put the template and a traceback into the response messages
 		frappe.log_error(
 			title="Booking: e-mail template failed, the shipped text was sent",
-			message=f"{templates.template_name(kind, language)}\n{error!r}",
+			message=f"{templates.template_name(kind, language)} {reference}\n{error!r}",
 		)
 
 	return templates.render_mail(
@@ -297,7 +299,7 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 		policy=wording.policy_line(lang, event.cancel_cutoff_hours, event.reschedule_cutoff_hours),
 		desk_link=f"{frappe.utils.get_url().rstrip('/')}/app/booking/{doc.name}",
 	)
-	subject, html = render(kind, lang, context)
+	subject, html = render(kind, lang, context, doc.name)
 	plain = templates.plain_summary(subject, summary)
 	ics = _calendar_file(doc, settings, kind, audience, people, values, plain, lang, links, start, end)
 	reply_to = content.mail_reply_to(audience, event.contact_email, settings.contact_email)
@@ -348,7 +350,7 @@ def send_data_link(request, address, kind, booker_name, nonce, language):
 	route = (settings.public_route or "book").strip("/")
 	link = content.build_data_link(frappe.utils.get_url(), route, kind, nonce)
 	values = content.text_values(booker_name, "", "", "", "", business_name(settings), data_link=link)
-	subject, html = render(kind, chain[0], templates.context(kind, values))
+	subject, html = render(kind, chain[0], templates.context(kind, values), request)
 	row = _queue(
 		address,
 		kind,
@@ -373,7 +375,7 @@ def send_bookings_link(booking, address, booker_name, nonce, language):
 	route = (settings.public_route or "book").strip("/")
 	link = content.build_bookings_link(frappe.utils.get_url(), route, nonce)
 	values = content.text_values(booker_name, "", "", "", "", business_name(settings), manage_link=link)
-	subject, html = render("manage_link", chain[0], templates.context("manage_link", values))
+	subject, html = render("manage_link", chain[0], templates.context("manage_link", values), booking)
 	row = _queue(
 		address,
 		"manage_link",
