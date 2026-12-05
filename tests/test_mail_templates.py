@@ -254,3 +254,16 @@ def test_the_footer_of_the_pages_falls_back_to_the_default_language():
 	assert content.pick_footer(texts, "uk", "en") == "Графік роботи"
 	assert content.pick_footer(texts, "ru", "en") == "Open daily"
 	assert content.pick_footer({}, "en", "en") == ""
+
+
+def test_the_address_of_the_main_button_is_also_text_for_the_plain_part():
+	"""Frappe derives the text part from the HTML and keeps only the words of a link: the address is shown as text."""
+	for kind, variable in (
+		("confirm_link", "confirm_link"),
+		("confirmation", "manage_link"),
+		("export_link", "data_link"),
+	):
+		_subject, html = sample_mail(kind, "uk")
+		link = sample_context(kind, "uk")[variable].replace("&", "&amp;")
+		assert f"Якщо кнопка не працює, відкрийте цю адресу: {link}</p>" in html, kind
+	assert mail("cancelled").html.count('text-muted">If the button') == 0

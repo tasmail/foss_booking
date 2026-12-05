@@ -26,6 +26,7 @@ else none (the sender is the default outgoing Email Account).
 import hashlib
 import inspect
 from datetime import datetime, timezone
+from html import escape
 
 import frappe
 
@@ -145,7 +146,7 @@ def _queue(recipient, kind, subject, html, reference, reply_to, ics, live_link):
 		attachments=attachments,
 		reference_doctype=reference[0],
 		reference_name=reference[1],
-		header=[subject, templates.indicator(kind)],
+		header=[escape(subject), templates.indicator(kind)],  # Frappe puts the title into the HTML as it is
 		add_unsubscribe_link=0,
 		now=False,
 		**extra,

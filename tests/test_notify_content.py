@@ -420,6 +420,7 @@ def test_only_the_sender_renders_jinja_and_only_through_the_escaping_renderer():
 			assert "import jinja" not in code, path.name
 	send = (NOTIFY / "send.py").read_text(encoding="utf-8")
 	assert send.count("frappe.render_template") == 1 and "templates.render_mail(" in send
+	assert "header=[escape(subject)," in send  # the header title of the wrapper is not escaped by Frappe
 	assert "get_email_template(" not in send and 'frappe.get_cached_doc("Email Template"' in send
 
 

@@ -7,6 +7,7 @@ from foss_booking.engine.tz import UTC, resolve_zone
 
 STRINGS = {
 	"uk": {
+		"open_address": "Якщо кнопка не працює, відкрийте цю адресу:",
 		"button": {
 			"confirm": "Підтвердити адресу",
 			"manage": "Керувати записом",
@@ -59,6 +60,7 @@ STRINGS = {
 		"weekdays": ["понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота", "неділя"],
 	},
 	"ru": {
+		"open_address": "Если кнопка не работает, откройте этот адрес:",
 		"button": {
 			"confirm": "Подтвердить адрес",
 			"manage": "Управлять записью",
@@ -111,6 +113,7 @@ STRINGS = {
 		"weekdays": ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"],
 	},
 	"en": {
+		"open_address": "If the button does not work, open this address:",
 		"button": {
 			"confirm": "Confirm e-mail address",
 			"manage": "Manage booking",

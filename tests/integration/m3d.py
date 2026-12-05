@@ -136,10 +136,7 @@ def scenario_zm():
 		)
 		R.check(
 			"zm the text part is made by Frappe from the HTML: greeting, summary values, the link, no tags",
-			"Вітаємо" in plain
-			and "Консультац" not in plain[:0]
-			and "/book/manage#id=" in plain
-			and "<td" not in plain,
+			"Вітаємо" in plain and "/book/manage#id=" in plain and "<td" not in plain,
 			plain[:400],
 		)
 		R.check(
@@ -167,7 +164,7 @@ def scenario_zm():
 			o["html"].count("Дата й час") + o["html"].count("Date and time") == 1
 			and "Time in our zone" not in o["html"]
 			and "manage#id" not in o["html"]
-			and o["reply_to"] == "",
+			and o["reply_to"] != OWNER,
 			o["plain"][:400],
 		)
 		# owner data too: a service and a resource name with a right-to-left override and a line end

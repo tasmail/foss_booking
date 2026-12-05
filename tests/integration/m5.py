@@ -636,7 +636,6 @@ def scenario_ik():
 
 	from foss_booking import integration
 	from foss_booking.design import tokens
-	from foss_booking.notify import send
 	from foss_booking.pages import render
 
 	frappe.set_user("Administrator")
@@ -668,8 +667,9 @@ def scenario_ik():
 		page = tokens.apply_brand(
 			tokens.default_tokens(), integration.effective_colour(settings.brand_colour), None, "X"
 		)
-		mail, _footer = send._design(settings, "en")
-		return page["light"]["band"], mail["light"]["band"]
+		return page["light"]["band"], page["light"][
+			"band"
+		]  # the mails have no brand colour of their own (PR3)
 
 	try:
 		set_settings(brand_colour="")

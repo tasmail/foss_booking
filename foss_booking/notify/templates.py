@@ -59,10 +59,12 @@ def indicator(kind):
 	return INDICATOR.get(kind, "blue")
 
 
-def _button(variable, label, primary):
+def _button(variable, label, primary, address=""):
+	"""A button; under the main one its address as text: Frappe's text part keeps the words of a link, not its address."""
 	klass = "btn btn-primary" if primary else "btn"
+	shown = f'<p class="text-muted">{escape(address)} {{{{ {variable} }}}}</p>' if address else ""
 	return (
-		f'{{% if {variable} %}}<p><a class="{klass}" href="{{{{ {variable} }}}}">{escape(label)}</a></p>'
+		f'{{% if {variable} %}}<p><a class="{klass}" href="{{{{ {variable} }}}}">{escape(label)}</a></p>{shown}'
 		"{% endif %}\n"
 	)
 
@@ -70,16 +72,16 @@ def _button(variable, label, primary):
 def buttons(kind, language):
 	"""The Jinja of the buttons of a kind: plain `<a>` links (the standard mail style sheet gives them the button look);
 	a button whose link is empty in the context is left out."""
-	label = words(language)["button"]
+	label, address = words(language)["button"], words(language)["open_address"]
 	if kind == "confirm_link":
-		return _button("confirm_link", label["confirm"], True)
+		return _button("confirm_link", label["confirm"], True, address)
 	if kind == "owner_rental_new":
-		return _button("desk_link", label["desk"], True)
+		return _button("desk_link", label["desk"], True, address)
 	if kind in DATA_KINDS:
-		return _button("data_link", label["export" if kind == "export_link" else "erase"], True)
+		return _button("data_link", label["export" if kind == "export_link" else "erase"], True, address)
 	if kind in MANAGE_KINDS:
 		return (
-			_button("manage_link", label["manage"], True)
+			_button("manage_link", label["manage"], True, address)
 			+ _button("cancel_link", label["cancel"], False)
 			+ _button("reschedule_link", label["reschedule"], False)
 		)
