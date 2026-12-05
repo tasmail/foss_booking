@@ -469,6 +469,22 @@ def scenario_dr():
 def _rental_language(R, demo):
 	unit = "Година"
 	had_unit = bool(frappe.db.exists("UOM", unit))
+	# the owner's own picture with the very bytes of a demo picture: Frappe gives the demo the same address
+	path = frappe.get_app_path("foss_booking", "public", "images", "demo", "crane-50.png")
+	with open(path, "rb") as source:
+		mine = frappe.get_doc(
+			{"doctype": "File", "file_name": "zz-my-crane.png", "content": source.read(), "is_private": 0}
+		).insert(ignore_permissions=True)
+	frappe.db.commit()
+	try:
+		_rental_language_run(R, demo, unit, had_unit, mine)
+	finally:
+		if frappe.db.exists("File", mine.name):
+			frappe.delete_doc("File", mine.name, force=True, ignore_permissions=True, delete_permanently=True)
+		frappe.db.commit()
+
+
+def _rental_language_run(R, demo, unit, had_unit, mine):
 	counts = {d: frappe.db.count(d) for d in _doctypes()}
 	look = _look()
 	traces = _traces(demo, demo.demo_plan("en", frappe.utils.getdate()))
@@ -519,10 +535,24 @@ def _rental_language(R, demo):
 		removed["status"] == "removed"
 		and {d: frappe.db.count(d) for d in _doctypes()} == counts
 		and bool(frappe.db.exists("UOM", unit)) == had_unit
-		and not frappe.db.count("File", {"file_url": ["in", list(urls)]})
-		and not any(os.path.exists(frappe.get_site_path("public", url.lstrip("/"))) for url in urls)
+		and not frappe.db.count("File", {"file_url": ["in", list(urls - {mine.file_url})]})
+		and not any(
+			os.path.exists(frappe.get_site_path("public", url.lstrip("/"))) for url in urls - {mine.file_url}
+		)
 		and not _changed(look, _look()),
 		({d: frappe.db.count(d) for d in _doctypes()}, counts, _changed(look, _look())),
+	)
+	kept = frappe.db.get_value(
+		"File", mine.name, ["file_url", "attached_to_doctype", "attached_to_name"], as_dict=True
+	)
+	R.check(
+		"dr the owner's own File with the bytes of a demo picture survives the removal (row, address, file on disk)",
+		kept
+		and kept.file_url == mine.file_url
+		and not kept.attached_to_doctype
+		and not kept.attached_to_name
+		and os.path.exists(frappe.get_site_path("public", mine.file_url.lstrip("/"))),
+		(kept, mine.file_url, sorted(urls)),
 	)
 	_scan(R, demo, demo.demo_plan("en", frappe.utils.getdate()), scenario="dr", before=traces)
 	if had_unit:
@@ -543,9 +573,13 @@ def _rental_language(R, demo):
 	try:
 		removed = demo.remove_demo()
 		R.check(
-			"dr a unit the demo made stays while a real Item uses it; the real Item stays too, without an error message",
+			"dr a unit the demo made stays with its 1 = 1 Hour conversion while a real Item uses it; the real Item stays too",
 			removed["status"] == "removed"
 			and frappe.db.exists("UOM", unit)
+			and (
+				not (frappe.db.exists("UOM", "Hour") and frappe.db.exists("UOM Category", "Time"))
+				or frappe.db.exists("UOM Conversion Factor", {"from_uom": unit, "to_uom": "Hour"})
+			)
 			and frappe.db.exists("Item", real.name)
 			and not demo.registry()
 			and not frappe.db.count("Item", {"item_code": ["like", "D-DEMO-%"]}),

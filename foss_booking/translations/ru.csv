@@ -597,7 +597,7 @@ Your bookings,Ваши записи
 Ask for a new link,Запросить новую ссылку
 "Create a small demo business with services, resources and sample bookings? It sends no mail.","Создать небольшой демонстрационный бизнес с услугами, ресурсами и образцами записей? Письма не отправляются."
 Create demo data,Создать демонстрационные данные
-"Delete all demo data? The demo bookings, services, resources and rental products are removed and the settings are put back. It is refused while a real booking or order uses them.","Удалить все демонстрационные данные? Демонстрационные записи, услуги, ресурсы и товары для аренды будут удалены, а настройки возвращены. Это отклоняется, пока их использует реальная запись или заказ."
+"Delete all demo data? The demo bookings, services, resources and rental products are removed. It is refused while a real booking or order uses them.","Удалить все демонстрационные данные? Демонстрационные записи, услуги, ресурсы и товары для аренды будут удалены. Это отклоняется, пока их использует реальная запись или заказ."
 Demo data,Демонстрационные данные
 Demo data created.,Демонстрационные данные созданы.
 Demo data removed.,Демонстрационные данные удалены.

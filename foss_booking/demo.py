@@ -20,7 +20,6 @@ MSG_NO_ZONE = "Choose the business time zone in Booking Settings first."  # the 
 MSG_NO_RENTALS = "Demo data created. The rental products were not created: they need the Webshop app, which is not installed on this site."
 MARK = "[foss_booking:demo]"  # the staff note of every demo booking
 REGISTRY = "foss_booking_demo"
-ZONE = "Europe/Kyiv"
 MANAGERS = frozenset({"System Manager", "Booking Manager"})
 RESOURCES = (
 	("olena-kovalenko", "Olena Kovalenko"),
@@ -751,7 +750,7 @@ def _bookings(reg, plan, events, people, questions, zone, now):
 				"name": row["booker"],
 				"email": row["email"],
 				"phone": row["phone"],
-				"time_zone": ZONE,
+				"time_zone": zone,
 				"language": plan["language"],
 				"consent": True,
 			}
@@ -842,6 +841,7 @@ def _remove(reg):
 		cells.delete_cells(names)
 	for name in names:
 		frappe.delete_doc("Booking", name, force=True, ignore_permissions=True, delete_permanently=True)
+	_detach_real_files(reg)
 	for doctype in (
 		"Website Item",
 		"Item Price",
@@ -862,29 +862,64 @@ def _remove(reg):
 		"Price List",
 		"Item Group",
 		"File",
-		"UOM Conversion Factor",
 	):  # after the settings are back: nothing points to them any more
 		for name in reg.get("names", {}).get(doctype, []):
 			if frappe.db.exists(doctype, name):
 				frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
-	# only a unit the demo made, and only while nothing real uses it
-	for name in reg.get("names", {}).get("UOM", []):
-		if frappe.db.exists("UOM", name):
-			_delete_unless_used("UOM", name)
+	_remove_unit(reg)
 	_forget(reg, names)
 	frappe.db.delete("DefaultValue", {"defkey": REGISTRY, "parent": "__global"})
 	frappe.db.commit()
 	return len(names)
 
 
+def _detach_real_files(reg):
+	"""Frappe gives the demo picture the address of an existing File with the same content and attaches the first
+	unattached File with that address to the demo Item: that may be the owner's own File. Deleting the Item would delete
+	it (row and file), so every File attached to a demo Item or Website Item that is older than the demo is detached
+	first and stays as it was."""
+	started = reg.get("started")
+	for doctype in ("Item", "Website Item"):
+		names = reg.get("names", {}).get(doctype)
+		if started and names:
+			frappe.db.set_value(
+				"File",
+				{
+					"attached_to_doctype": doctype,
+					"attached_to_name": ["in", names],
+					"creation": ["<", started],
+				},
+				{"attached_to_doctype": None, "attached_to_name": None, "attached_to_field": None},
+				update_modified=False,
+			)
+
+
+def _remove_unit(reg):
+	"""The time unit the demo made and its 1 = 1 Hour conversion: both go, or both stay when a real record uses the unit
+	by now (it is the site's own then)."""
+	names = reg.get("names", {})
+	frappe.db.savepoint("foss_booking_demo_unit")
+	for name in names.get("UOM Conversion Factor", []):
+		if frappe.db.exists("UOM Conversion Factor", name):
+			frappe.delete_doc(
+				"UOM Conversion Factor", name, force=True, ignore_permissions=True, delete_permanently=True
+			)
+	for name in names.get("UOM", []):
+		if frappe.db.exists("UOM", name) and not _delete_unless_used("UOM", name):
+			frappe.db.rollback(save_point="foss_booking_demo_unit")
+			return
+
+
 def _delete_unless_used(doctype, name):
-	"""Delete a record the demo made unless a real record links to it by now (then it stays, as the site's own)."""
+	"""Delete a record the demo made unless a real record links to it by now; False when it stays."""
 	log = frappe.local.message_log
 	size = len(log)
 	try:
 		frappe.delete_doc(doctype, name, ignore_permissions=True, delete_permanently=True)
 	except frappe.LinkExistsError:  # the expected answer, not a message for the person who removes the demo
 		del log[size:]
+		return False
+	return True
 
 
 def _forget(reg, bookings):

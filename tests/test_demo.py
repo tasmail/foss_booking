@@ -320,7 +320,9 @@ def test_the_demo_writes_no_look_of_the_site_only_an_empty_rental_price_list():
 			assert getattr(call.args[0], "value", None) == "Booking Settings"
 			assert getattr(field, "value", None) == "rental_price_list" or getattr(field, "id", None) == "key"
 		for call in _calls(module, "set_value"):
-			assert getattr(call.args[0], "value", None) == "Booking", ast_dump(call)
+			assert getattr(call.args[0], "value", None) in ("Booking", "File"), ast_dump(
+				call
+			)  # File: detach only
 		source = inspect.getsource(module).replace(
 			inspect.getsource(demo._restore), ""
 		)  # it puts old values back
@@ -437,15 +439,93 @@ def test_an_existing_time_unit_is_used_as_it_is_and_never_registered(frappe, mon
 	assert unit == "Nos" and made == []  # an English site without ERPNext's units
 
 
-def test_the_removal_deletes_the_pictures_and_the_unit_the_demo_made_after_the_items():
+def test_the_removal_detaches_real_files_before_it_deletes_the_items_and_the_unit_last():
 	import inspect
 
 	source = inspect.getsource(demo._remove)
-	assert source.index('"Item",') < source.index('"File",') < source.index('"UOM Conversion Factor",')
-	assert source.index('"UOM Conversion Factor",') < source.index('exists("UOM", name)')
-	assert '_delete_unless_used("UOM", name)' in source
-	unused = inspect.getsource(demo._delete_unless_used)
-	assert "force=True" not in unused and "except frappe.LinkExistsError" in unused
+	assert source.index("_detach_real_files(reg)") < source.index('"Website Item",') < source.index('"File",')
+	assert source.index('"File",') < source.index("_remove_unit(reg)")
+
+
+class _UnitDb:
+	"""Just enough of `frappe.db` for the unit removal: rows by doctype, a savepoint that can be rolled back."""
+
+	def __init__(self, rows):
+		self.rows, self.saved, self.log = rows, None, []
+
+	def exists(self, doctype, name=None):
+		return name in self.rows.get(doctype, set())
+
+	def savepoint(self, name):
+		self.saved = (name, {k: set(v) for k, v in self.rows.items()})
+
+	def rollback(self, save_point=None):
+		assert save_point == self.saved[0]
+		self.rows = self.saved[1]
+		self.log.append("rollback")
+
+
+def _unit_removal(frappe, monkeypatch, used):
+	db = _UnitDb({"UOM": {"Година"}, "UOM Conversion Factor": {"MAT-UOM-CNV-1"}})
+	monkeypatch.setattr(frappe, "db", db)
+	monkeypatch.setattr(frappe, "LinkExistsError", type("LinkExistsError", (Exception,), {}), raising=False)
+	monkeypatch.setattr(frappe, "local", type("Local", (), {"message_log": []})())
+
+	def delete_doc(doctype, name, **kwargs):
+		if doctype == "UOM" and used:
+			frappe.local.message_log.append("linked")
+			raise frappe.LinkExistsError(name)
+		assert doctype == "UOM Conversion Factor" or kwargs.get("force") is not True  # the unit: never forced
+		db.rows[doctype].discard(name)
+
+	monkeypatch.setattr(frappe, "delete_doc", delete_doc, raising=False)
+	demo._remove_unit({"names": {"UOM": ["Година"], "UOM Conversion Factor": ["MAT-UOM-CNV-1"]}})
+	return db
+
+
+def test_an_unused_unit_the_demo_made_goes_with_its_conversion(frappe, monkeypatch):
+	db = _unit_removal(frappe, monkeypatch, used=False)
+	assert db.rows == {"UOM": set(), "UOM Conversion Factor": set()} and db.log == []
+
+
+def test_a_unit_a_real_record_uses_stays_with_its_conversion_and_without_a_message(frappe, monkeypatch):
+	db = _unit_removal(frappe, monkeypatch, used=True)
+	assert db.rows == {"UOM": {"Година"}, "UOM Conversion Factor": {"MAT-UOM-CNV-1"}} and db.log == [
+		"rollback"
+	]
+	assert frappe.local.message_log == []
+
+
+def test_a_real_file_attached_to_a_demo_item_is_detached_before_the_item_goes(frappe, monkeypatch):
+	calls = []
+
+	class Db:
+		def set_value(self, doctype, filters, values, update_modified=True):
+			calls.append((doctype, filters, values, update_modified))
+
+	monkeypatch.setattr(frappe, "db", Db())
+	reg = {
+		"started": "2026-12-05 10:00:00",
+		"names": {"Item": ["DEMO-CRANE-50"], "Website Item": ["WEB-ITM-1"]},
+	}
+	demo._detach_real_files(reg)
+	empty = {"attached_to_doctype": None, "attached_to_name": None, "attached_to_field": None}
+	assert calls == [
+		(
+			"File",
+			{
+				"attached_to_doctype": d,
+				"attached_to_name": ["in", [n]],
+				"creation": ["<", "2026-12-05 10:00:00"],
+			},
+			empty,
+			False,
+		)
+		for d, n in (("Item", "DEMO-CRANE-50"), ("Website Item", "WEB-ITM-1"))
+	]
+	calls.clear()
+	demo._detach_real_files({"names": {"Item": ["X"]}})  # no start time (nothing made): nothing touched
+	assert calls == []
 
 
 def test_every_crane_has_its_own_flat_picture_and_a_bigger_crane_has_a_longer_boom():

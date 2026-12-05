@@ -104,7 +104,7 @@ function create_demo(force) {
 
 function remove_demo() {
 	frappe.confirm(
-		__("Delete all demo data? The demo bookings, services, resources and rental products are removed and the settings are put back. It is refused while a real booking or order uses them."),
+		__("Delete all demo data? The demo bookings, services, resources and rental products are removed. It is refused while a real booking or order uses them."),
 		() => {
 			frappe.call({
 				method: "foss_booking.demo.remove_demo_data",
