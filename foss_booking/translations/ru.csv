@@ -2,19 +2,19 @@ Online Booking,Онлайн-запись
 Public booking is on,Публичная запись включена
 "While this is off, no public booking page is open.","Пока выключено, ни одна публичная страница записи не открыта."
 Booking Manager,Менеджер записи
-Booking Resource,Мастер или техника
+Booking Resource,Ресурс
 0 = keep.,0 = хранить.
 0 = no limit.,0 = без ограничения.
 0 = use the value of the service.,0 = значение услуги.
 A booking must end after it starts.,Запись должна заканчиваться после начала.
-A collective service needs at least two resources.,Коллективной услуге нужно не менее двух мастеров или единиц техники.
+A collective service needs at least two resources.,Коллективной услуге нужно не менее двух ресурсов.
 A multiple of 5 minutes.,Кратно 5 минутам.
 "A reminder must be a positive number of minutes before the start, and each one only once.","Напоминание — это положительное число минут до начала, каждое только один раз."
 A time off must end after it starts.,Выходной должен заканчиваться после начала.
 Access token,Токен доступа
 Account e-mail,Почта учётной записи
 Active,Активен
-Add at least one resource before the service is published.,"Добавьте хотя бы одного мастера или единицу техники, прежде чем публиковать услугу."
+Add at least one resource before the service is published.,"Добавьте хотя бы один ресурс, прежде чем публиковать услугу."
 Address or details,Адрес или подробности
 Address part (slug),Часть адреса (slug)
 All day,Весь день
@@ -36,7 +36,7 @@ Booker time zone,Часовой пояс клиента
 Booking,Запись
 Booking horizon (days),Горизонт записи (дней)
 Bookings per e-mail per day,Записей на одну почту в сутки
-Bookings per resource per day; 0 = no limit.,Записей на мастера или единицу техники в сутки; 0 = без ограничения.
+Bookings per resource per day; 0 = no limit.,Записей на ресурс в сутки; 0 = без ограничения.
 Buffer after (minutes),Буфер после (минут)
 Buffer before (minutes),Буфер до (минут)
 Buffers may overlap time off,Буферы могут пересекать выходные
@@ -56,8 +56,8 @@ Cancelled,Отменено
 Cancelled by,Отменил
 Cell start (UTC),Начало ячейки (UTC)
 Check,Флажок
-Choose a schedule for the resource.,Выберите расписание для мастера или техники.
-Choose a resource.,Выберите мастера или технику.
+Choose a schedule for the resource.,Выберите расписание для ресурса.
+Choose a resource.,Выберите ресурс.
 Choose at least one language.,Выберите хотя бы один язык.
 Choose the business time zone before the public pages are opened.,"Выберите часовой пояс бизнеса, прежде чем открывать публичные страницы."
 Choose the business time zone first.,Сначала выберите часовой пояс бизнеса.
@@ -126,7 +126,7 @@ Failed,Неудачно
 Feed address,Адрес ленты
 Fetched at,Получено
 Field,Поле
-For a collective service: every resource of the booking.,Для коллективной услуги: все мастера и техника записи.
+For a collective service: every resource of the booking.,Для коллективной услуги: все ресурсы записи.
 "For example https://example.com, without a path.","Например https://example.com, без пути."
 Friday,Пятница
 From,С
@@ -134,13 +134,13 @@ Full prepay,Полная предоплата
 General,Общие
 Google,Google
 Help text,Подсказка
-Hide the resource,Скрыть мастера или технику
+Hide the resource,Скрыть ресурс
 Hold expires at,Удержание действует до
 Hold of an unpaid booking (minutes),Удержание неоплаченной записи (минут)
 ICS feed,Лента ICS
 ICS only,Только ICS
 Identity,Идентификация
-In a collective service every resource must have one seat per slot; {resource} has {seats}.,В коллективной услуге у каждого мастера или единицы техники должно быть одно место на слот; у {resource} их {seats}.
+In a collective service every resource must have one seat per slot; {resource} has {seats}.,В коллективной услуге у каждого ресурса должно быть одно место на слот; у {resource} их {seats}.
 In person,Лично
 In the time zone of the schedule.,В часовом поясе расписания.
 Integration request,Запрос интеграции
@@ -174,7 +174,7 @@ No-show,Не явился
 Nonce hash,Хеш одноразового кода
 None,Нет
 Notifications,Уведомления
-Notify the resource,Уведомлять мастера или технику
+Notify the resource,Уведомлять ресурс
 "One option per line, for the answer type Select.","Один вариант на строку, для типа ответа «Выбор»."
 Only a Booking Manager can preview slots.,Просматривать слоты может только менеджер записи.
 Open bookings per e-mail,Открытых записей на одну почту
@@ -219,10 +219,10 @@ Replies to the booking e-mails go here.,Ответы на письма о зап
 Required,Обязательно
 Reschedule up to (hours before the start),Перенос за (часов до начала)
 Rescheduled from,Перенесено с
-Resource,Мастер или техника
+Resource,Ресурс
 Retention applies to paid bookings,Срок хранения действует и для оплаченных записей
 Round robin,По очереди
-Round robin gives the booking to the least recently booked free resource; collective needs all of them free at once.,"«По очереди» отдаёт запись свободному мастеру или технике, которых записывали давнее всех; «Коллективно» требует, чтобы все были свободны одновременно."
+Round robin gives the booking to the least recently booked free resource; collective needs all of them free at once.,"«По очереди» отдаёт запись свободному ресурсу, который записывали давнее всех; «Коллективно» требует, чтобы все были свободны одновременно."
 Route,Маршрут
 Running,Выполняется
 Safety,Безопасность
@@ -243,7 +243,7 @@ Sites that may embed the booking page,"Сайты, которые могут в�
 Slot step (minutes),Шаг слотов (минут)
 Small Text,Короткий текст
 Source,Источник
-Resources,Мастера или техника
+Resources,Ресурсы
 Staff,Сотрудник
 Start (UTC),Начало (UTC)
 Start (wall clock),Начало (местное время)
@@ -325,7 +325,7 @@ Booking Email Text,Текст письма записи
 Booking Embed Origin,Сайт для встраивания
 Booking Offer,Услуга записи
 Booking Offer Question,Вопрос услуги
-Booking Offer Resource,Мастер или техника услуги
+Booking Offer Resource,Ресурс услуги
 Booking External Event,Внешнее событие записи
 Booking Offered Language,Доступный язык записи
 Booking Question,Вопрос записи
@@ -335,9 +335,9 @@ Booking Schedule Override,Другие часы даты
 Booking Schedule Window,Окно расписания
 Booking Settings,Настройки записи
 Booking Slot Cell,Ячейка слота
-Booking Resource Connection,Подключение календаря мастера или техники
+Booking Resource Connection,Подключение календаря ресурса
 Booking Resource Row,Участник записи
-Booking Time Off,Выходной мастера или техники
+Booking Time Off,Выходной ресурса
 Booking Translation,Перевод записи
 Enter the public address.,Введите публичный адрес.
 The address part cannot be changed after the first save.,Часть адреса нельзя изменить после первого сохранения.
@@ -383,7 +383,7 @@ Enter a valid phone number.,Введите действительный номе
 Enter a valid date and time.,Введите действительную дату и время.
 The answers are not valid.,Ответы недействительны.
 This service does not exist.,Такой услуги не существует.
-"A booking is changed with the buttons Approve, Reschedule booking, Cancel booking, Mark as completed and Mark as no-show; its status, time, resource and seat cannot be edited.","Запись изменяют кнопками «Подтвердить», «Перенести запись», «Отменить запись», «Отметить выполненной» и «Отметить неявку»; её статус, время, мастера или технику и место редактировать нельзя."
+"A booking is changed with the buttons Approve, Reschedule booking, Cancel booking, Mark as completed and Mark as no-show; its status, time, resource and seat cannot be edited.","Запись изменяют кнопками «Подтвердить», «Перенести запись», «Отменить запись», «Отметить выполненной» и «Отметить неявку»; её статус, время, ресурс и место редактировать нельзя."
 E-mail not sent,Письмо не отправлено
 An e-mail of this booking could not be queued; the booking itself is valid.,Письмо этой записи не удалось поставить в очередь; сама запись действительна.
 Created (UTC),Создано (UTC)
@@ -442,7 +442,7 @@ Booking confirmation,Подтверждение записи
 Bookings,Записи
 Bookings by Period,Записи по периодам
 Bookings by Service,Записи по услугам
-Bookings by Resource,Записи по мастерам и технике
+Bookings by Resource,Записи по ресурсам
 Bookings per Day,Записи по дням
 Bookings today,Записи на сегодня
 Brand colour,Цвет бренда
@@ -463,7 +463,7 @@ Late payment,Поздняя оплата
 Lead time (days),Заблаговременность (дней)
 Less than 1 day,Меньше 1 дня
 Load (%),Загрузка (%)
-Load by Resource,Загрузка мастеров и техники
+Load by Resource,Загрузка ресурсов
 Logo,Логотип
 Median (days),Медиана (дней)
 Needs Attention,Требует внимания
@@ -566,7 +566,7 @@ Waiting for confirmation,Ожидает подтверждения
 Waiting for payment,Ожидает оплаты
 We also sent this link to your e-mail.,Мы также отправили эту ссылку на вашу почту.
 "We sent a message to your address. Open it and confirm the booking within {0} minutes, or the time will be released.","Мы отправили письмо на ваш адрес. Откройте его и подтвердите запись в течение {0} мин, иначе время будет освобождено."
-With: {0},Мастера или техника: {0}
+With: {0},Ресурсы: {0}
 "Yes, cancel the booking","Да, отменить запись"
 You can ask for a copy of your data or ask us to delete it. We will send a message with a link to your e-mail address.,Вы можете попросить копию ваших данных или их удаление. Мы отправим письмо со ссылкой на ваш адрес эл. почты.
 Your booking,Ваша запись
@@ -605,9 +605,9 @@ These buttons work on this page only. Open a booking now: the page cannot be sho
 You have no open bookings.,У вас нет действующих записей.
 Your bookings,Ваши записи
 Ask for a new link,Запросить новую ссылку
-"Create a small demo business with services, resources and sample bookings? It sends no mail.","Создать небольшой демонстрационный бизнес с услугами, мастерами или техникой и образцами записей? Письма не отправляются."
+"Create a small demo business with services, resources and sample bookings? It sends no mail.","Создать небольшой демонстрационный бизнес с услугами, ресурсами и образцами записей? Письма не отправляются."
 Create demo data,Создать демонстрационные данные
-"Delete all demo data? The demo bookings, services, resources and rental products are removed and the settings are put back. It is refused while a real booking or order uses them.","Удалить все демонстрационные данные? Демонстрационные записи, услуги, мастера или техника и товары для аренды будут удалены, а настройки возвращены. Это отклоняется, пока их использует реальная запись или заказ."
+"Delete all demo data? The demo bookings, services, resources and rental products are removed and the settings are put back. It is refused while a real booking or order uses them.","Удалить все демонстрационные данные? Демонстрационные записи, услуги, ресурсы и товары для аренды будут удалены, а настройки возвращены. Это отклоняется, пока их использует реальная запись или заказ."
 Demo data,Демонстрационные данные
 Demo data created.,Демонстрационные данные созданы.
 Demo data removed.,Демонстрационные данные удалены.
@@ -622,8 +622,8 @@ Available (min),Доступно (мин)
 Booked (min),Занято (мин)
 Free (min),Свободно (мин)
 Duration (min),Длительность (мин)
-"A service, a resource or a schedule named {name} already exists. The demo data was not created.","Услуга, мастер или техника или расписание с названием {name} уже существует. Демо-данные не созданы."
-"Real bookings or orders use the demo services, resources or rental products. The demo data was not removed.","Реальные записи или заказы используют демо-услуги, мастеров или технику или товары для аренды. Демо-данные не удалены."
+"A service, a resource or a schedule named {name} already exists. The demo data was not created.","Услуга, ресурс или расписание с названием {name} уже существует. Демо-данные не созданы."
+"Real bookings or orders use the demo services, resources or rental products. The demo data was not removed.","Реальные записи или заказы используют демо-услуги, ресурсы или товары для аренды. Демо-данные не удалены."
 The confirmation was not understood.,Подтверждение не распознано.
 "This site already has real bookings. Creating the demo data on a live site overwrites the public settings (business name, brand colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until you remove it. When ERPNext and Webshop are installed, it also publishes three rental services and three shop products with prices. The real bookings stay as they are. Create it anyway?","На этом сайте уже есть реальные записи. Создание демо-данных на рабочем сайте перезаписывает публичные настройки (название бизнеса, цвет бренда, текст согласия, подвал, контактную почту, язык по умолчанию) и публикует три услуги, доступные для записи, пока вы их не удалите. Если установлены ERPNext и Webshop, также публикуются три услуги аренды и три товара в магазине с ценами. Реальные записи не меняются. Всё равно создать?"
 The number the customer sees on the booking page and in the mails.,"Номер, который клиент видит на странице записи и в письмах."
@@ -649,7 +649,7 @@ Maximum hours must not be below the minimum.,Максимум часов не м
 Appointment,Запись на приём
 Booking mode,Тип записи
 Rental,Аренда
-A rental cannot be assigned to all resources at once.,Аренду нельзя назначить всей технике одновременно.
+A rental cannot be assigned to all resources at once.,Аренду нельзя назначить всем ресурсам одновременно.
 The longest rental and the buffers together must fit in {days} days.,Самая долгая аренда вместе с буферами должна укладываться в {days} дн.
 Choose the end of the rental.,Выберите конец аренды.
 This service has a fixed duration: there is no end to choose.,У этой услуги фиксированная длительность: конец выбирать не нужно.

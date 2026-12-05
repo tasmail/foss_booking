@@ -34,8 +34,8 @@ STRINGS = {
 		},
 		"label": {
 			"service": "Послуга",
-			"resource": "Майстер або техніка",
-			"resources": "Майстри або техніка",
+			"resource": "Ресурс",
+			"resources": "Ресурси",
 			"machine": "Техніка",
 			"when": "Дата й час",
 			"when_business": "Час у нашому поясі",
@@ -111,8 +111,8 @@ STRINGS = {
 		},
 		"label": {
 			"service": "Услуга",
-			"resource": "Мастер или техника",
-			"resources": "Мастера или техника",
+			"resource": "Ресурс",
+			"resources": "Ресурсы",
 			"machine": "Техника",
 			"when": "Дата и время",
 			"when_business": "Время в нашем поясе",

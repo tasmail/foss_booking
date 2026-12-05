@@ -53,8 +53,8 @@ RECORDS = (
 # the label lines of the default mail texts, with the placeholder under its new name (the old name keeps working)
 LABELS = (
 	(re.compile(r"Specialist: \{\{[ \t]*specialist[ \t]*\}\}"), "Resource: {{ resource }}"),
-	(re.compile(r"Специалист: \{\{[ \t]*specialist[ \t]*\}\}"), "Мастер или техника: {{ resource }}"),
-	(re.compile(r"Спеціаліст: \{\{[ \t]*specialist[ \t]*\}\}"), "Майстер або техніка: {{ resource }}"),
+	(re.compile(r"Специалист: \{\{[ \t]*specialist[ \t]*\}\}"), "Ресурс: {{ resource }}"),
+	(re.compile(r"Спеціаліст: \{\{[ \t]*specialist[ \t]*\}\}"), "Ресурс: {{ resource }}"),
 )
 REGISTRY = "foss_booking_demo"
 

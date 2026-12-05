@@ -223,8 +223,8 @@ def test_only_a_range_past_the_midnight_shows_the_date_of_its_end():
 def test_a_rental_names_its_unit_a_machine_everywhere_and_an_appointment_a_resource():
 	for language, word, old in (
 		("en", "Machine:", "Resource:"),
-		("uk", "Техніка:", "Майстер або техніка:"),
-		("ru", "Техника:", "Мастер или техника:"),
+		("uk", "Техніка:", "Ресурс:"),
+		("ru", "Техника:", "Ресурс:"),
 	):
 		rental = mail("rental_received", language, rental=True)
 		assert word in rental.text and old not in rental.text
