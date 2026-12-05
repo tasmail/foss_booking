@@ -245,7 +245,6 @@ KEYS = (
 	"terms_url",
 	"privacy_url",
 	"email_confirmation_hold_minutes",
-	"footer_text_en",
 )
 
 
@@ -1732,7 +1731,6 @@ def scenario_pg():
 	set_settings(
 		business_name=XSS[0],
 		consent_text=XSS[1],
-		footer_text_en=XSS[2],
 		terms_url="javascript:alert(1)",
 		privacy_url="https://example.com/p?a=1&b=<x>",
 	)
@@ -1858,7 +1856,6 @@ def scenario_pg():
 	frappe.clear_cache(doctype="Booking Resource")
 	set_settings(
 		business_name="ZZ Salon",
-		footer_text_en="",
 		terms_url="https://example.com/terms",
 		privacy_url="https://example.com/privacy",
 	)

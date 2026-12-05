@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import frappe
-from common import count, local_slot
+from common import count, local_slot, summary
 
 R = None
 N = None
@@ -63,8 +63,7 @@ def scenario_da():
 		frappe.db.commit()
 	demo_rows = {d: frappe.db.count(d) for d in _doctypes()}
 	keep = {
-		k: frappe.db.get_single_value("Booking Settings", k)
-		for k in ("business_name", "brand_colour", "footer_text_uk", "rental_price_list")
+		k: frappe.db.get_single_value("Booking Settings", k) for k in ("business_name", "rental_price_list")
 	}
 	mails = count("Email Queue")
 	refused = demo.create_demo(prefix="d-")
@@ -630,63 +629,18 @@ def scenario_sr():
 
 
 def scenario_ik():
-	"""The kit hooks: the colour default of the mails (explicit wins, kit fills an empty one, a broken kit changes
-	nothing; the pages take the site theme since PR2), the entry for the kit's sitemap, and the website cache that is
-	cleared when the link changes."""
+	"""The kit hook: the entry for the kit's sitemap and `llms.txt`, and the website cache that is cleared when the link
+	changes (the colour hook is gone with PR2: the pages take the site theme, the mails and print the standard look)."""
 	from common import set_settings
 
 	from foss_booking import integration
-	from foss_booking.design import tokens
-	from foss_booking.notify import send
 
 	frappe.set_user("Administrator")
-	keep = frappe.db.get_single_value("Booking Settings", "brand_colour")
 	was = {
 		k: frappe.db.get_single_value("Booking Settings", k)
 		for k in ("enabled", "public_route", "allow_indexing")
 	}
-	real_hooks, real_attr = frappe.get_hooks, frappe.get_attr
-
-	def with_kit(colour, broken=False):
-		def hooks(name=None, *args, **kwargs):
-			if name == integration.HOOK:
-				return ["kit.colour"]
-			return real_hooks(name, *args, **kwargs)
-
-		def attr(path):
-			if path == "kit.colour":
-				if broken:
-					raise RuntimeError("no kit settings")
-				return lambda: colour
-			return real_attr(path)
-
-		frappe.get_hooks, frappe.get_attr = hooks, attr
-
-	def brand():
-		frappe.clear_cache(doctype="Booking Settings")
-		settings = frappe.get_cached_doc("Booking Settings")
-		page = tokens.apply_brand(
-			tokens.default_tokens(), integration.effective_colour(settings.brand_colour), None, "X"
-		)
-		mail, _footer = send._design(settings, "en")
-		return page["light"]["band"], mail["light"]["band"]
-
-	try:
-		set_settings(brand_colour="")
-		R.check("ik no kit: the app's own brand", brand() == (tokens.default_tokens()["light"]["band"],) * 2)
-		with_kit("#0a7d5a")
-		R.check(
-			"ik the kit colour fills an empty brand colour (pages and mails)", brand() == ("#0a7d5a",) * 2
-		)
-		set_settings(brand_colour="#b4621f")
-		R.check("ik an explicit colour wins over the kit", brand() == ("#b4621f",) * 2)
-		set_settings(brand_colour="")
-		with_kit(None, broken=True)
-		R.check("ik a broken kit changes nothing", brand() == (tokens.default_tokens()["light"]["band"],) * 2)
-	finally:
-		frappe.get_hooks, frappe.get_attr = real_hooks, real_attr
-		set_settings(brand_colour=keep or "")
-
+	R.check("ik the colour hook of the kit is no longer read", not hasattr(integration, "effective_colour"))
 	set_settings(enabled=0)
 	R.check("ik the menu entry is none while booking is off", integration.kit_contribution("en") is None)
 	set_settings(enabled=1, public_route="book", allow_indexing=1)
@@ -1462,13 +1416,13 @@ def scenario_rm():
 			"rm the customer gets 'request received' with From and Until, nothing promised and no price",
 			len(customer) == 1
 			and "rental request is received" in customer[0]["subject"]
-			and "From:" in customer[0]["plain"]
-			and "Until:" in customer[0]["plain"]
-			and "3 d 5 h" in customer[0]["plain"]
+			and "From" in summary(customer[0])
+			and "Until" in summary(customer[0])
+			and summary(customer[0]).get("Duration") == "3 d 5 h"
 			and "nothing is confirmed" in customer[0]["plain"].lower()
-			and "Machine:" in customer[0]["plain"]
-			and "Resource" not in customer[0]["plain"]
-			and "Total" not in customer[0]["plain"]
+			and "Machine" in summary(customer[0])
+			and "Resource" not in summary(customer[0])
+			and "Total (without VAT)" not in summary(customer[0])
 			and "VAT" not in customer[0]["plain"]
 			and "Reschedule" not in customer[0]["plain"],
 			[m["subject"] for m in got],
@@ -1477,9 +1431,9 @@ def scenario_rm():
 			"rm the owner gets 'new rental request' with From, Until, the billed hours, the total without VAT and a Desk link",
 			len(owner) == 1
 			and "New rental request" in owner[0]["subject"]
-			and "Billed hours: 77" in owner[0]["plain"]
-			and "Total (without VAT)" in owner[0]["plain"]
-			and f"/app/booking/{first['name']}" in owner[0]["plain"]
+			and summary(owner[0]).get("Billed hours") == "77"
+			and "Total (without VAT)" in summary(owner[0])
+			and f"/app/booking/{first['name']}" in owner[0]["html"]
 			and owner[0]["ics"] is not None
 			and owner[0]["ics"].end == end
 			and "STATUS:TENTATIVE" in owner[0]["ics_text"],
@@ -1506,16 +1460,16 @@ def scenario_rm():
 		R.check(
 			"rm the approval mail says From and Until, has a calendar file for the whole interval and no reschedule button",
 			confirmed is not None
-			and "From:" in confirmed["plain"]
-			and "Until:" in confirmed["plain"]
+			and "From" in summary(confirmed)
+			and "Until" in summary(confirmed)
 			and confirmed["ics"] is not None
 			and confirmed["ics"].start == start
 			and confirmed["ics"].end == end
 			and "Reschedule" not in confirmed["plain"],
 			confirmed
 			and {
-				"from": "From:" in confirmed["plain"],
-				"until": "Until:" in confirmed["plain"],
+				"from": "From" in summary(confirmed),
+				"until": "Until" in summary(confirmed),
 				"ics": confirmed["ics"] and (confirmed["ics"].start, confirmed["ics"].end),
 				"resched": "Reschedule" in confirmed["plain"],
 				"cancel": "Cancel booking" in confirmed["plain"],
@@ -1546,7 +1500,7 @@ def scenario_rm():
 			and moved["ics"].end == moved_to + (end - start)
 			and moved["ics"].uid == uid
 			and moved["ics"].sequence > sequence
-			and "Until:" in moved["plain"],
+			and "Until" in summary(moved),
 			(moved["ics"], uid, sequence),
 		)
 
@@ -1556,7 +1510,7 @@ def scenario_rm():
 		reminder = [m for m in mails(first["name"]) if "Reminder" in m["subject"]]
 		R.check(
 			"rm the reminder of a confirmed rental shows From and Until",
-			bool(queued) and bool(reminder) and "Until:" in reminder[-1]["plain"],
+			bool(queued) and bool(reminder) and "Until" in summary(reminder[-1]),
 		)
 
 		# the customer page cannot move a rental; the slip, the Desk form, the reports
@@ -2593,8 +2547,8 @@ def scenario_rd():
 			and gone.status == "Expired"
 			and not gone.owner_pending_since
 			and len(mails) == 1
-			and "From:" in mails[0]["plain"]
-			and "Until:" in mails[0]["plain"],
+			and "From" in summary(mails[0])
+			and "Until" in summary(mails[0]),
 			(freed, cells_before, cell_count(b), gone, [m["subject"] for m in mails]),
 		)
 		jobs.expire_holds()
@@ -2660,7 +2614,7 @@ def scenario_rd():
 			and "received" in to_customer[0].lower()
 			and len(to_owner) == 1
 			and "New rental request" in to_owner[0]["subject"]
-			and "Decide by" in to_owner[0]["plain"],
+			and "Decide by" in summary(to_owner[0]),
 			(to_customer, [m["subject"] for m in to_owner], row(f)),
 		)
 

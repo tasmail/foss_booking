@@ -1,79 +1,17 @@
-"""The hooks that tie the app to website_kit: the colour default and the menu entry (a fake kit, no site)."""
+"""The hook that ties the app to website_kit (the entry for its sitemap) and the menu entry (no site)."""
 
 import types
 
-import pytest
 from strings import PACKAGE
 
 from foss_booking import install, integration
-from foss_booking.design import tokens
 from foss_booking.online_booking.doctype.booking_settings.booking_settings import BookingSettings
 
 
-@pytest.fixture
-def kit(frappe):
-	"""A fake kit: `frappe.get_hooks` lists providers, `frappe.get_attr` returns their functions."""
-	providers = {}
-	frappe.get_hooks = lambda name: list(providers) if name == integration.HOOK else []
-	frappe.get_attr = lambda path: providers[path]
-	yield providers
-	del frappe.get_hooks, frappe.get_attr
-
-
-def test_without_a_kit_the_colour_is_what_it_was(frappe):
-	assert integration.effective_colour("") is None and integration.effective_colour(None) is None
-	assert integration.effective_colour("#112233") == "#112233"
-	plain = tokens.apply_brand(tokens.default_tokens(), "", None, "X")
-	assert tokens.apply_brand(tokens.default_tokens(), integration.effective_colour(""), None, "X") == plain
-
-
-def test_an_explicit_colour_wins_and_the_kit_fills_an_empty_one(kit):
-	kit["kit.colour"] = lambda: "#0a7d5a"
-	assert integration.effective_colour("") == "#0a7d5a"
-	assert integration.effective_colour("#112233") == "#112233"
-
-
-def test_an_invalid_or_failing_kit_colour_is_ignored(kit):
-	def boom():
-		raise RuntimeError("no settings")
-
-	kit["kit.bad"], kit["kit.none"], kit["kit.boom"], kit["kit.good"] = (
-		lambda: "red",
-		lambda: None,
-		boom,
-		lambda: "#336699",
-	)
-	assert integration.effective_colour("") == "#336699"
-	kit.clear()
-	kit["kit.bad"] = lambda: "javascript:1"
-	assert integration.effective_colour("") is None
-
-
-def test_a_dark_kit_colour_is_still_made_readable(kit):
-	kit["kit.night"] = lambda: "#101030"
-	result = tokens.apply_brand(tokens.default_tokens(), integration.effective_colour(""), None, "X")
-	assert tokens.contrast(result["light"]["brand"], result["light"]["surface"]) >= tokens.AA
-
-
-def test_the_hook_lookup_that_raises_gives_no_colour(frappe):
-	def broken(name):
-		raise RuntimeError("hooks")
-
-	frappe.get_hooks = broken
-	try:
-		assert integration.effective_colour("") is None
-	finally:
-		del frappe.get_hooks
-
-
-def test_every_call_site_goes_through_effective_colour():
-	for path in ("notify/send.py", "online_booking/preview.py", "reports/printing.py"):
-		assert "effective_colour(" in (PACKAGE / path).read_text(encoding="utf-8"), path
-	render = (PACKAGE / "pages/render.py").read_text(encoding="utf-8")
-	assert "effective_colour" not in render and "brand_colour" not in render  # pages: the site theme (PR2)
-	assert "brand_colour," not in (PACKAGE / "notify/send.py").read_text(encoding="utf-8").replace(
-		"effective_colour(settings.brand_colour),", ""
-	)
+def test_no_page_mail_or_print_reads_a_brand_colour_any_more():
+	assert not hasattr(integration, "effective_colour")  # the kit colour hook is gone (PR2)
+	for path in ("pages/render.py", "notify/send.py", "reports/printing.py", "online_booking/preview.py"):
+		assert "brand_colour" not in (PACKAGE / path).read_text(encoding="utf-8"), path
 
 
 def settings(frappe, **values):

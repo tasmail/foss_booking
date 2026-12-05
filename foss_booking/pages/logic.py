@@ -11,8 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from urllib.parse import urlparse
 
 from foss_booking.engine.tz import UTC, first_instant, load_zone
-from foss_booking.notify.layout import zone_label
-from foss_booking.notify.layout_texts import STRINGS
+from foss_booking.notify.wording import STRINGS, zone_label
 from foss_booking.rules import LANGUAGES, RESERVED_SLUGS, port_ok
 
 MIN_FILL_SECONDS = 3  # a form posted sooner than this was not filled by a person

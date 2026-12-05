@@ -80,7 +80,16 @@ class Booking(Document):
 		if logic.protected_changes(values(before), values(self)):
 			frappe.throw(_(MSG_CORE_ONLY))
 
+	def fill_links(self):
+		"""`item` from the Offer and `employee` from the Resource: real Links, so the Connections of an Item and of an
+		Employee count the booking (a Dynamic Link through the Offer or the Resource is not counted)."""
+		self.item = (frappe.db.get_value("Booking Offer", self.offer, "item") if self.offer else None) or None
+		self.employee = (
+			frappe.db.get_value("Booking Resource", self.resource, "employee") if self.resource else None
+		) or None
+
 	def validate(self):
+		self.fill_links()
 		with rule_errors():
 			check_booking_times(
 				_when(self.start_utc),

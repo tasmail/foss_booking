@@ -8,12 +8,9 @@ from foss_booking.rules import (
 	MSG_ROUTE_RESERVED,
 	MSG_ROUTE_SHADOWS,
 	RuleError,
-	check_brand_colour,
 	check_default_language,
-	check_email_texts,
 	check_languages,
 	check_limits,
-	check_logo,
 	check_minutes,
 	check_origin,
 	check_reminders,
@@ -87,12 +84,7 @@ class BookingSettings(Document):
 			for name in NOT_NEGATIVE:
 				check_minutes(label(self, name), self.get(name))
 			check_reminders([row.minutes_before for row in self.reminder_offsets])
-			check_email_texts([(row.kind, row.language, row.subject, row.body) for row in self.email_texts])
 			self.check_public_route()
-			check_brand_colour(self.brand_colour)
-			check_logo(
-				self.logo, self.logo and frappe.db.get_value("File", {"file_url": self.logo}, "file_size")
-			)
 			check_url(self.terms_url)
 			check_url(self.privacy_url)
 			for row in self.embed_allowed_origins:
