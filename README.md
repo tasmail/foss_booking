@@ -40,11 +40,16 @@ For staff:
   a rental request waits for the owner at most `Hours to decide on a rental request` (48 by default, 0 = no deadline)
   from the e-mail confirmation: the machine is then released, the customer is told the request expired and approving
   it is refused; other services that need approval have no deadline;
-  on the Webshop page of a rental product (a Website Item whose Item belongs to a published rental service) the
-  "Add to Cart" block is replaced by the rental request form (the public rental page in a frame, one request per
-  submission, no cart, no payment); without a script a "Request this machine" link to the public page is shown; the
-  server marks only such pages (`update_website_context`), so every other page is unchanged and makes no request;
-  a public route that is not one plain word (with a slash or a dot) gets the plain link only, and no script is loaded;
+  rental through the Webshop cart (when Webshop is installed): the page of a rental product (a Website Item whose Item
+  belongs to a published rental service) shows a period picker (start and end, date and time) in place of "Add to Cart";
+  the period goes into the cart as a line with its hours and is held for `Hold of an unpaid booking`; a second period
+  of the same product replaces the line; the cart needs a customer account (a guest is sent to the login and back);
+  the cart's button is "Send rental request": the whole cart becomes one submitted Quotation that waits for the owner,
+  who approves with "Create > Sales Order" and declines with "Set as Lost"; the customer can cancel a waiting request
+  from the link of the "request received" mail; Webshop's direct checkout of a cart with a rental is refused;
+  online payment is only possible after approval, on the Webshop order page, and only when Webshop checkout is on with
+  a Payment Gateway Account (checkout on without one breaks the login of every user); otherwise the owner sends a
+  standard Payment Request or invoice;
 - a double booking is closed in the database, not only in the page;
 - e-mails as standard Email Templates ("Booking: <kind> (<language>)", edited in the Desk by a System Manager, sent in the standard
   Frappe mail wrapper with the logo and footer of the Email Account), a Workspace with number cards and charts (the charts use the default brand colour), script reports (bookings, load, upcoming day, lead

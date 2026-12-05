@@ -39,17 +39,28 @@ create content in the site language, with a picture for each item.
 Everything in the paragraphs below describes the code of `main` today, including its own design tokens, mail layout, headers and
 kit integration, which the target architecture above replaces.
 
-Hourly rental (on `main` after Release 1; replaced by the shop rental of the target state in PR5 and PR6): `foss_booking/rental/` (pricing, rates),
-`webshop.py` with `public/js/rental_widget.js` and `public/css/rental_widget.css` and `rental_frame.css` (the request frame on the Webshop page of a
-rental product) and `demo_rentals.py`. An approved request makes no Sales Order of its own any more (PR5).
+Hourly rental: `foss_booking/rental/` (pricing, rates), the public rental page of `/<route>` (kept: the plan does not remove it; it
+also serves the embed) and `demo_rentals.py`. An approved request makes no Sales Order of its own any more (PR5).
+
+Shop rental (PR6): `shop.py` (rules in `shop_logic.py`), `public/js/rental_picker.js` and the Webshop template overrides
+`templates/includes/cart/cart_items.html` and `place_order.html` (they render a rental line or the rental button themselves and include
+Webshop's own template for everything else). The product page of a published rental Item gets the period picker through
+`update_website_context` (root `data-fb-rental-picker`, the quote only inside its `data-fb-quote`, empty as served, no price of its own:
+the contract `qa_verify` `booking_shell.product` of `tasmail/erpnext-infra` checks). The cart is the Webshop Quotation (`order_type`
+"Shopping Cart", which `orders.py` leaves to `shop.py`); its rental line holds the period as an "Order line" Booking ("Pending
+confirmation", `hold_minutes_unpaid`); "Send rental request" always submits it (also with `save_quotations_as_draft`), the holds then
+wait for `owner_decision_hours` (0: no deadline) and the "request received" and owner mails go out; the Sales Order submit of `orders.py`
+confirms; "Set as Lost" or the customer's cancel from the mail's manage link releases. Payment (K3): online only after approval, on the
+Webshop order page, which shows "Pay" only while Webshop checkout is on; checkout may be switched on ONLY with a Payment Gateway Account
+of an enabled gateway (without one Webshop's `get_party` fails and every login breaks; `qa_verify` `kit.shop.checkout` FAILs it).
+Without checkout the owner sends a standard Payment Request or a Sales Invoice. The app has no payment code.
 
 Backend orders (PR5): `orders.py` (`doc_events` of Quotation and Sales Order, rules in `orders_logic.py`) and `booking_core/hold.py`
 (`hold_in_tx`/`release_in_tx`: a hold inside the caller's transaction under a savepoint, never a commit; `book()` cannot run in a document
 hook). The Custom Fields (`install.order_fields`) put the rental period on the document and an optional own period, unit and Booking on the
 line; a line's quantity (billable hours) and a Sales Order line's delivery date come from the period before the controller validates.
 A Sales Order submit confirms its Bookings without an Event mirror or contact link (the order and the standard Sales Order calendar are
-the record); the Booking desk does not approve an order line's hold. Release rule: on a site with Webshop, PR5 MUST NOT be released
-without PR6 in the same build (a Webshop `place_order` Sales Order runs these hooks too: a rental line would be confirmed at once).
+the record); the Booking desk does not approve an order line's hold.
 
 `foss_booking` ("Online Booking") is our own scheduler for Frappe and ERPNext v15, MIT licence. `required_apps = ["frappe", "erpnext"]`
 (since PR1; the Item of an Offer is a Link to ERPNext's Item); Webshop, `payments`, `wayforpay` and `frappe_guard` are optional and detected
@@ -110,7 +121,7 @@ merge of that head only, and a deploy only on the owner's explicit command. Each
 ## Tests
 
 - Unit tier (`pytest`, no Frappe, no site): `pytest --cov` (coverage must be at least 90 percent). The modules of the booking core and of the e-mails that need a
-  database (`actions`, `cells`, `erp`, `jobs`, `loader`, `service`, `tzrecheck`, `notify/send`, `notify/reminders`, `notify/purge`, `calendars/connections`, `calendars/ics_feed`, `calendars/jobs`, `calendars/actions`, `reports/data`, `reports/cards`, `reports/charts`, `reports/printing`, the report modules, `privacy/service`, `privacy/erasure`, `privacy/jobs`, `privacy/api`, `pages/service`, `pages/render`, `pages/api`) are left out of this measure (`[tool.coverage.run] omit`) because
+  database (`actions`, `cells`, `erp`, `jobs`, `loader`, `service`, `tzrecheck`, `notify/send`, `notify/reminders`, `notify/purge`, `calendars/connections`, `calendars/ics_feed`, `calendars/jobs`, `calendars/actions`, `reports/data`, `reports/cards`, `reports/charts`, `reports/printing`, the report modules, `privacy/service`, `privacy/erasure`, `privacy/jobs`, `privacy/api`, `pages/service`, `pages/render`, `pages/api`, `shop`) are left out of this measure (`[tool.coverage.run] omit`) because
   the integration tier covers them; the pure parts (`errors`, `logic`, `payload`) are measured.
 - Integration tier (`tests/integration/`, a real MariaDB, NOT run by the pytest CI): install the app on a throw-away site of a dev
   bench (copy the app to `apps/foss_booking`, `pip install -e apps/foss_booking --no-deps`, add it to `sites/apps.txt`,
