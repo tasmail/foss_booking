@@ -912,7 +912,14 @@ def _forget(reg, bookings):
 def _restore(reg):
 	"""Put back the settings the demo changed: today only an empty `rental_price_list`. A registry made by an earlier
 	version of the demo also holds the look fields, the translations and the offered languages it wrote: they are put
-	back too, and only then (a registry without them never touches the owner's rows)."""
+	back too, and only then (a registry without them never touches the owner's rows). The price list is put back the way
+	it was set, without saving the whole form (a site whose settings do not validate yet, such as one with no offered
+	language, can still remove the demo)."""
+	if "before_translations" not in reg and "before_offered" not in reg:
+		for key, value in reg.get("before", {}).items():
+			frappe.db.set_single_value("Booking Settings", key, value)
+		frappe.clear_cache(doctype="Booking Settings")
+		return
 	settings = frappe.get_doc("Booking Settings")
 	for key, value in reg.get("before", {}).items():
 		settings.set(key, value)

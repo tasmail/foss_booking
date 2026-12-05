@@ -316,10 +316,9 @@ def test_the_demo_writes_no_look_of_the_site_only_an_empty_rental_price_list():
 
 	for module in (demo, demo_rentals):
 		for call in _calls(module, "set_single_value"):
-			assert [getattr(a, "value", None) for a in call.args[:2]] == [
-				"Booking Settings",
-				"rental_price_list",
-			]
+			field = call.args[1]
+			assert getattr(call.args[0], "value", None) == "Booking Settings"
+			assert getattr(field, "value", None) == "rental_price_list" or getattr(field, "id", None) == "key"
 		for call in _calls(module, "set_value"):
 			assert getattr(call.args[0], "value", None) == "Booking", ast_dump(call)
 		source = inspect.getsource(module).replace(
@@ -340,6 +339,8 @@ def test_the_demo_writes_no_look_of_the_site_only_an_empty_rental_price_list():
 	assert not hasattr(demo, "_settings")
 	saves = [c for c in _calls(demo, "save") if getattr(c.func.value, "id", None) == "settings"]
 	assert len(saves) == 1 and "settings.save" in inspect.getsource(demo._restore)
+	restore = inspect.getsource(demo._restore)  # the `key` above: only the keys of the registry's "before"
+	assert 'for key, value in reg.get("before", {}).items():' in restore
 	assert not [c for c in _calls(demo_rentals, "save")]
 
 
@@ -375,12 +376,14 @@ def _settings_doc(frappe):
 	return doc
 
 
-def test_the_removal_puts_back_only_what_this_demo_changed(frappe):
+def test_the_removal_puts_back_only_what_this_demo_changed(frappe, monkeypatch):
 	doc = _settings_doc(frappe)
+	monkeypatch.setattr(frappe, "clear_cache", lambda **kwargs: None, raising=False)
 	demo._restore({"names": {}, "before": {"rental_price_list": ""}})
-	assert doc.rental_price_list == ""
+	assert frappe.values[("Booking Settings", "Booking Settings", "rental_price_list")] == ""
 	assert doc.translations == [{"language": "uk", "field": "consent_text", "text": "own"}]
-	assert doc.languages_offered == [{"language": "uk"}] and frappe.saved == [doc]
+	assert doc.languages_offered == [{"language": "uk"}]
+	assert frappe.saved == []  # not the whole form: one that does not validate yet must not stop the removal
 
 
 def test_the_removal_of_a_demo_made_by_an_earlier_version_still_puts_its_settings_back(frappe):
