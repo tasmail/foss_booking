@@ -29,7 +29,50 @@ EXTRA = (
 	"Item Price",
 	"Price List",
 	"Item Group",
+	"File",
+	"UOM",
+	"UOM Conversion Factor",
 )  # the rental demo (ERPNext and Webshop)
+PICTURES = ("crane-25.png", "crane-50.png", "crane-100.png")  # the file names of the crane pictures
+DEFAULT_FIELDS = {
+	"name",
+	"owner",
+	"creation",
+	"modified",
+	"modified_by",
+	"docstatus",
+	"idx",
+	"parent",
+	"parentfield",
+}
+
+
+def _look():
+	"""What the demo must leave alone: every field of Booking Settings but the rental price list (the one setting it may
+	fill while it is empty), the System Settings and the Website Settings (name, look, language, time zone, menu)."""
+
+	def values(doctype, skip=()):
+		doc = frappe.get_doc(doctype).as_dict()
+		clean = {}
+		for key, value in doc.items():
+			if key in DEFAULT_FIELDS or key in skip or key.startswith("_"):
+				continue
+			if isinstance(value, list):
+				value = [{k: v for k, v in row.items() if k not in DEFAULT_FIELDS} for row in value]
+			clean[f"{doctype}.{key}"] = value
+		return clean
+
+	frappe.clear_document_cache("Booking Settings", "Booking Settings")
+	return {
+		**values("Booking Settings", ("rental_price_list",)),
+		**values("System Settings"),
+		**values("Website Settings"),
+	}
+
+
+def _changed(before, after):
+	"""The names (never the values: a setting may be a secret) of the fields that differ."""
+	return sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
 
 
 def _doctypes():
@@ -67,6 +110,8 @@ def scenario_da():
 		for k in ("business_name", "brand_colour", "footer_text_uk", "rental_price_list")
 	}
 	mails = count("Email Queue")
+	look = _look()
+	traces = _traces(demo, demo.demo_plan("en", frappe.utils.getdate()))
 	refused = demo.create_demo(prefix="d-")
 	R.check(
 		"da a site with a real booking refuses the demo data unless forced",
@@ -109,6 +154,11 @@ def scenario_da():
 	)
 	R.check(
 		"da the second call does nothing", demo.create_demo(prefix="d-", force=True)["status"] == "exists"
+	)
+	R.check(
+		"da the demo writes no look of the site: Booking Settings (but an empty rental price list), System and Website Settings unchanged",
+		not _changed(look, _look()),
+		_changed(look, _look()),
 	)
 	if _rentals():
 		_rental_checks(R, demo, service)
@@ -227,7 +277,13 @@ def scenario_da():
 		keep,
 	)
 	R.check("da removing it twice is harmless", demo.remove_demo()["status"] == "removed")
-	_scan(R, demo, plan_all, [real_demo_use["name"], survivor["name"], (made_booking or {}).get("name")])
+	_scan(
+		R,
+		demo,
+		plan_all,
+		[real_demo_use["name"], survivor["name"], (made_booking or {}).get("name")],
+		before=traces,
+	)
 	_same_slug(R, demo, service)
 	if _rentals():
 		_rental_safety(R, demo)
@@ -269,7 +325,9 @@ def _rental_checks(R, demo, service):
 		events,
 	)
 	web = frappe.get_all(
-		"Website Item", filters={"item_code": ["like", "D-DEMO-%"]}, fields=["name", "published"]
+		"Website Item",
+		filters={"item_code": ["like", "D-DEMO-%"]},
+		fields=["name", "published", "website_image"],
 	)
 	specs = frappe.db.count("Item Website Specification", {"parent": ["in", [w.name for w in web]]})
 	prices = frappe.get_all(
@@ -284,6 +342,13 @@ def _rental_checks(R, demo, service):
 		and {p.price_list_rate for p in prices} >= {3500, 6500, 12000}
 		and "Demo rental" in {p.price_list for p in prices},
 		(web, specs, prices),
+	)
+	_picture_checks(R, demo, web, "da")
+	units = frappe.get_all("Item", filters={"item_code": ["like", "D-DEMO-%"]}, pluck="stock_uom")
+	R.check(
+		"da on an English site the cranes count in the existing Hour unit, which the demo does not register",
+		units == ["Hour"] * 3 and "UOM" not in names,
+		(units, names.get("UOM")),
 	)
 	units = frappe.db.count("Booking Resource", {"slug": ["like", "d-crane-%"], "kind": "Resource"})
 	hours = frappe.db.get_value("Booking Availability Schedule", {"title": "Demo working hours"}, "name")
@@ -354,15 +419,145 @@ def _rental_checks(R, demo, service):
 	del now
 
 
+def _picture_checks(R, demo, web, label):
+	"""Every crane has its own picture: a public File made and registered by the demo, set as the Item image and the
+	Website Item image, present on disk."""
+	items = frappe.get_all("Item", filters={"item_code": ["like", "D-DEMO-%"]}, fields=["name", "image"])
+	files = frappe.get_all(
+		"File",
+		filters={"name": ["in", demo.registry()["names"].get("File", []) or [""]]},
+		fields=["name", "file_url", "is_private"],
+	)
+	urls = {f.file_url for f in files}
+	R.check(
+		f"{label} each crane has its own picture: a public File made by the demo (registered), the Item and Website Item image",
+		len(items) == 3
+		and len(files) == 3
+		and len(urls) == 3
+		and not any(f.is_private for f in files)
+		and {i.image for i in items} == urls
+		and {w.website_image for w in web} == urls
+		and all(os.path.exists(frappe.get_site_path("public", url.lstrip("/"))) for url in urls),
+		(items, files, [w.website_image for w in web]),
+	)
+
+
+def _without_bookings(demo, call):
+	"""Run `call` with a demo plan that has no bookings (the rental part is under test; the bookings take minutes)."""
+	original = demo.booking_rows
+	demo.booking_rows = lambda monday, today=None: []
+	try:
+		return call()
+	finally:
+		demo.booking_rows = original
+
+
 def scenario_dr():
 	"""The rental demo alone and fast (no demo bookings): a real Item with a demo-like name survives, a real Item with a demo
-	code refuses the creation, and nothing of the rental demo is left. The full demo is `da`."""
+	code refuses the creation, the demo on a Ukrainian site (texts, unit, pictures, no look written), its unit stays while
+	a real record uses it, and nothing of the rental demo is left (whole-database scan). The full demo is `da`."""
 	from foss_booking import demo
 
 	if not _rentals():
 		return
 	frappe.set_user("Administrator")
 	_rental_safety(R, demo)
+	_rental_language(R, demo)
+
+
+def _rental_language(R, demo):
+	unit = "Година"
+	had_unit = bool(frappe.db.exists("UOM", unit))
+	counts = {d: frappe.db.count(d) for d in _doctypes()}
+	look = _look()
+	traces = _traces(demo, demo.demo_plan("en", frappe.utils.getdate()))
+	made = _without_bookings(demo, lambda: demo.create_demo(prefix="d-", force=True, language="uk"))
+	names = (demo.registry() or {}).get("names", {})
+	items = frappe.get_all(
+		"Item", filters={"item_code": ["like", "D-DEMO-%"]}, fields=["item_name", "stock_uom", "item_group"]
+	)
+	web = frappe.get_all(
+		"Website Item",
+		filters={"item_code": ["like", "D-DEMO-%"]},
+		fields=["web_item_name", "website_image", "item_group"],
+	)
+	offers = frappe.get_all("Booking Offer", filters={"slug": ["like", "d-%"]}, pluck="title")
+	R.check(
+		"dr on a Ukrainian site the Items, Website Items, Item Group and services are in Ukrainian",
+		made["status"] == "created"
+		and sorted(i.item_name for i in items) == ["Автокран 100 т", "Автокран 25 т", "Автокран 50 т"]
+		and sorted(w.web_item_name for w in web) == sorted(i.item_name for i in items)
+		and {i.item_group for i in items} == {"Демо оренда"} == {w.item_group for w in web}
+		and {"Консультація", "Стрижка", "Командний воркшоп", "Автокран 25 т"} <= set(offers),
+		(made, items, offers),
+	)
+	conversion = frappe.get_all(
+		"UOM Conversion Factor", filters={"from_uom": unit}, fields=["to_uom", "value"]
+	)
+	R.check(
+		"dr the cranes count in Година; the demo made it (with 1 Година = 1 Hour) only when the site lacked it",
+		{i.stock_uom for i in items} == {unit}
+		and (("UOM" in names) == (not had_unit))
+		and (had_unit or [(c.to_uom, c.value) for c in conversion] == [("Hour", 1)]),
+		(items, names.get("UOM"), conversion),
+	)
+	_picture_checks(R, demo, web, "dr")
+	R.check(
+		"dr the demo writes no look of the site (Booking Settings, System and Website Settings)",
+		not _changed(look, _look()),
+		_changed(look, _look()),
+	)
+	urls = {w.website_image for w in web}
+	removed = demo.remove_demo()
+	R.check(
+		"dr removing it deletes every record it made (the unit only when it made it), the picture files too",
+		removed["status"] == "removed"
+		and {d: frappe.db.count(d) for d in _doctypes()} == counts
+		and bool(frappe.db.exists("UOM", unit)) == had_unit
+		and not frappe.db.count("File", {"file_url": ["in", list(urls)]})
+		and not any(os.path.exists(frappe.get_site_path("public", url.lstrip("/"))) for url in urls)
+		and not _changed(look, _look()),
+		({d: frappe.db.count(d) for d in _doctypes()}, counts, _changed(look, _look())),
+	)
+	_scan(R, demo, demo.demo_plan("en", frappe.utils.getdate()), scenario="dr", before=traces)
+	if had_unit:
+		return
+	# a unit the demo made stays when a real record uses it by the removal
+	_without_bookings(demo, lambda: demo.create_demo(prefix="d-", force=True, language="uk"))
+	group = frappe.db.get_value("Item Group", {"is_group": 0}, "name")
+	real = frappe.get_doc(
+		{
+			"doctype": "Item",
+			"item_code": "ZZ-REAL-UNIT",
+			"item_group": group,
+			"stock_uom": unit,
+			"is_stock_item": 0,
+		}
+	).insert(ignore_permissions=True)
+	frappe.db.commit()
+	try:
+		removed = demo.remove_demo()
+		R.check(
+			"dr a unit the demo made stays while a real Item uses it; the real Item stays too, without an error message",
+			removed["status"] == "removed"
+			and frappe.db.exists("UOM", unit)
+			and frappe.db.exists("Item", real.name)
+			and not demo.registry()
+			and not frappe.db.count("Item", {"item_code": ["like", "D-DEMO-%"]}),
+			removed,
+		)
+	finally:
+		frappe.delete_doc("Item", real.name, force=True, ignore_permissions=True, delete_permanently=True)
+		for name in frappe.get_all("UOM Conversion Factor", filters={"from_uom": unit}, pluck="name"):
+			frappe.delete_doc("UOM Conversion Factor", name, force=True, ignore_permissions=True)
+		if frappe.db.exists("UOM", unit):
+			frappe.delete_doc("UOM", unit, force=True, ignore_permissions=True, delete_permanently=True)
+		frappe.db.delete("Comment", {"comment_type": "Deleted", "subject": ["like", "%ZZ-REAL-UNIT%"]})
+		frappe.db.sql("delete from `tabDeleted Document` where data like %s", "%ZZ-REAL-UNIT%")
+		frappe.db.commit()
+	R.check(
+		"dr ... and everything is as before", {d: frappe.db.count(d) for d in _doctypes()} == counts, counts
+	)
 
 
 def _rental_safety(R, demo):
@@ -481,7 +676,7 @@ def _needles(demo, plan_en):
 	needles = {demo.MARK}
 	for code in ("en", "uk", "ru"):
 		plan = demo.demo_plan(code, frappe.utils.getdate())
-		needles.add(plan["texts"]["business"])
+		needles.add(plan["texts"]["place"])
 		needles.update(person["title"] for person in plan["resources"])
 	needles.update(row["email"] for row in plan_en["bookings"])
 	if _rentals():  # a title is also found inside the name of a machine ("<title>, unit 2"), so the machines need no needle
@@ -490,11 +685,12 @@ def _needles(demo, plan_en):
 			needles.update(crane["title"] for crane in rental["cranes"])
 			needles.update(rental["texts"][k] for k in ("group", "list", "schedule"))
 		needles.add("DEMO-CRANE-")
+		needles.update(PICTURES)  # the File rows, the Item and Website Item images
 	return sorted(needles)
 
 
-def _scan(R, demo, plan_en, own=()):
-	"""No column of any table holds a demo name, a demo e-mail or the marker (whole-database scan)."""
+def _traces(demo, plan_en):
+	"""`{(table, column): rows}` holding a demo name, a demo e-mail or the marker (whole-database scan)."""
 	needles = _needles(demo, plan_en)
 	columns = frappe.db.sql(
 		"""select table_name, column_name from information_schema.columns
@@ -502,11 +698,24 @@ def _scan(R, demo, plan_en, own=()):
 	)
 	# a needle counts only as a whole word: `anna@example.com` is not found inside `zz-anna@example.com`
 	pattern = "(^|[^A-Za-z0-9._-])(" + "|".join(re.escape(n) for n in needles) + ")"
-	found = []
+	traces = {}
 	for table, column in columns:
 		hits = frappe.db.sql(f"select count(*) from `{table}` where `{column}` regexp %s", pattern)[0][0]
 		if hits:
-			found.append((table, column, hits))
+			traces[(table, column)] = hits
+	return traces
+
+
+def _scan(R, demo, plan_en, own=(), scenario="da", before=None):
+	"""No column of any table holds a demo name, a demo e-mail or the marker (whole-database scan). `before` is the scan
+	made before the demo: rows a shared dev bench held already (another test's leftovers) are not the demo's."""
+	needles = _needles(demo, plan_en)
+	pattern = "(^|[^A-Za-z0-9._-])(" + "|".join(re.escape(n) for n in needles) + ")"
+	found = [
+		(table, column, hits)
+		for (table, column), hits in _traces(demo, plan_en).items()
+		if hits > (before or {}).get((table, column), 0)
+	]
 	if found:  # name the needles, so that a failure says what was left
 		for table, column, _hits in found[:3]:
 			left = [
@@ -523,7 +732,7 @@ def _scan(R, demo, plan_en, own=()):
 			}.get(table, "name")
 			rows = frappe.db.sql(f"select {label} from `{table}` where `{column}` regexp %s limit 2", pattern)
 			found.append((table, column, left[:4], [r[0] for r in rows]))
-	R.check("da the whole database holds no trace of the demo data", not found, (found[:10], own))
+	R.check(f"{scenario} the whole database holds no trace of the demo data", not found, (found[:10], own))
 
 
 def _same_slug(R, demo, service):
