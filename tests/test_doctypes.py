@@ -27,9 +27,11 @@ CORE = {
 	"Currency",
 	"Integration Request",
 	"Item",
-	"Employee",
+	"Quotation",
 	"Customer",
-}  # Item, Employee, Customer: ERPNext is required
+	"Sales Order",
+	"Employee",
+}  # Item, Quotation, Customer, Sales Order, Employee: ERPNext is required
 
 
 def load():
@@ -82,6 +84,8 @@ def test_optional_app_links_are_dynamic_links_with_a_hidden_select():
 		assert booking[name]["fieldtype"] == "Link" and booking[name]["options"] == target, name
 		assert booking[name]["permlevel"] == 1 and booking[name]["search_index"] == 1, name
 	assert booking["item"]["read_only"] == 1 and booking["employee"]["read_only"] == 1
+	assert (booking["sales_order"]["fieldtype"], booking["sales_order"]["options"]) == ("Link", "Sales Order")
+	assert "customer_doctype" not in booking and "sales_order_doctype" not in booking
 
 
 def test_the_settings_keep_the_public_pages_closed_and_confirm_by_email():
