@@ -176,6 +176,7 @@ def _service_context(event, lang, embed, params, values=None, error="", errors=N
 		"s": {
 			"title": service.translated("Booking Offer", event.name, "title", lang),
 			"description": service.translated("Booking Offer", event.name, "description", lang),
+			"image": service.offer_picture(event),
 			"duration": logic.duration_text(event.duration_minutes, lang),
 			"price": logic.price_text(event.price, event.currency),
 			"action": path,

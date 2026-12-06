@@ -138,7 +138,7 @@
 			form: box.getAttribute("data-form")
 		};
 		if (filter) {
-			var resource = filter.querySelector("[name=resource]");
+			var resource = filter.querySelector("select[name=resource], input[name=resource]:checked");
 			var zone = filter.querySelector("[name=tz]");
 			values.resource = resource ? resource.value : values.resource;
 			values.tz = zone ? zone.value : values.tz;

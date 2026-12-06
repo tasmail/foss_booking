@@ -749,3 +749,5 @@ Send rental request,Отправить запрос на аренду
 This period is no longer held for you.,Этот период больше не удерживается для вас.
 Times are local ({0}). Choose the start and the end.,Время местное ({0}). Выберите начало и конец.
 "The demo will be created in this language, the language of your user: {0}.","Демо будет создано на этом языке, языке вашего пользователя: {0}."
+Picture,Изображение
+Shown on the list of services and on the service page. Empty: the picture of the linked Item.,Показывается в списке услуг и на странице услуги. Пусто: изображение связанного товара.

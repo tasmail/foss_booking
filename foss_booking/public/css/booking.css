@@ -177,6 +177,117 @@
 	text-decoration: underline;
 }
 
+/* pictures: the box keeps its 4:3 shape before the file arrives, so nothing moves when it loads */
+.fb-shell .fb-pic {
+	display: block;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 4 / 3;
+	object-fit: cover;
+	border-radius: var(--fb-radius-md);
+	background: var(--fb-surface-alt);
+}
+
+.fb-shell .fb-card .fb-pic {
+	margin-bottom: var(--fb-space-3);
+}
+
+.fb-shell .fb-head > div {
+	min-width: 0;
+}
+
+.fb-shell .fb-head-pic {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--fb-space-4);
+	margin-bottom: var(--fb-space-3);
+}
+
+@media (min-width: 40rem) {
+	.fb-shell .fb-head-pic {
+		grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+		align-items: start;
+	}
+}
+
+/* a person: a round picture of fixed size (the file is cropped, never stretched) */
+.fb-shell .fb-avatar {
+	flex: none;
+	display: block;
+	width: 3rem;
+	height: 3rem;
+	border-radius: 50%;
+	object-fit: cover;
+	background: var(--fb-surface-alt);
+}
+
+.fb-shell .fb-choice {
+	flex: 1 1 100%;
+	border: 0;
+	margin: 0 0 var(--fb-space-4);
+	padding: 0;
+	min-width: 0;
+}
+
+.fb-shell .fb-choice legend {
+	padding: 0;
+	margin-bottom: var(--fb-space-1);
+	font-weight: 600;
+}
+
+.fb-shell .fb-choice-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+	gap: var(--fb-space-2);
+}
+
+.fb-shell .fb-pick {
+	display: flex;
+	align-items: center;
+	gap: var(--fb-space-3);
+	min-height: 3.5rem;
+	margin: 0;
+	padding: var(--fb-space-2) var(--fb-space-3);
+	border: var(--fb-border-w) solid var(--wk-color-border, var(--fb-muted));
+	border-radius: var(--fb-radius-md);
+	background: var(--fb-surface);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.fb-shell .fb-pick:has(input:checked) {
+	border-color: var(--fb-brand);
+	box-shadow: 0 0 0 1px var(--fb-brand);
+}
+
+.fb-shell .fb-pick input {
+	flex: none;
+	width: 1.25rem;
+	height: 1.25rem;
+	margin: 0;
+	accent-color: var(--fb-brand);
+}
+
+.fb-shell .fb-people {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--fb-space-2) var(--fb-space-4);
+}
+
+.fb-shell .fb-person {
+	display: flex;
+	align-items: center;
+	gap: var(--fb-space-2);
+}
+
+.fb-shell .fb-person .fb-avatar {
+	width: 2rem;
+	height: 2rem;
+}
+
 /* buttons */
 .fb-shell .fb-btn {
 	display: inline-block;
