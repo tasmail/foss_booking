@@ -290,20 +290,6 @@ def format_local(start, zone_name, fallback_zone, language="en"):
 	return format_when(start, zone_name, fallback_zone, language)
 
 
-def pick_footer(texts, language, default):
-	"""The footer line of the owner for a language (the public pages): its own text, else the one of the default
-	language, else none.
-	`texts` is `{language: text}`."""
-	for code in (language, default):
-		text = " ".join(str(texts.get(code) or "").split())
-		if text:
-			return text
-	return ""
-
-
-# --- rules around the mails --------------------------------------------------------------------------------------
-
-
 def booker_may_receive(kind, status, hold_expires_at, owner_pending=False):
 	"""An address that has not confirmed (a hold with an expiry, or an Expired booking) gets only the confirm link; a
 	rental request that expired while it waited for the owner (`owner_pending`) is told so; a request that waits for the

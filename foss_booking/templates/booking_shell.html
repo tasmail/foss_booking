@@ -1,0 +1,12 @@
+{#- The booking pages on the site shell (Frappe's Jinja environment). The page body `fb_html` and the head tags
+    `fb_head` were rendered and escaped by the app's own environment (`pages/render.py`); `fb_title` is escaped there
+    too, because Frappe's title block prints `title|striptags` unescaped. -#}
+{% extends "templates/web.html" %}
+{% block title %}{{ fb_title }}{% endblock %}
+{% block meta_block %}{{ super() }}
+{{ fb_head }}{% endblock %}
+{% block head_include %}{{ super() }}
+<link rel="stylesheet" href="{{ fb_css_url }}">{% endblock %}
+{% block page_content %}{{ fb_html }}{% endblock %}
+{% block script %}{{ super() }}
+<script src="{{ fb_js_url }}" defer></script>{% endblock %}

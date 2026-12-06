@@ -330,34 +330,3 @@ def test_a_timed_status_needs_times_and_the_duration_is_not_negative():
 	rules.check_booking_times(None, None, status="Pending confirmation")
 	rules.check_booking_times(start, end, duration=30)
 	refused(rules.MSG_NEGATIVE, rules.check_booking_times, start, end, duration=-5)
-
-
-def test_the_brand_colour_must_be_a_hex_colour_or_empty():
-	rules.check_brand_colour("")
-	rules.check_brand_colour(None)
-	rules.check_brand_colour("#b3261e")
-	rules.check_brand_colour("#ABC")
-	for bad in ("red", "b3261e", "#12", "#b3261e;x", "url(x)"):
-		refused(rules.MSG_COLOUR, rules.check_brand_colour, bad)
-
-
-def test_the_logo_must_be_a_public_https_or_site_image_or_empty():
-	rules.check_logo("")
-	rules.check_logo("/files/logo.png")
-	rules.check_logo("https://cdn.example.com/logo.png")
-	for bad in (
-		"/private/files/logo.png",
-		"http://x.test/a.png",
-		"javascript:alert(1)",
-		"data:image/png;base64,AA",
-	):
-		refused(rules.MSG_LOGO, rules.check_logo, bad)
-
-
-def test_a_svg_or_other_type_of_logo_and_a_big_file_are_refused_with_their_own_message():
-	for bad in ("/files/logo.svg", "https://cdn.example.com/logo.svg", "/files/logo", "/files/logo.bmp"):
-		refused(rules.MSG_LOGO_TYPE, rules.check_logo, bad)
-	refused(rules.MSG_LOGO, rules.check_logo, "http://x.test/logo.png")
-	refused(rules.MSG_LOGO_SIZE, rules.check_logo, "/files/logo.png", rules.MAX_LOGO_BYTES + 1)
-	rules.check_logo("/files/logo.png", rules.MAX_LOGO_BYTES)
-	rules.check_logo("/files/logo.webp", None)

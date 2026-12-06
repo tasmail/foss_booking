@@ -106,8 +106,7 @@ def scenario_da():
 		frappe.db.commit()
 	demo_rows = {d: frappe.db.count(d) for d in _doctypes()}
 	keep = {
-		k: frappe.db.get_single_value("Booking Settings", k)
-		for k in ("business_name", "brand_colour", "footer_text_uk", "rental_price_list")
+		k: frappe.db.get_single_value("Booking Settings", k) for k in ("business_name", "rental_price_list")
 	}
 	mails = count("Email Queue")
 	look = _look()
@@ -885,76 +884,28 @@ def scenario_sr():
 
 
 def scenario_ik():
-	"""The kit hooks: the colour default (explicit wins, kit fills an empty one, a broken kit changes nothing), the
-	menu entry for the kit, and the website cache that is cleared when the link changes."""
+	"""The kit hook: the entry for the kit's sitemap and `llms.txt`, and the website cache that is cleared when the link
+	changes (the colour hook is gone with PR2: the pages take the site theme, the mails and print the standard look)."""
 	from common import set_settings
 
 	from foss_booking import integration
-	from foss_booking.design import tokens
-	from foss_booking.pages import render
 
 	frappe.set_user("Administrator")
-	keep = frappe.db.get_single_value("Booking Settings", "brand_colour")
 	was = {
 		k: frappe.db.get_single_value("Booking Settings", k)
 		for k in ("enabled", "public_route", "allow_indexing")
 	}
-	real_hooks, real_attr = frappe.get_hooks, frappe.get_attr
-
-	def with_kit(colour, broken=False):
-		def hooks(name=None, *args, **kwargs):
-			if name == integration.HOOK:
-				return ["kit.colour"]
-			return real_hooks(name, *args, **kwargs)
-
-		def attr(path):
-			if path == "kit.colour":
-				if broken:
-					raise RuntimeError("no kit settings")
-				return lambda: colour
-			return real_attr(path)
-
-		frappe.get_hooks, frappe.get_attr = hooks, attr
-
-	def brand():
-		frappe.clear_cache(doctype="Booking Settings")
-		settings = frappe.get_cached_doc("Booking Settings")
-		page = tokens.apply_brand(
-			tokens.default_tokens(), integration.effective_colour(settings.brand_colour), None, "X"
-		)
-		return page["light"]["band"], page["light"][
-			"band"
-		]  # the mails have no brand colour of their own (PR3)
-
-	try:
-		set_settings(brand_colour="")
-		R.check("ik no kit: the app's own brand", brand() == (tokens.default_tokens()["light"]["band"],) * 2)
-		with_kit("#0a7d5a")
-		R.check(
-			"ik the kit colour fills an empty brand colour (pages and mails)", brand() == ("#0a7d5a",) * 2
-		)
-		set_settings(brand_colour="#b4621f")
-		R.check("ik an explicit colour wins over the kit", brand() == ("#b4621f",) * 2)
-		set_settings(brand_colour="")
-		with_kit(None, broken=True)
-		R.check("ik a broken kit changes nothing", brand() == (tokens.default_tokens()["light"]["band"],) * 2)
-		with_kit("#0a7d5a")
-		chrome = render._chrome("en", "page", False, "T")
-		R.check("ik the public page chrome carries the kit colour", "#0a7d5a" in str(chrome), None)
-	finally:
-		frappe.get_hooks, frappe.get_attr = real_hooks, real_attr
-		set_settings(brand_colour=keep or "")
-
+	R.check("ik the colour hook of the kit is no longer read", not hasattr(integration, "effective_colour"))
 	set_settings(enabled=0)
 	R.check("ik the menu entry is none while booking is off", integration.kit_contribution("en") is None)
 	set_settings(enabled=1, public_route="book", allow_indexing=1)
 	entry = integration.kit_contribution("uk")
 	R.check(
-		"ik the menu entry: label, route path, indexable, embed",
+		"ik the entry for the kit: label, route path, indexable (no embed: the kit page with a frame is gone)",
 		entry
 		and entry["path"] == "/book"
 		and entry["indexable"] is True
-		and entry["embed"] == "/book/embed.js"
+		and "embed" not in entry
 		and entry["label"] == "Запис онлайн",
 		entry,
 	)

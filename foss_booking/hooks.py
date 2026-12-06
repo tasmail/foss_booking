@@ -13,6 +13,7 @@ required_apps = ["frappe", "erpnext"]
 website_kit_partners = "foss_booking.integration.kit_contribution"
 
 after_install = ["foss_booking.install.after_install", "foss_booking.item_rental.ensure_setup"]
+before_uninstall = "foss_booking.install.before_uninstall"
 after_migrate = ["foss_booking.install.after_migrate", "foss_booking.item_rental.ensure_setup"]
 
 permission_query_conditions = {

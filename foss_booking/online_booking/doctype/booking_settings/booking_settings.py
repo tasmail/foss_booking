@@ -8,11 +8,9 @@ from foss_booking.rules import (
 	MSG_ROUTE_RESERVED,
 	MSG_ROUTE_SHADOWS,
 	RuleError,
-	check_brand_colour,
 	check_default_language,
 	check_languages,
 	check_limits,
-	check_logo,
 	check_minutes,
 	check_origin,
 	check_reminders,
@@ -53,8 +51,13 @@ class BookingSettings(Document):
 			warn(MSG_ROUTE_SHADOWS, route=self.public_route)
 
 	def on_update(self):
-		"""Pages of the website (the menu of `website_kit` holds the link) are cached: drop them when the link changes.
-		`bench` or `db_set` edits do not run this; clear the website cache by hand after them."""
+		"""The menu entry (a Top Bar Item of Website Settings) follows `enabled` and `public_route`; pages of the website
+		are cached: drop them when the link changes. `bench` or `db_set` edits do not run this; clear the website cache
+		by hand after them (the next migrate puts the menu entry right)."""
+		if self.has_value_changed("enabled") or self.has_value_changed("public_route"):
+			from foss_booking.install import sync_menu_from_settings
+
+			sync_menu_from_settings()
 		if any(self.has_value_changed(name) for name in ("enabled", "public_route", "allow_indexing")):
 			from frappe.website.utils import clear_website_cache
 
@@ -77,10 +80,6 @@ class BookingSettings(Document):
 				check_minutes(label(self, name), self.get(name))
 			check_reminders([row.minutes_before for row in self.reminder_offsets])
 			self.check_public_route()
-			check_brand_colour(self.brand_colour)
-			check_logo(
-				self.logo, self.logo and frappe.db.get_value("File", {"file_url": self.logo}, "file_size")
-			)
 			check_url(self.terms_url)
 			check_url(self.privacy_url)
 			for row in self.embed_allowed_origins:

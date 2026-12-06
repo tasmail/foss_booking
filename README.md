@@ -10,7 +10,7 @@ For customers:
   visitor's own time zone, a booking form with the questions of the service, and a booking number;
 - confirmation by e-mail link, a calendar file (.ics) with every booking mail, reminders, and cancel or reschedule by a
   link in the mail, also without JavaScript (a one-time page that lists the bookings of an address);
-- pages and e-mails in Ukrainian, Russian and English, light and dark, usable on a phone and with a keyboard;
+- pages and e-mails in Ukrainian, Russian and English, in the look of the website, usable on a phone and with a keyboard;
 - an embed for another site (one script tag; with a service address it frames that service, without one the list of services), the customer's right to download or delete their data.
 
 For staff:
@@ -67,7 +67,7 @@ machines, a working-hours template for the 25 t only, and three rental services)
 and the message says so. Removing the demo deletes all of it, and is refused while a real booking, order or quotation uses a
 demo rental service or Item.
 
-With Website Kit installed the booking pages appear in the site menu as "Online booking" (while public booking is on), and an empty brand colour follows the colour of the kit theme; an explicit colour in Booking Settings always wins. Neither app needs the other. With ERPNext installed, "Create a Lead for a confirmed booker" is on by default on a new install (not changed on existing sites). A confirmed booker is linked to an existing Customer through a Contact with the same e-mail address; a Customer that only has the e-mail on the Customer record itself is not matched and gets a Lead (when switched on).
+While public booking is on, the booking pages appear in the site menu as "Online booking" (a standard Top Bar Item of Website Settings), and they take the header, footer and colours of the website (and of Website Kit when it is installed). Neither app needs the other. With ERPNext installed, "Create a Lead for a confirmed booker" is on by default on a new install (not changed on existing sites). A confirmed booker is linked to an existing Customer through a Contact with the same e-mail address; a Customer that only has the e-mail on the Customer record itself is not matched and gets a Lead (when switched on).
 
 The code is written from scratch for this app; no code of another scheduler or of Webshop is copied.
 User documentation is published with the release (the address is set where the app is listed).

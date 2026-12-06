@@ -245,7 +245,6 @@ KEYS = (
 	"terms_url",
 	"privacy_url",
 	"email_confirmation_hold_minutes",
-	"footer_text_en",
 )
 
 
@@ -299,7 +298,19 @@ def new_booking(event, start, tag, resource=None, **kw):
 # --- pa: every route, its status and headers; enabled off is a 404 everywhere ----------------------------------------
 
 
+REFERRER_META = '<meta name="referrer" content="no-referrer">'
+
+
+def fragment(text):
+	"""The booking part of a page: the `.fb-shell` root the app renders (the rest is the site shell)."""
+	found = re.search(r'<div class="fb fb-shell.*?id="fb-i18n">.*?</script>\s*</div>', text, re.DOTALL)
+	return found.group(0) if found else ""
+
+
 def check_headers(name, response, kind, origins=()):
+	"""Since the redo PR2: full pages (page, token) are on the site shell and send no Content-Security-Policy of their
+	own, only `X-Frame-Options: SAMEORIGIN`; the embed keeps a strict policy with its `frame-ancestors`; every token
+	page (and every error page) is never stored and carries the no-referrer meta tag (a proxy may replace the header)."""
 	headers = response.headers
 	csp = headers.get("content-security-policy", "")
 	ok = (
@@ -314,15 +325,18 @@ def check_headers(name, response, kind, origins=()):
 			and ancestors
 			and ancestors.group(1) == wanted
 			and "*" not in csp
+			and "default-src 'none'" in csp
+			and "script-src 'self'" in csp
+			and "unsafe-inline" not in csp
 		)
 	elif kind in ("page", "token"):
-		ok = ok and headers.get("x-frame-options") == "SAMEORIGIN" and "frame-ancestors 'self'" in csp
-	if kind in ("page", "token", "embed"):
-		ok = ok and "default-src 'none'" in csp and "script-src 'self'" in csp and "unsafe-inline" not in csp
-		nonce = re.search(r"nonce-([A-Za-z0-9_-]+)", csp)
-		ok = ok and nonce and f'nonce="{nonce.group(1)}"' in response.text
+		ok = ok and headers.get("x-frame-options") == "SAMEORIGIN" and not csp
 	if kind in ("token", "data"):
 		ok = ok and headers.get("cache-control") == "no-store"
+	if kind == "token":
+		ok = ok and REFERRER_META in response.text
+	elif kind in ("page", "embed"):
+		ok = ok and REFERRER_META not in response.text
 	R.check(
 		f"{name}: headers of a {kind} response",
 		bool(ok),
@@ -349,7 +363,12 @@ def scenario_pa():
 		R.check(f"pa GET {path} is 200", response.status == 200, response.status)
 		PAGES[key] = response.text
 		check_headers(f"pa {key}", response, kind, ("https://shop.example", "http://localhost:9999"))
-		R.check(f"pa {key}: no cookie is set by a public page", not response.cookies, response.cookies)
+		R.check(
+			f"pa {key}: no cookie of the app (the site shell may set Frappe's guest session; the embed sets none)",
+			not any(c.startswith("fb_lang=") for c in response.cookies)
+			and (kind != "embed" or not response.cookies),
+			response.cookies,
+		)
 	framed = PAGES["embed-list"]
 	R.check(
 		"pa the framed list: every link stays in the frame (embed path, target _self), none leaves it",
@@ -359,9 +378,8 @@ def scenario_pa():
 		framed[:200],
 	)
 	R.check(
-		"pa the framed list keeps the theme in its links and is noindex",
-		f'href="/book/embed/{slug}?lang=en&amp;theme=dark"'
-		in http_call("GET", "/book/embed?lang=en&theme=dark").text
+		"pa the framed list links stay in the frame without the old theme parameter, and it is noindex",
+		f'href="/book/embed/{slug}?lang=en"' in http_call("GET", "/book/embed?lang=en&theme=dark").text
 		and "noindex" in http_call("GET", "/book/embed").headers.get("x-robots-tag", ""),
 	)
 	script = http_call("GET", "/book/embed.js")
@@ -404,9 +422,11 @@ def scenario_pa():
 	listing = http_call("GET", "/book")
 	service_page = http_call("GET", f"/book/{slug}")
 	R.check(
-		"pa indexing on: the list and the service page are indexable with a canonical address and hreflang links",
-		"x-robots-tag" not in listing.headers
-		and "x-robots-tag" not in service_page.headers
+		"pa indexing on: the list and the service page are indexable with a canonical address and hreflang links "
+		"(the Website Kit may still send its own site-wide noindex header)",
+		("website_kit" in frappe.get_installed_apps() or "x-robots-tag" not in listing.headers)
+		and ("website_kit" in frappe.get_installed_apps() or "x-robots-tag" not in service_page.headers)
+		and '<meta name="robots" content="index, follow">' in service_page.text
 		and 'rel="canonical"' in service_page.text
 		and service_page.text.count('<link rel="alternate" hreflang="') == 3,
 		listing.headers.get("x-robots-tag"),
@@ -450,7 +470,12 @@ def scenario_pa():
 		),
 		("the calendar file", http_call("POST", "/book/manage", {"id": "a", "t": "b", "do": "ics"})),
 	):
-		R.check(f"pa {label} sets no cookie", not answer.cookies, answer.cookies)
+		R.check(
+			f"pa {label} sets no cookie of the app (a wrong link is the neutral page on the site shell)",
+			not any(c.startswith("fb_lang=") for c in answer.cookies)
+			and (label == "the calendar file" or not answer.cookies),
+			answer.cookies,
+		)
 	# C1: a public address that the site already uses is refused
 
 	for name in (
@@ -514,8 +539,8 @@ def scenario_pa():
 	)
 	R.check(
 		"pa the page is light: the zone list is short (the full list only on request)",
-		len(PAGES["service"]) < 26000 and PAGES["service"].count("<option") < 60,
-		len(PAGES["service"]),
+		len(fragment(PAGES["service"])) < 26000 and PAGES["service"].count("<option") < 60,
+		len(fragment(PAGES["service"])),
 	)
 	allzones = http_call("GET", f"/book/{slug}?zones=all")
 	R.check(
@@ -525,8 +550,7 @@ def scenario_pa():
 	)
 	R.check(
 		"pa a theme that is not light or dark is never echoed",
-		"evil" not in http_call("GET", f"/book/{slug}?theme=evil%22%3E&lang=en").text
-		and 'data-theme="dark"' in http_call("GET", f"/book/embed/{slug}?theme=dark").text,
+		"evil" not in http_call("GET", f"/book/{slug}?theme=evil%22%3E&lang=en").text,
 	)
 	zone_page = http_call("GET", f"/book/{slug}?tz=Asia/Bangkok&lang=en")
 	R.check(
@@ -597,7 +621,9 @@ def scenario_pa():
 		posted == 404 and set(api_off.values()) == {404},
 		(posted, api_off),
 	)
-	set_settings(enabled=1)
+	save_settings(
+		enabled=1
+	)  # the Desk form: `on_update` clears the website cache (Frappe keeps a cache of 404s)
 	R.check(
 		"pa switched on again: the page answers at once (no cached 404)",
 		http_call("GET", "/book").status == 200,
@@ -736,11 +762,7 @@ def scenario_pc():
 		and "/manage#" not in followed.text
 		and "Check your e-mail" in followed.text
 		and followed.headers.get("cache-control") == "no-store"
-		and followed.text
-		== again.text.replace(
-			re.search(r'nonce="([^"]+)"', again.text).group(1),
-			re.search(r'nonce="([^"]+)"', followed.text).group(1),
-		),
+		and fragment(followed.text) == fragment(again.text),
 		followed.status,
 	)
 	forged = http_call("GET", location.replace("done=hold.", "done=ok."))
@@ -935,11 +957,13 @@ def scenario_pc():
 		blind.status,
 	)
 	R.check(
-		"pc the policy of every page sends forms to this site only",
+		"pc every form of the booking pages posts to this site only (the embed also by its policy)",
 		all(
-			"form-action 'self'" in http_call("GET", p).headers.get("content-security-policy", "")
+			not re.search(r'<form[^>]*action="(?!/)', fragment(http_call("GET", p).text))
 			for p in ("/book", f"/book/{slug}", "/book/manage")
-		),
+		)
+		and "form-action 'self'"
+		in http_call("GET", f"/book/embed/{slug}").headers.get("content-security-policy", ""),
 	)
 	frappe.db.rollback()
 
@@ -1578,40 +1602,51 @@ def scenario_pf():
 		lang_of(http_call("GET", "/book", headers={"Accept-Language": "de,fr"})) == "uk",
 	)
 	R.check(
-		"pf the cookie beats the browser",
-		lang_of(http_call("GET", "/book", headers={"Accept-Language": "en", "Cookie": "fb_lang=ru"})) == "ru",
+		"pf the language cookie of the site (its language switch sets preferred_language) beats the browser",
+		lang_of(
+			http_call("GET", "/book", headers={"Accept-Language": "en", "Cookie": "preferred_language=ru"})
+		)
+		== "ru",
 	)
-	response = http_call("GET", "/book?lang=en", headers={"Accept-Language": "ru", "Cookie": "fb_lang=ru"})
+	response = http_call(
+		"GET", "/book?lang=en", headers={"Accept-Language": "ru", "Cookie": "preferred_language=ru"}
+	)
 	R.check(
-		"pf ?lang= beats the cookie and the browser, and sets the cookie (HttpOnly, SameSite)",
-		lang_of(response) == "en"
-		and any(
-			c.startswith("fb_lang=en") and "HttpOnly" in c and "SameSite=Lax" in c for c in response.cookies
-		),
+		"pf ?lang= beats the cookie and the browser, and the app sets no language cookie of its own",
+		lang_of(response) == "en" and not any(c.startswith("fb_lang=") for c in response.cookies),
 		response.cookies,
 	)
 	R.check(
-		"pf a hostile ?lang= and a hostile cookie are ignored",
-		lang_of(http_call("GET", "/book?lang=%3Cscript%3E", headers={"Cookie": "fb_lang=%22%3E"})) == "uk",
+		"pf ?_lang= (the parameter of the site's language switch) works like ?lang=",
+		lang_of(http_call("GET", "/book?_lang=en", headers={"Accept-Language": "ru"})) == "en"
+		and lang_of(http_call("GET", f"/book/{slug}?_lang=ru")) == "ru",
 	)
-	embed = http_call("GET", f"/book/embed/{slug}?lang=en", headers={"Cookie": "fb_lang=ru"})
+	R.check(
+		"pf a hostile ?lang= and a hostile cookie are ignored",
+		lang_of(http_call("GET", "/book?lang=%3Cscript%3E", headers={"Cookie": "preferred_language=%22%3E"}))
+		== "uk",
+	)
+	embed = http_call("GET", f"/book/embed/{slug}?lang=en", headers={"Cookie": "preferred_language=ru"})
 	R.check(
 		"pf the embed takes the language from the address, then the browser, never from a cookie, and sets none",
 		lang_of(embed) == "en"
 		and not embed.cookies
 		and lang_of(
-			http_call("GET", f"/book/embed/{slug}", headers={"Cookie": "fb_lang=ru", "Accept-Language": "en"})
+			http_call(
+				"GET",
+				f"/book/embed/{slug}",
+				headers={"Cookie": "preferred_language=ru", "Accept-Language": "en"},
+			)
 		)
 		== "en",
 	)
 	page = http_call("GET", f"/book/{slug}?lang=ru")
 	R.check(
-		"pf the page has html lang, hreflang links and a visible switcher for the three languages",
+		"pf the page has html lang and hreflang links, and no language switch of its own (the site has one)",
 		lang_of(page) == "ru"
 		and page.text.count('hreflang="') >= 3
-		and page.text.count('aria-current="true"') == 1
-		and "English" in page.text
-		and "Українська" in page.text,
+		and 'class="fb-lang"' not in page.text
+		and "Українська" not in fragment(page.text),
 		lang_of(page),
 	)
 	R.check(
@@ -1623,7 +1658,7 @@ def scenario_pf():
 	)
 	manage = http_call("POST", "/book/manage", {"id": "", "t": "", "lang": "ru"})
 	R.check(
-		"pf a token page follows the language of its form and its switcher posts the same fields",
+		"pf a token page follows the language of its form",
 		lang_of(manage) == "ru",
 	)
 	for lang, wanted in (("uk", "Завантаження"), ("ru", "Загрузка"), ("en", "Loading")):
@@ -1695,7 +1730,6 @@ def scenario_pg():
 	set_settings(
 		business_name=XSS[0],
 		consent_text=XSS[1],
-		footer_text_en=XSS[2],
 		terms_url="javascript:alert(1)",
 		privacy_url="https://example.com/p?a=1&b=<x>",
 	)
@@ -1821,7 +1855,6 @@ def scenario_pg():
 	frappe.clear_cache(doctype="Booking Resource")
 	set_settings(
 		business_name="ZZ Salon",
-		footer_text_en="",
 		terms_url="https://example.com/terms",
 		privacy_url="https://example.com/privacy",
 	)
@@ -1862,9 +1895,8 @@ def scenario_ph():
 	)
 	page = http_call("GET", f"/book/{slug}")
 	R.check(
-		"ph a normal page can never be framed by another site",
-		"frame-ancestors 'self'" in page.headers["content-security-policy"]
-		and page.headers.get("x-frame-options") == "SAMEORIGIN",
+		"ph a normal page can never be framed by another site (and has no policy of its own: the site shell)",
+		"content-security-policy" not in page.headers and page.headers.get("x-frame-options") == "SAMEORIGIN",
 	)
 	script = http_call("GET", "/book/embed.js").text
 	R.check(
@@ -1910,37 +1942,52 @@ def scenario_pi():
 	}.items():
 		PAGES.setdefault(key, http_call("GET", path).text)
 	for key, html in sorted(PAGES.items()):
-		parsed = plan(html)
+		# the embed is the app's own document; a full page is the site shell, so only its booking part is the app's
+		own = html if key.startswith("embed") else fragment(html)
+		parsed = plan(own)
 		outside = [item for item in parsed.loads if not own_address(item[2])]
-		R.check(f"pi {key}: no resource, form or frame points outside this site", not outside, outside)
+		R.check(
+			f"pi {key}: no resource, form or frame points outside this site",
+			bool(own) and not outside,
+			outside,
+		)
 		R.check(
 			f"pi {key}: no inline script, no event-handler attribute and no style attribute",
 			parsed.inline_scripts == 0 and not parsed.event_handlers and parsed.styles == 0,
 			(parsed.inline_scripts, parsed.event_handlers, parsed.styles),
 		)
-		R.check(
-			f"pi {key}: loads only the one script and the one stylesheet of the app (and a data icon)",
-			sorted(
-				v.split("?")[0]
-				for t, k, v in parsed.loads
-				if t in ("script", "link") and not v.startswith("data:")
-			)
-			== ["/assets/foss_booking/css/booking.css", "/assets/foss_booking/js/booking.js"],
-			parsed.loads,
+		assets = sorted(
+			v.split("?")[0] for t, k, v in plan(html).loads if t in ("script", "link") and "foss_booking" in v
 		)
 		R.check(
-			f"pi {key}: no third-party host name appears in the page",
+			f"pi {key}: loads the one script and the one stylesheet of the app (the embed also its own small sheet)",
+			assets
+			== (
+				["/assets/foss_booking/css/booking.css", "/assets/foss_booking/css/embed.css"]
+				if key.startswith("embed")
+				else ["/assets/foss_booking/css/booking.css"]
+			)
+			+ ["/assets/foss_booking/js/booking.js"],
+			assets,
+		)
+		R.check(
+			f"pi {key}: no third-party host name appears in the booking part",
 			not re.search(
 				r"https?://(?!example\.com)[a-z0-9.-]*(google|gstatic|cdn|facebook|jsdelivr|unpkg|cloudflare|fonts)",
-				html,
+				own,
 			),
 			None,
 		)
 		R.check(
 			f"pi {key}: has a title, a language, a viewport and a landmark",
-			all(t in html for t in ("<title>", '<html lang="', 'name="viewport"', "<main")),
+			all(t in html for t in ("<title>", '<html lang="', 'name="viewport"'))
+			and ("<main" in html or key.startswith("embed")),
 		)
-	for name in ("css/booking.css", "js/booking.js", "js/embed.js"):
+		R.check(
+			f"pi {key}: no header, footer or language switch of the app (the site shell has them)",
+			not re.search(r'class="fb-(header|footer|lang|brand|skip)"', html),
+		)
+	for name in ("css/booking.css", "css/embed.css", "js/booking.js", "js/embed.js"):
 		text = app_text("public", *name.split("/"))
 		R.check(
 			f"pi {name}: no address of another site, no @import, no eval, no document.write",
@@ -2585,3 +2632,361 @@ def scenario_pr():
 			"delete from `tabEmail Queue Recipient` where recipient like %s", f"{PREFIX.lower()}-m4-pr%"
 		)
 		frappe.db.commit()
+
+
+# --- ps: the pages on the site shell (redo PR2) ------------------------------------------------------------------------
+
+GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "golden", "pages")
+LANDMARKS = ("header", "nav", "main", "footer", "h1")
+SHELL_ASSETS = ("website.bundle", "frappe-web.bundle", "website_kit", "wk-theme", "foss_booking")
+
+
+def stable(address):
+	"""An asset of Frappe's website, the kit or this app (the other apps' bundles differ from bench to bench)."""
+	return any(name in (address or "") for name in SHELL_ASSETS)
+
+
+class Shape(HTMLParser):
+	"""The outline of a page that a golden file holds: the head tags that matter, the stylesheets and scripts (the
+	build hashes and versions dropped), the landmarks in order with their first class, the booking root, and the number
+	of menu links to the booking pages. Data, dates and tokens are left out, so the outline is stable."""
+
+	def __init__(self, route):
+		super().__init__(convert_charrefs=True)
+		self.route, self.lines, self.menu_links, self.h1 = route, [], 0, 0
+
+	@staticmethod
+	def asset(value):
+		value = value.split("?")[0]
+		return re.sub(r"\.[A-Z0-9]{8}\.(css|js)$", r".\1", value)
+
+	def handle_starttag(self, tag, attrs):
+		attrs = dict(attrs)
+		classes = (attrs.get("class") or "").split()
+		if tag == "meta" and attrs.get("name") in ("robots", "referrer"):
+			self.lines.append(f"meta {attrs['name']}: {attrs.get('content')}")
+		elif tag == "link" and attrs.get("rel") == "canonical":
+			self.lines.append("link canonical: yes")
+		elif tag == "link" and attrs.get("rel") == "stylesheet" and stable(attrs.get("href")):
+			self.lines.append(f"link stylesheet: {self.asset(attrs['href'])}")
+		elif tag == "script" and stable(attrs.get("src")):
+			self.lines.append(f"script: {self.asset(attrs['src'])}")
+		elif tag in LANDMARKS:
+			self.lines.append(f"{tag}{'.' + classes[0] if classes else ''}")
+			self.h1 += tag == "h1"
+		elif tag == "div" and "fb-shell" in classes:
+			self.lines.append("div." + ".".join(c for c in classes if c.startswith("fb")))
+		if tag == "a" and attrs.get("href", "").split("?")[0] == self.route:
+			self.menu_links += 1
+
+
+def shape(html, route="/book"):
+	parser = Shape(route)
+	parser.feed(html)
+	return "\n".join([*parser.lines, f"h1: {parser.h1}"]) + "\n"
+
+
+def menu_links(html, route="/book"):
+	parser = Shape(route)
+	parser.feed(html)
+	return parser.menu_links
+
+
+def golden(case, name, text):
+	"""Compare with `tests/golden/pages/<case>/<name>.txt`; `FB_GOLDEN_WRITE=1` (or a missing file) writes it."""
+	path = os.path.join(GOLDEN, case, f"{name}.txt")
+	if os.environ.get("FB_GOLDEN_WRITE") == "1" or not os.path.exists(path):
+		os.makedirs(os.path.dirname(path), exist_ok=True)
+		with open(path, "w", encoding="utf-8") as handle:
+			handle.write(text)
+		R.check(f"ps golden {case}/{name} written (review and commit it)", True)
+		return
+	with open(path, encoding="utf-8") as handle:
+		wanted = handle.read()
+	R.check(f"ps golden {case}/{name}: the outline of the page is unchanged", text == wanted, text)
+
+
+def block(html, tag):
+	"""The element structure (tag and classes, in order) of the first `<tag>` element: the same markup of the site
+	header on two pages, whatever the active link or the language address in it."""
+	found = re.search(rf"<{tag}\b.*?</{tag}>", html, re.DOTALL)
+	return re.findall(r'<(\w+)(?:[^>]*?\sclass="([^"]*)")?[^>]*>', found.group(0)) if found else []
+
+
+def menu_rows():
+	return frappe.get_all(
+		"Top Bar Item",
+		filters={
+			"parent": "Website Settings",
+			"parenttype": "Website Settings",
+			"parentfield": "top_bar_items",
+		},
+		fields=["name", "label", "url"],
+	)
+
+
+def save_settings(**values):
+	doc = frappe.get_doc("Booking Settings")
+	doc.update(values)
+	doc.save(ignore_permissions=True)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Settings")
+
+
+def scenario_ps():
+	from foss_booking import install
+	from foss_booking.pages import render
+
+	keep_default = frappe.db.get_default(install.MENU_ROW)
+	before = {row.name for row in menu_rows()}
+	save_settings(enabled=1)  # through the form, as an owner does: the menu entry is made
+	kit = "website_kit" in frappe.get_installed_apps()
+	case = "kit" if kit else "nokit"
+	slug = frappe.db.get_value("Booking Offer", N["single"], "slug")
+	pages = {
+		"list": http_call("GET", "/book?lang=en"),
+		"service": http_call("GET", f"/book/{slug}?lang=en"),
+		"manage": http_call("GET", "/book/manage?lang=en"),
+		"error": http_call("POST", "/book/manage", {"id": "zz-nope", "t": "zz-wrong", "lang": "en"}),
+		"embed": http_call("GET", f"/book/embed/{slug}?lang=en"),
+	}
+	for name, response in pages.items():
+		golden(case, name, shape(response.text))
+		if name != "embed":
+			R.check(
+				f"ps {name}: on the site shell, one h1, the booking root inside the site's main, no own chrome",
+				"<main" in response.text
+				and response.text.index("<main") < response.text.index("fb-shell")
+				and "h1: 1" in shape(response.text)
+				and 'class="fb-header"' not in response.text,
+				shape(response.text),
+			)
+	error = pages["error"]
+	R.check(
+		"ps the neutral 404 of a wrong token: on the site shell, never stored, no-referrer meta tag",
+		error.status == 404
+		and error.headers.get("cache-control") == "no-store"
+		and REFERRER_META in error.text
+		and "content-security-policy" not in error.headers,
+		(error.status, error.headers.get("cache-control")),
+	)
+	R.check(
+		"ps the embed is one standalone document: no site header or footer, its own small sheet, a frame rule",
+		"<main" not in pages["embed"].text
+		and "<header" not in pages["embed"].text
+		and "/assets/foss_booking/css/embed.css" in pages["embed"].text
+		and "frame-ancestors 'self'" in pages["embed"].headers.get("content-security-policy", ""),
+	)
+	other = http_call("GET", "/all-products" if "webshop" in frappe.get_installed_apps() else "/login")
+	R.check(
+		"ps the header of a booking page is the site's own: the same markup as another page of the site",
+		other.status == 200 and block(pages["list"].text, "header") == block(other.text, "header"),
+		[
+			pair
+			for pair in zip(block(pages["list"].text, "header"), block(other.text, "header"), strict=False)
+			if pair[0] != pair[1]
+		][:3],
+	)
+	if kit:
+		R.check("ps with the Website Kit: the kit header is used", "wk-header" in pages["list"].text)
+	R.check(
+		"ps a guest gets Frappe's own session cookie at most, never a cookie of the app",
+		all(
+			c.split("=")[0] in ("sid", "system_user", "full_name", "user_id", "user_image", "user_lang")
+			for c in pages["list"].cookies
+		),
+		pages["list"].cookies,
+	)
+	# the app's own Jinja environment: escapes every value, a missing value prints nothing
+	env = render.jinja()
+	R.check(
+		"ps the page environment escapes a value and prints nothing for a missing one",
+		env.from_string("{{ v }}|{{ nothing }}|{{ d.missing }}").render(v="<script>x</script>", d={})
+		== "&lt;script&gt;x&lt;/script&gt;||",
+	)
+	title = "ZZ </title><script>alert(9)</script> & co"
+	frappe.db.set_value("Booking Offer", N["single"], "title", title)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Offer")
+	page = http_call("GET", f"/book/{slug}?lang=en").text
+	head_title = re.search(r"<title>(.*?)</title>", page, re.DOTALL).group(1)
+	R.check(
+		"ps the title of an offer is escaped in the page title (Frappe's title block does not escape)",
+		"<script>alert(9)" not in page and "&lt;/title&gt;" in head_title and "&amp; co" in head_title,
+		head_title,
+	)
+	frappe.db.set_value("Booking Offer", N["single"], "title", f"{PREFIX} single")
+	frappe.db.commit()
+	frappe.clear_cache(doctype="Booking Offer")
+	# the menu entry: a standard Top Bar Item that the app owns by its row name
+	try:
+		save_settings(enabled=0)
+		R.check(
+			"ps booking off: no menu row of the app points to the booking pages",
+			not any(row.url == "/book" and row.name not in before for row in menu_rows()),
+		)
+		owner = frappe.get_single("Website Settings")
+		owner.append("top_bar_items", {"label": "ZZ owner reserve", "url": "/zz-reserve"})
+		owner.save(ignore_permissions=True)
+		frappe.db.commit()
+		save_settings(enabled=1)
+		rows = [row for row in menu_rows() if row.url == "/book"]
+		R.check(
+			"ps booking on: one Top Bar Item of Website Settings points to /book, owned by the app",
+			len(rows) == 1 and frappe.db.get_default(install.MENU_ROW) == rows[0].name,
+			rows,
+		)
+		save_settings(enabled=1)
+		R.check("ps saving again adds no second row", len([r for r in menu_rows() if r.url == "/book"]) == 1)
+		R.check(
+			"ps the site header shows the menu entry",
+			menu_links(http_call("GET", "/book?lang=en").text) >= 1,
+		)
+		save_settings(public_route="zz-reserve")
+		urls = [row.url for row in menu_rows()]
+		R.check(
+			"ps a changed route: the app's row would duplicate the owner's row, so it is removed; the owner's stays",
+			urls.count("/zz-reserve") == 1 and "/book" not in urls,
+			urls,
+		)
+		save_settings(public_route="book")
+		save_settings(enabled=0)
+		labels = [row.label for row in menu_rows()]
+		R.check(
+			"ps booking off again: only the app's row is removed, the owner's row is kept",
+			"ZZ owner reserve" in labels and "/book" not in [row.url for row in menu_rows()],
+			labels,
+		)
+	finally:
+		owner = frappe.get_single("Website Settings")
+		for row in list(owner.top_bar_items):
+			if row.label == "ZZ owner reserve" or (row.name not in before and row.url == "/book"):
+				owner.remove(row)
+		owner.save(ignore_permissions=True)
+		frappe.db.set_default(install.MENU_ROW, keep_default or "")
+		frappe.db.commit()
+		set_settings(enabled=1, public_route="book")
+	# a signed-in desk user (the session keeps a token once the desk was opened): Frappe refuses every POST without
+	# the token, the page carries it and the page script sends it (header on fetch, field in every POST form)
+	password = frappe.generate_hash(length=20)
+	user = insert(
+		"User",
+		email=f"{PREFIX.lower()}-m4-shell@example.com",
+		first_name="ZZ shell",
+		user_type="System User",
+		send_welcome_email=0,
+		new_password=password,
+		roles=[{"role": "Booking Manager"}],
+	)
+	frappe.db.commit()
+	try:
+		login = http_call("POST", "/api/method/login", {"usr": user.name, "pwd": password})
+		sid = next((c.split(";")[0] for c in login.cookies if c.startswith("sid=")), "")
+		http_call("GET", "/app", headers={"Cookie": sid})  # the desk gives the session its token
+		page = http_call("GET", "/book/manage?lang=en", headers={"Cookie": sid})
+		token = re.search(r'frappe\.csrf_token = "([^"]+)"', page.text)
+		token = token.group(1) if token else ""
+		api = "/api/method/foss_booking.pages.api.confirm"
+		without = http_call("POST", api, {"id": "a", "t": "b"}, headers={"Cookie": sid})
+		with_header = http_call(
+			"POST", api, {"id": "a", "t": "b"}, headers={"Cookie": sid, "X-Frappe-CSRF-Token": token}
+		)
+		form = http_call(
+			"POST",
+			"/book/manage",
+			{"id": "a", "t": "b", "lang": "en", "csrf_token": token},
+			headers={"Cookie": sid},
+		)
+		R.check(
+			"ps signed in: Frappe refuses a POST without the session token; the page carries it and a POST with it "
+			"(header or form field) reaches the app",
+			login.status == 200
+			and token not in ("", "None")
+			and without.status in (400, 403, 417)
+			and with_header.status == 404
+			and form.status == 404
+			and REFERRER_META in form.text,
+			(login.status, bool(token), without.status, with_header.status, form.status),
+		)
+		script = app_text("public", "js", "booking.js")
+		R.check(
+			"ps the page script sends the token on every request and adds it to every POST form",
+			script.count("headers: headers()") == 3 and 'name = "csrf_token"' in script,
+		)
+	finally:
+		frappe.delete_doc("User", user.name, force=True, ignore_permissions=True)
+		frappe.db.commit()
+
+
+# --- pm: the menu entry through a migrate: a row the owner deleted, a Website Settings that does not validate, uninstall
+
+
+def scenario_pm():
+	from foss_booking import install
+
+	keep_default = (frappe.db.get_default(install.MENU_ROW), frappe.db.get_default(install.MENU_ROUTE))
+	before = {row.name for row in menu_rows()}
+	google = frappe.db.get_single_value("Website Settings", "enable_google_indexing")
+
+	def app_rows():
+		return [row for row in menu_rows() if row.name not in before]
+
+	try:
+		save_settings(enabled=0)
+		save_settings(enabled=1)
+		R.check("pm booking on: the app's row is there", [r.url for r in app_rows()] == ["/book"], app_rows())
+		website = frappe.get_single("Website Settings")
+		website.top_bar_items = [row for row in website.top_bar_items if row.name in before]
+		website.save(ignore_permissions=True)
+		frappe.db.commit()
+		install.after_migrate()
+		frappe.db.commit()
+		R.check("pm a row the owner deleted stays deleted after a migrate", not app_rows(), app_rows())
+		# a Website Settings that does not validate any more must not stop the migrate
+		frappe.db.set_single_value("Website Settings", "enable_google_indexing", 1)
+		frappe.db.set_value("Booking Settings", None, "public_route", "zz-menu")
+		frappe.db.commit()
+		frappe.clear_cache()
+		since = frappe.utils.now()
+		try:
+			install.after_migrate()
+			ran = True
+		except Exception:  # noqa: BLE001
+			ran = False
+		frappe.db.commit()
+		logged = frappe.db.count(
+			"Error Log", {"method": "Booking: menu entry not synced", "creation": (">=", since)}
+		)
+		R.check(
+			"pm a Website Settings validation error is logged and the migrate goes on",
+			ran and logged >= 1,
+			logged,
+		)
+		frappe.db.set_single_value("Website Settings", "enable_google_indexing", google or 0)
+		frappe.db.set_value("Booking Settings", None, "public_route", "book")
+		frappe.db.commit()
+		frappe.clear_cache()
+		# uninstall: only the app's row goes
+		owner = frappe.get_single("Website Settings")
+		owner.append("top_bar_items", {"label": "ZZ owner book", "url": "/book"})
+		owner.save(ignore_permissions=True)
+		save_settings(enabled=0)
+		save_settings(public_route="zz-menu2", enabled=1)
+		made = [r.url for r in app_rows() if r.label != "ZZ owner book"]
+		install.before_uninstall()
+		frappe.db.commit()
+		left = [(r.label, r.url) for r in app_rows()]
+		R.check(
+			"pm uninstall removes the app's row and keeps the owner's",
+			made == ["/zz-menu2"] and left == [("ZZ owner book", "/book")],
+			(made, left),
+		)
+	finally:
+		frappe.db.set_single_value("Website Settings", "enable_google_indexing", google or 0)
+		owner = frappe.get_single("Website Settings")
+		owner.top_bar_items = [row for row in owner.top_bar_items if row.name in before]
+		owner.save(ignore_permissions=True)
+		frappe.db.set_default(install.MENU_ROW, keep_default[0] or "")
+		frappe.db.set_default(install.MENU_ROUTE, keep_default[1] or "")
+		frappe.db.commit()
+		set_settings(enabled=1, public_route="book")

@@ -35,9 +35,9 @@ def test_the_templates_have_no_inline_script_no_style_attribute_and_no_event_han
 
 def test_the_templates_never_turn_off_escaping_for_a_value_of_a_visitor_or_the_owner():
 	allowed = {
-		"css_vars",
+		"fb_html",
 		"i18n_json",
-	}  # the design tokens (validated colours) and the JSON of the script words
+	}  # the page body made by this same environment (the embed document) and the JSON of the script words
 	for path in TEMPLATES:
 		for name in re.findall(r"\{\{\s*([\w.]+)\s*\|\s*safe\s*\}\}", read(path)):
 			assert name in allowed, (path.name, name)
@@ -138,6 +138,18 @@ def _blocks(css):
 	return rules
 
 
+def _fallbacks(css):
+	"""`{token: colour}` of the `--fb-*` colours of `.fb-shell`: the last literal value of each (the value of a page
+	without a site theme, and of the embed)."""
+	block = re.search(r"\.fb-shell \{([^}]*)\}", css).group(1)
+	found = {}
+	for name, value in re.findall(r"--fb-([a-z-]+):\s*([^;]+);", block):
+		colour = re.findall(r"#[0-9a-fA-F]{6}", value)
+		if colour:
+			found[name.replace("-", "_")] = colour[-1]
+	return found
+
+
 def _resolve(value, palette):
 	found = re.fullmatch(r"var\(--fb-([a-z-]+)\)", value.strip())
 	return palette[found.group(1).replace("-", "_")] if found else None
@@ -161,38 +173,45 @@ def _button_style(rules, classes):
 	return style
 
 
-def test_every_button_class_combination_keeps_aa_contrast_in_light_and_dark():
+def test_every_button_class_combination_keeps_aa_contrast_with_the_own_colours():
+	"""The colours a page has without a site theme (and the embed always has); a site theme brings its own, checked by
+	its own tool (the Website Kit checks its presets)."""
 	from foss_booking.design import tokens
 
-	rules = _blocks(read(PUBLIC / "css" / "booking.css"))
-	defaults = tokens.default_tokens()
-	for mode in ("light", "dark"):
-		palette = defaults[mode]
-		for classes in ((), ("fb-primary",), ("fb-danger",), ("fb-primary", "fb-danger")):
-			style = _button_style(rules, classes)
-			text = _resolve(style.get("color", "var(--fb-text)"), palette)
-			ground = _resolve(style.get("background", "var(--fb-surface)"), palette)
-			assert text and ground, (classes, style)
-			assert tokens.contrast(text, ground) >= tokens.AA, (mode, classes, text, ground)
+	css = read(PUBLIC / "css" / "booking.css")
+	rules = [(sel.removeprefix(".fb-shell "), props) for sel, props in _blocks(css)]
+	palette = _fallbacks(css)
+	for classes in ((), ("fb-primary",), ("fb-danger",), ("fb-primary", "fb-danger")):
+		style = _button_style(rules, classes)
+		text = _resolve(style.get("color", "var(--fb-text)"), palette)
+		ground = _resolve(style.get("background", "var(--fb-surface)"), palette)
+		assert text and ground, (classes, style)
+		assert tokens.contrast(text, ground) >= tokens.AA, (classes, text, ground)
+	for name in ("text", "muted", "brand_text", "danger", "success", "warn"):
+		for ground in ("surface", "surface_alt"):
+			assert tokens.contrast(palette[name], palette[ground]) >= tokens.AA, (name, ground)
 
 
 def test_a_destructive_button_cannot_look_like_the_brand_button_on_the_default_red():
-	rules = _blocks(read(PUBLIC / "css" / "booking.css"))
+	rules = [
+		(sel.removeprefix(".fb-shell "), props)
+		for sel, props in _blocks(read(PUBLIC / "css" / "booking.css"))
+	]
 	plain = _button_style(rules, ("fb-primary",))
 	danger = _button_style(rules, ("fb-danger",))
 	assert plain["background"] != danger["background"]  # filled brand against an outline
 	assert "content" in read(PUBLIC / "css" / "booking.css")  # and a mark in front of the label
 
 
-def test_the_calendar_days_and_the_language_links_are_at_least_44_pixels():
+def test_the_calendar_days_and_the_link_buttons_are_at_least_44_pixels():
 	css = read(PUBLIC / "css" / "booking.css")
 	assert re.search(r"\.fb-day \{[^}]*min-height: 2\.75rem", css)
-	assert re.search(r"\.fb-lang a,\s*\.fb-lang span,\s*\.fb-link \{[^}]*min-height: 2\.75rem", css)
+	assert re.search(r"\.fb-shell \.fb-link \{[^}]*min-height: 2\.75rem", css)
 
 
 def test_long_words_wrap_instead_of_widening_a_page():
 	css = read(PUBLIC / "css" / "booking.css")
-	assert re.search(r"h1,\s*h2,[^{]*\{[^}]*overflow-wrap: anywhere", css)
+	assert re.search(r"h1,\s*\.fb-shell h2,[^{]*\{[^}]*overflow-wrap: anywhere", css)
 	assert "grid-template-columns: minmax(0, 1fr)" in css
 
 
@@ -259,19 +278,10 @@ def test_the_route_of_the_pages_cannot_take_a_page_the_site_already_has():
 	check_route("reserve")
 
 
-def test_the_theme_and_the_text_helpers():
+def test_the_text_helpers():
 	from foss_booking.notify import content
 	from foss_booking.pages import logic
 
-	assert [logic.clean_theme(v) for v in ("light", "dark", "auto", "", None, '"><x>', "LIGHT")] == [
-		"light",
-		"dark",
-		"",
-		"",
-		"",
-		"",
-		"",
-	]
 	assert logic.split_text("short") == ("short", "") and logic.split_text("", 10) == ("", "")
 	head, rest = logic.split_text("word " * 100, 60)
 	assert (
@@ -340,11 +350,9 @@ def test_the_default_danger_tone_is_far_from_the_default_brand_in_hue_and_keeps_
 		r, g, b = (c / 255 for c in tokens.parse_hex(colour))
 		return colorsys.rgb_to_hls(r, g, b)[0] * 360
 
-	defaults = tokens.default_tokens()
-	for mode in ("light", "dark"):
-		gap = abs(hue(defaults[mode]["brand"]) - hue(defaults[mode]["danger"]))
-		assert min(gap, 360 - gap) >= 25, (mode, gap)
-	assert not tokens.failing_pairs(defaults)
+	gap = abs(hue(tokens.LIGHT["brand"]) - hue(tokens.LIGHT["danger"]))
+	assert min(gap, 360 - gap) >= 25, gap
+	assert not tokens.failing_pairs()
 
 
 def test_the_lost_link_page_lists_at_most_ten_bookings_and_shares_the_daily_mail_cap():
@@ -387,3 +395,65 @@ def test_the_workspace_blocks_are_found_by_the_desk_by_label():
 	assert {b["data"]["chart_name"] for b in blocks if b["type"] == "chart"} == {
 		r["chart_name"] for r in meta["charts"]
 	}
+
+
+# --- redo PR2: the pages on the site shell -------------------------------------------------------------------------
+
+
+def _selectors(css):
+	css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+	css = re.sub(r"@media[^{]*\{", "", css)
+	return [sel.strip() for head in re.findall(r"([^{}]+)\{", css) for sel in head.split(",") if sel.strip()]
+
+
+def test_every_rule_of_the_booking_stylesheet_is_scoped_under_the_booking_root():
+	css = read(PUBLIC / "css" / "booking.css")
+	outside = [
+		sel
+		for sel in _selectors(css)
+		if not sel.startswith((".fb-shell", ".fb-js .fb-shell ", "html:not(.fb-js) .fb-shell "))
+	]
+	assert not outside, outside  # an unscoped rule restyles the whole site page (prototype P2)
+	assert "prefers-color-scheme" not in css and "data-theme" not in css  # the site decides light or dark
+	for token in ("--wk-color-primary", "--wk-color-text", "--primary", "--text-color"):
+		assert token in css  # the colours come from the kit, else from Frappe's website stylesheet
+
+
+def test_the_shell_is_one_small_child_of_web_html_and_the_body_a_div_root():
+	shell = read(strings.PACKAGE / "templates" / "booking_shell.html")
+	assert '{% extends "templates/web.html" %}' in shell
+	assert "{% block page_content %}{{ fb_html }}{% endblock %}" in shell
+	assert "{% block content" not in shell  # web.html uses that name itself
+	base = read(TEMPLATES[0].parent / "base.html")
+	assert base.startswith('<div class="fb fb-shell') and "data-fb-root" in base
+	assert "<main" not in base and "<header" not in base and "<footer" not in base  # the site's own
+	assert "switcher" not in read(TEMPLATES[0].parent / "_macros.html")  # the site has the language switch
+	head = read(TEMPLATES[0].parent / "_head.html")
+	assert '{% if no_referrer %}<meta name="referrer" content="no-referrer">' in head
+	embed = read(TEMPLATES[0].parent / "embed.html")
+	assert "embed_css_url" in embed and "<header" not in embed
+
+
+def test_the_script_works_inside_its_root_and_sends_the_session_token():
+	script = read(PUBLIC / "js" / "booking.js")
+	assert 'document.querySelector("[data-fb-root]")' in script and "document.body" not in script
+	assert (
+		script.count("document.querySelector") == 1 and "getElementById" not in script
+	)  # all else inside the root
+	assert '"X-Frappe-CSRF-Token"' in script and script.count("headers: headers()") == 3
+	assert 'field.name = "csrf_token"' in script and script.count("csrfFields();") >= 3
+
+
+def test_the_patch_drops_the_stored_look_values(frappe):
+	from foss_booking.patches import drop_look_fields
+
+	calls = []
+	frappe.db.delete = lambda doctype, filters: calls.append((doctype, filters))
+	try:
+		drop_look_fields.execute()
+	finally:
+		del frappe.db.delete
+	assert calls == [("Singles", {"doctype": "Booking Settings", "field": ("in", drop_look_fields.FIELDS)})]
+	assert "foss_booking.patches.drop_look_fields" in read(strings.PACKAGE / "patches.txt")
+	meta = json.loads(read(strings.PACKAGE / "online_booking/doctype/booking_settings/booking_settings.json"))
+	assert not {f["fieldname"] for f in meta["fields"]} & set(drop_look_fields.FIELDS)
