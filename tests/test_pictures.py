@@ -36,6 +36,9 @@ def test_a_public_file_is_the_only_address_a_page_will_show():
 		logic.public_image("/files/my photo.png") == "/files/my%20photo.png"
 	)  # a space is quoted, not refused
 	assert logic.public_image("/files/a%20b.png") == "/files/a%20b.png"  # an encoded one is not encoded twice
+	assert (
+		logic.public_image("/files/photo..1.png") == "/files/photo..1.png"
+	)  # two dots in a name are no path step
 	for bad in (
 		None,
 		"",
@@ -47,6 +50,8 @@ def test_a_public_file_is_the_only_address_a_page_will_show():
 		"data:image/svg+xml;base64,AAAA",
 		"/assets/frappe/x.png",
 		"/files/../private/files/secret.png",
+		"/files/a/../../private/files/secret.png",
+		"/files/..",
 		"/files/%2e%2e/private/files/secret.png",
 		"/files/%2E%2E/private/files/secret.png",
 		'/files/x.png" onerror="alert(1)',

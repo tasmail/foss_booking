@@ -48,6 +48,10 @@ def months(event, zone, now):
 	return first, last
 
 
+def _longest(event):
+	return rental.check_settings(event.rental_min_hours or 1, event.rental_max_hours, event.slot_step_minutes)
+
+
 def window(zone, year, month, start=None):
 	"""`(low, high)`: the instants a month asks about, widened to the start of its ends when there is one. The
 	longest rental after the last of them is left to the caller (`loosest` and the buffers of `load_context`)."""
@@ -62,10 +66,35 @@ def load_range(event, zone, year, month, start=None):
 	"""`(low, high)` to load the bookings over for `answer`: the month (and the start of its ends) plus the longest
 	rental after its last start."""
 	low, high = window(zone, year, month, start)
-	maximum = rental.check_settings(
-		event.rental_min_hours or 1, event.rental_max_hours, event.slot_step_minutes
-	)
-	return low, high + timedelta(hours=maximum)
+	return low, high + timedelta(hours=_longest(event))
+
+
+def shell(event, zone, year, month, start, now):
+	"""The answer for a month with no days: the zone, the shown range and the rental fields of the product."""
+	first, last = months(event, zone, now)
+	return {
+		"zone": zone,
+		"month": f"{year:04d}-{month:02d}",
+		"first": _key(first),
+		"last": _key(last),
+		"step": event.slot_step_minutes,
+		"min_hours": event.rental_min_hours or 1,
+		"max_hours": _longest(event),
+		"ends" if start else "starts": {},
+	}
+
+
+def wanted(event, zone, year, month, start, now):
+	"""Whether the month can have days: it is in the shown range and, with a `start`, that start is not in the past and
+	lies at most the longest rental before the end of the month. Checked before anything is loaded, so a guest cannot
+	make the server read years of bookings."""
+	first, last = months(event, zone, now)
+	if not first <= _month_index(year, month) <= last:
+		return False
+	if start is None:
+		return True
+	low, high = window(zone, year, month)
+	return max(now, low - timedelta(hours=_longest(event))) <= start < high
 
 
 def answer(context, year, month, start, now):
@@ -75,20 +104,9 @@ def answer(context, year, month, start, now):
 	event = context.event
 	step = event.slot_step_minutes
 	minimum = event.rental_min_hours or 1
-	maximum = rental.check_settings(minimum, event.rental_max_hours, step)
-	first, last = months(event, context.zone, now)
-	shown = first <= _month_index(year, month) <= last
-	reply = {
-		"zone": context.zone,
-		"month": f"{year:04d}-{month:02d}",
-		"first": _key(first),
-		"last": _key(last),
-		"step": step,
-		"min_hours": minimum,
-		"max_hours": maximum,
-		"ends" if start else "starts": {},
-	}
-	if not shown or not context.resources:
+	maximum = _longest(event)
+	reply = shell(event, context.zone, year, month, start, now)
+	if not context.resources or not wanted(event, context.zone, year, month, start, now):
 		return reply
 	low, high = window(context.zone, year, month, start)
 	days = Days(context.rules, context.resources, now, context.zone, minimum, maximum, step, low, high)
