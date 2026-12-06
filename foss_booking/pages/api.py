@@ -53,7 +53,7 @@ def _page_context(lang, embed=False):
 def slots(slug=None, month=None, day=None, resource=None, tz=None, lang=None, form="fb-book"):
 	"""The picker for a service: the month grid of the visitor's zone and the slots of one day, as data and as the
 	HTML of the picker. The answer is cached for a few seconds and starts again after any change of a booking."""
-	lang = service.request_language(lang, use_cookie=False)
+	lang = service.request_language(lang, use_site=False)
 	service.limited("slots")
 	event = service.get_event(slug)
 	choices = [row["slug"] for row in service.resources(event, lang)]
@@ -142,7 +142,7 @@ def _credentials():
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @_guarded
 def get_booking(id=None, t=None):
-	lang = service.request_language(_form().get("lang"), use_cookie=False)
+	lang = service.request_language(_form().get("lang"), use_site=False)
 	doc = service.lookup(id, t)
 	view = service.booking_view(doc, lang)
 	return {"ok": True, **{k: v for k, v in view.items() if k != "token"}}
@@ -151,7 +151,7 @@ def get_booking(id=None, t=None):
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @_guarded
 def confirm(id=None, t=None):
-	lang = service.request_language(_form().get("lang"), use_cookie=False)
+	lang = service.request_language(_form().get("lang"), use_site=False)
 	view = service.confirm(id, t, lang)
 	return {"ok": True, **{k: v for k, v in view.items() if k != "token"}}
 
@@ -159,7 +159,7 @@ def confirm(id=None, t=None):
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @_guarded
 def cancel(id=None, t=None):
-	lang = service.request_language(_form().get("lang"), use_cookie=False)
+	lang = service.request_language(_form().get("lang"), use_site=False)
 	view = service.cancel(id, t, lang)
 	return {"ok": True, **{k: v for k, v in view.items() if k != "token"}}
 
@@ -168,7 +168,7 @@ def cancel(id=None, t=None):
 @_guarded
 def reschedule(id=None, t=None, start=None):
 	"""Move a booking. The new token is returned once (the old link dies with the move) and also mailed."""
-	lang = service.request_language(_form().get("lang"), use_cookie=False)
+	lang = service.request_language(_form().get("lang"), use_site=False)
 	view = service.reschedule(id, t, start, lang)
 	return {"ok": True, **view}
 
@@ -177,7 +177,7 @@ def reschedule(id=None, t=None, start=None):
 @_guarded
 def send_manage_link(id=None, email=None):
 	"""`Send me a new link`: the same answer for every id and address."""
-	lang = service.request_language(_form().get("lang"), use_cookie=False)
+	lang = service.request_language(_form().get("lang"), use_site=False)
 	return {"ok": True, **service.request_new_link(id, email, lang)}
 
 

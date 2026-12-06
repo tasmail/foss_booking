@@ -82,6 +82,12 @@ class _Db:
 	def escape(self, value):
 		return "'" + str(value) + "'"
 
+	def get_default(self, key):
+		return self.fake.defaults.get(key)
+
+	def set_default(self, key, value):
+		self.fake.defaults[key] = value
+
 
 class _Doc:
 	def __init__(self, fake, values):
@@ -103,6 +109,7 @@ def _make_frappe():
 	fake.local = types.SimpleNamespace(lang="en")
 	fake.translated = {}
 	fake.inserted, fake.saved, fake.rows, fake.values, fake.docs = [], [], {}, {}, {}
+	fake.defaults = {}
 	fake.roles = []
 	fake.apps = []
 	fake.get_installed_apps = lambda: fake.apps
@@ -119,7 +126,7 @@ def _make_frappe():
 		rows = fake.rows.get(doctype, [])
 		return [row[kwargs["pluck"]] for row in rows] if kwargs.get("pluck") else rows
 
-	fake._ = lambda text: fake.translated.get(text, text)
+	fake._ = lambda text, lang=None, context=None: fake.translated.get(text, text)
 	fake.msgprint = lambda *a, **k: None
 	fake.throw = throw
 	fake.whitelist = lambda *args, **kwargs: lambda function: function
@@ -145,7 +152,7 @@ def frappe():
 	FRAPPE.db.roles.clear()
 	for name in ("inserted", "saved", "roles", "apps"):
 		getattr(FRAPPE, name).clear()
-	for name in ("rows", "values", "docs", "translated"):
+	for name in ("rows", "values", "docs", "translated", "defaults"):
 		getattr(FRAPPE, name).clear()
 	FRAPPE.session.user = "Administrator"
 	FRAPPE.local.lang = "en"

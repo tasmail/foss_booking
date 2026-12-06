@@ -265,15 +265,13 @@ def scenario_zn():
 		not hasattr(preview, "preview_email")
 		and importlib.util.find_spec("foss_booking.notify.layout") is None,
 	)
-	# the form values: an invalid colour cannot be saved in the settings either
-	settings = frappe.get_doc("Booking Settings")
-	settings.brand_colour = "not a colour"
-	R.raises("zn Booking Settings refuses a bad colour", frappe.ValidationError, settings.save)
-	frappe.db.rollback()
-	settings = frappe.get_doc("Booking Settings")
-	settings.brand_colour, settings.logo = "", "/private/files/secret.png"
-	R.raises("zn Booking Settings refuses a private file as the logo", frappe.ValidationError, settings.save)
-	frappe.db.rollback()
+	# no own look in the settings either (PR2): the pages take the site theme, the mails the Email Account
+	fields = {f.fieldname for f in frappe.get_meta("Booking Settings").fields}
+	R.check(
+		"zn Booking Settings has no brand colour, logo or footer texts (the business name stays for the mails)",
+		not fields & {"brand_colour", "logo", "footer_text_uk", "footer_text_ru", "footer_text_en"}
+		and "business_name" in fields,
+	)
 
 
 # --- reports --------------------------------------------------------------------------------------------------------------

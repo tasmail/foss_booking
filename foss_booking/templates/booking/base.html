@@ -1,41 +1,5 @@
-<!doctype html>
-<html lang="{{ lang }}"{% if theme %} data-theme="{{ theme }}"{% endif %}>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ title }}</title>
-<link rel="icon" href="data:,">
-{% if description %}<meta name="description" content="{{ description }}">
-{% endif %}<meta name="robots" content="{{ robots }}">
-{% if canonical %}<link rel="canonical" href="{{ canonical }}">
-{% endif %}{% for code, url in alternates %}<link rel="alternate" hreflang="{{ code }}" href="{{ url }}">
-{% endfor %}<style nonce="{{ nonce }}">
-{{ css_vars|safe }}</style>
-<link rel="stylesheet" href="{{ css_url }}">
-<script src="{{ js_url }}" defer></script>
-</head>
-<body class="fb{{ ' fb-embed' if embed }}" data-fb-route="{{ route }}" data-fb-api="/api/method/foss_booking.pages.api." data-fb-origins="{{ origins|join(' ') }}">
-<a class="fb-skip" href="#fb-main">{{ _("Skip to the content") }}</a>
-<div class="fb-wrap">
-	<header class="fb-header">
-		{% if not embed %}
-		<a class="fb-brand" href="{{ home }}">{% if logo %}<img src="{{ logo }}" alt="" height="32">{% endif %}<span>{{ business_name }}</span></a>
-		{% else %}<span class="fb-brand"></span>{% endif %}
-		{% from "booking/_macros.html" import switcher %}
-		{{ switcher(page) }}
-	</header>
-	<main id="fb-main" tabindex="-1">
-		<noscript><p class="fb-note">{{ _("Some parts of this page work better with JavaScript turned on.") }}</p></noscript>
-		{% block content %}{% endblock %}
-	</main>
-	{% if not embed %}
-	<footer class="fb-footer">
-		<p>{{ business_name }}{% if contact_email %} &middot; <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %}</p>
-		{% if footer_text %}<p>{{ footer_text }}</p>{% endif %}
-		{% if terms or privacy %}<p>{% if terms %}<a href="{{ terms }}" target="_blank" rel="noopener noreferrer">{{ _("Terms") }}</a>{% endif %}{% if terms and privacy %} &middot; {% endif %}{% if privacy %}<a href="{{ privacy }}" target="_blank" rel="noopener noreferrer">{{ _("Privacy policy") }}</a>{% endif %}</p>{% endif %}
-	</footer>
-	{% endif %}
-</div>
+<div class="fb fb-shell{{ ' fb-embed' if embed }}" data-fb-root data-fb-route="{{ route }}" data-fb-api="/api/method/foss_booking.pages.api." data-fb-origins="{{ origins|join(' ') }}">
+<noscript><p class="fb-note">{{ _("Some parts of this page work better with JavaScript turned on.") }}</p></noscript>
+{% block content %}{% endblock %}
 <script type="application/json" id="fb-i18n">{{ i18n_json|safe }}</script>
-</body>
-</html>
+</div>

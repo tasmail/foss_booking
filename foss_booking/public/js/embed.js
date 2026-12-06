@@ -1,6 +1,7 @@
 /* Online Booking: the loader of the booking page on another site. It adds one frame and sizes it from the height the
    page reports; it reads only the message of its own frame, from the origin of the booking site.
-   <script src="https://SITE/book/embed.js" data-slug="service" data-lang="uk" data-theme="light"></script>
+   <script src="https://SITE/book/embed.js" data-slug="service" data-lang="uk"></script>
+   (an older snippet may still carry data-theme: it is accepted and has no effect, the embed is light).
    Without data-slug the frame shows the list of services (`/book/embed`). */
 (function () {
 	"use strict";
@@ -15,7 +16,6 @@
 		return;
 	}
 	var lang = script.getAttribute("data-lang") || "";
-	var theme = script.getAttribute("data-theme") || "";
 	var words = {
 		uk: ["Запис онлайн", "Відкрити сторінку запису"],
 		ru: ["Онлайн-запись", "Открыть страницу записи"],
@@ -25,9 +25,6 @@
 	var pairs = [];
 	if (/^(uk|ru|en)$/.test(lang)) {
 		pairs.push("lang=" + lang);
-	}
-	if (/^(light|dark)$/.test(theme)) {
-		pairs.push("theme=" + theme);
 	}
 	var frame = document.createElement("iframe");
 	frame.src = base + "/embed" + (slug ? "/" + slug : "") + (pairs.length ? "?" + pairs.join("&") : "");

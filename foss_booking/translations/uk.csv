@@ -426,7 +426,6 @@ The note the booker typed. It is exported to the booker on request and erased wi
 3 to 8 days,Від 3 до 8 днів
 31 days or more,31 день і більше
 8 to 31 days,Від 8 до 31 дня
-A public image: it is shown in the header of every e-mail.,Публічне зображення: воно показується в шапці кожного листа.
 Average (days),Середнє (днів)
 Booking Confirmation Slip,Підтвердження запису (талон)
 Booking Day List,Перелік записів дня
@@ -439,14 +438,12 @@ Bookings by Service,Записи за послугами
 Bookings by Resource,Записи за ресурсами
 Bookings per Day,Записи за днями
 Bookings today,Записи на сьогодні
-Brand colour,Колір бренду
 Cancellations and No-shows,Скасування та неявки
 Choose a range of at most {days} days.,Оберіть період не довший за {days} днів.
 Choose the business time zone in Booking Settings first.,Спершу оберіть часовий пояс бізнесу в налаштуваннях запису.
 Created ({0}),Створено ({0})
 Date and time,Дата й час
 Day list,Записи на день
-Design,Дизайн
 Free (minutes),Вільно (хвилин)
 From date,З дати
 Group by,Групувати за
@@ -456,7 +453,6 @@ Lead time (days),Попередність (днів)
 Less than 1 day,Менше 1 дня
 Load (%),Завантаження (%)
 Load by Resource,Завантаження ресурсів
-Logo,Логотип
 Median (days),Медіана (днів)
 Needs Attention,Потребує уваги
 No-show rate (%),Частка неявок (%)
@@ -469,8 +465,6 @@ Shortcuts,Ярлики
 Start ({0}),Початок ({0})
 The ERPNext link failed,Не вдалося зв’язати з ERPNext
 The e-mail was not sent,Лист не надіслано
-The logo must be a public image: an address starting with https:// or a file of this site.,Логотип має бути публічним зображенням: адреса на https:// або файл цього сайту.
-The look of the booking pages and of the e-mails. The colour is made readable automatically.,Вигляд сторінок запису та листів. Колір автоматично робиться читабельним.
 The time zone rules changed,Змінилися правила часового поясу
 Time in your zone,Час у вашому поясі
 To date,До дати
@@ -480,13 +474,6 @@ Upcoming 7 days,Найближчі 7 днів
 Upcoming Day List,Записи на день
 You are not allowed to print this booking.,Вам не дозволено друкувати цей запис.
 You are not allowed to read the booking reports.,Вам не дозволено читати звіти запису.
-{colour} is not a colour like #b3261e.,"{colour} не схоже на колір, наприклад #b3261e."
-Footer text (English),Текст у підвалі листа (англійською)
-Footer text (Russian),Текст у підвалі листа (російською)
-Footer text (Ukrainian),Текст у підвалі листа (українською)
-"Shown at the bottom of every e-mail in that language. If a language is empty, the text of the default language is used.","Показується внизу кожного листа цією мовою. Якщо для мови нічого не вписано, береться текст мови за замовчуванням."
-The logo file is too large; use an image of at most 1 MB.,Файл логотипа завеликий; використайте зображення до 1 МБ.
-"The logo must be a PNG, JPG, GIF or WEBP image; mail programs do not show SVG.","Логотип має бути зображенням PNG, JPG, GIF або WEBP; поштові програми не показують SVG."
 Duration,Тривалість
 Add to calendar,Додати до календаря
 Allow search engines to index the list of services,Дозволити пошуковим системам індексувати список послуг
@@ -534,7 +521,6 @@ Send a new link,Надіслати нове посилання
 Send me my data,Надіслати мені мої дані
 Sending...,Надсилання…
 Show times,Показати час
-Skip to the content,Перейти до змісту
 Some parts of this page work better with JavaScript turned on.,Частина цієї сторінки працює краще з увімкненим JavaScript.
 Something went wrong,Щось пішло не так
 Something went wrong. Please try again.,Щось пішло не так. Спробуйте ще раз.

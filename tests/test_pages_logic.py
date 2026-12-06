@@ -103,53 +103,48 @@ def test_the_stamp_is_genuine_only_for_its_service_and_in_its_time_window():
 # --- headers -----------------------------------------------------------------------------------------------------
 
 
-def test_normal_pages_may_be_framed_by_this_site_only():
-	headers = logic.response_headers(logic.PAGE, nonce="N")
-	assert headers["X-Frame-Options"] == "SAMEORIGIN"
-	assert "frame-ancestors 'self'" in headers["Content-Security-Policy"]
-	assert "https://evil.test" not in headers["Content-Security-Policy"]
-	assert headers["X-Content-Type-Options"] == "nosniff" and headers["Referrer-Policy"] == "no-referrer"
+def test_full_pages_are_on_the_site_shell_with_no_policy_of_their_own_and_framed_by_this_site_only():
+	for kind in (logic.PAGE, logic.TOKEN):
+		headers = logic.response_headers(kind)
+		assert (
+			"Content-Security-Policy" not in headers
+		)  # the site's fonts, theme and scripts must load (redo PR2)
+		assert headers["X-Frame-Options"] == "SAMEORIGIN"
+		assert headers["X-Content-Type-Options"] == "nosniff" and headers["Referrer-Policy"] == "no-referrer"
 
 
 def test_the_embed_names_the_configured_origins_never_a_wildcard_and_sends_no_frame_option():
 	headers = logic.response_headers(
 		logic.EMBED,
-		nonce="N",
 		origins=["https://shop.example", "*", "https://a.example:8443/", "javascript:x", "http://"],
 	)
 	policy = headers["Content-Security-Policy"]
 	assert "frame-ancestors 'self' https://shop.example https://a.example:8443" in policy
 	assert "*" not in policy and "javascript" not in policy
 	assert "X-Frame-Options" not in headers and headers["X-Robots-Tag"].startswith("noindex")
+	assert policy.endswith("frame-ancestors 'self' https://shop.example https://a.example:8443")
+	assert logic.response_headers(logic.EMBED)["Content-Security-Policy"].endswith("frame-ancestors 'self'")
+
+
+def test_the_embed_keeps_a_strict_policy_and_token_pages_are_never_stored():
+	policy = logic.response_headers(logic.EMBED)["Content-Security-Policy"]
+	assert "default-src 'none'" in policy and "script-src 'self'" in policy and "style-src 'self';" in policy
+	assert "'unsafe-inline'" not in policy and "'unsafe-eval'" not in policy and "nonce" not in policy
 	assert (
-		"frame-ancestors 'self'" in logic.response_headers(logic.EMBED, nonce="N")["Content-Security-Policy"]
+		"form-action 'self'" in policy and "base-uri 'none'" in policy and "img-src 'self' data:;" in policy
 	)
-
-
-def test_every_page_has_a_strict_policy_without_inline_script_and_token_pages_are_never_stored():
-	for kind in (logic.PAGE, logic.TOKEN, logic.EMBED):
-		policy = logic.response_headers(kind, nonce="abc")["Content-Security-Policy"]
-		assert "default-src 'none'" in policy and "script-src 'self'" in policy
-		assert "'unsafe-inline'" not in policy and "'unsafe-eval'" not in policy
-		assert "style-src 'self' 'nonce-abc'" in policy and "form-action 'self'" in policy
-		assert "base-uri 'none'" in policy
-	assert logic.response_headers(logic.TOKEN, nonce="N")["Cache-Control"] == "no-store"
+	assert logic.response_headers(logic.TOKEN)["Cache-Control"] == "no-store"
+	assert logic.response_headers(logic.PAGE)["Cache-Control"] == "private, no-cache"
 	assert logic.response_headers(logic.DATA)["Cache-Control"] == "no-store"
 	assert "Content-Security-Policy" not in logic.response_headers(logic.DATA)
 	assert logic.response_headers(logic.SCRIPT)["Cache-Control"].startswith("public")
 
 
 def test_indexing_is_allowed_only_on_the_pages_of_services_and_only_when_the_settings_say_so():
-	assert "X-Robots-Tag" in logic.response_headers(logic.PAGE, nonce="N")
-	assert "X-Robots-Tag" not in logic.response_headers(logic.PAGE, nonce="N", indexable=True)
+	assert "X-Robots-Tag" in logic.response_headers(logic.PAGE)
+	assert "X-Robots-Tag" not in logic.response_headers(logic.PAGE, indexable=True)
 	for kind in (logic.TOKEN, logic.EMBED):
-		assert "X-Robots-Tag" in logic.response_headers(kind, nonce="N", indexable=True)
-
-
-def test_the_logo_origin_is_the_only_outside_address_a_page_may_load():
-	policy = logic.csp(logic.PAGE, "N", image_origin="https://cdn.example")
-	assert "img-src 'self' data: https://cdn.example;" in policy
-	assert "img-src 'self' data:;" in logic.csp(logic.PAGE, "N")
+		assert "X-Robots-Tag" in logic.response_headers(kind, indexable=True)
 
 
 # --- the calendar ------------------------------------------------------------------------------------------------
@@ -369,6 +364,6 @@ def test_every_link_of_the_framed_list_stays_in_the_frame():
 
 
 def test_the_framed_list_has_the_embed_headers():
-	headers = logic.response_headers(logic.EMBED, nonce="n", origins=["https://shop.example"], indexable=True)
+	headers = logic.response_headers(logic.EMBED, origins=["https://shop.example"], indexable=True)
 	assert "X-Frame-Options" not in headers and "noindex" in headers["X-Robots-Tag"]
 	assert "frame-ancestors 'self' https://shop.example" in headers["Content-Security-Policy"]

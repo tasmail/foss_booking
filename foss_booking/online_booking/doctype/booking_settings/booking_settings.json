@@ -18,12 +18,6 @@
   "privacy_url",
   "consent_text",
   "translations",
-  "design_section",
-  "brand_colour",
-  "logo",
-  "footer_text_uk",
-  "footer_text_ru",
-  "footer_text_en",
   "rules_section",
   "min_notice_minutes",
   "horizon_days",
@@ -152,39 +146,6 @@
    "fieldtype": "Table",
    "label": "Translations",
    "options": "Booking Translation"
-  },
-  {
-   "fieldname": "design_section",
-   "fieldtype": "Section Break",
-   "label": "Design",
-   "description": "The look of the booking pages and of the e-mails. The colour is made readable automatically."
-  },
-  {
-   "fieldname": "brand_colour",
-   "fieldtype": "Color",
-   "label": "Brand colour"
-  },
-  {
-   "fieldname": "logo",
-   "fieldtype": "Attach Image",
-   "label": "Logo",
-   "description": "A public image: it is shown in the header of every e-mail."
-  },
-  {
-   "fieldname": "footer_text_uk",
-   "fieldtype": "Small Text",
-   "label": "Footer text (Ukrainian)",
-   "description": "Shown at the bottom of every e-mail in that language. If a language is empty, the text of the default language is used."
-  },
-  {
-   "fieldname": "footer_text_ru",
-   "fieldtype": "Small Text",
-   "label": "Footer text (Russian)"
-  },
-  {
-   "fieldname": "footer_text_en",
-   "fieldtype": "Small Text",
-   "label": "Footer text (English)"
   },
   {
    "fieldname": "rules_section",
