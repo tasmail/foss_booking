@@ -749,5 +749,23 @@ Send rental request,Отправить запрос на аренду
 This period is no longer held for you.,Этот период больше не удерживается для вас.
 Times are local ({0}). Choose the start and the end.,Время местное ({0}). Выберите начало и конец.
 "The demo will be created in this language, the language of your user: {0}.","Демо будет создано на этом языке, языке вашего пользователя: {0}."
+Rent now,Арендовать
+Rent from,Аренда с
+Rent to,Аренда до
+Minimum rental: {0}.,Минимальная аренда: {0}.
+Maximum rental: {0}.,Максимальная аренда: {0}.
+Start date,Дата начала
+End date,Дата окончания
+Start time,Время начала
+End time,Время окончания
+Choose a date,Выберите дату
+"{0}, available","{0}, доступно"
+"{0}, not available","{0}, недоступно"
+Close,Закрыть
+Time in {0},Время по {0}
+Business time,Время компании
+My time,Моё время
+Show times in,Показывать время
+Choose a valid month.,Выберите корректный месяц.
 Picture,Изображение
 Shown on the list of services and on the service page. Empty: the picture of the linked Item.,Показывается в списке услуг и на странице услуги. Пусто: изображение связанного товара.

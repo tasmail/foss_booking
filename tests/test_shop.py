@@ -3,6 +3,9 @@
 the cart templates. The flow itself runs on a site: `tests/integration/shop.py`."""
 
 import ast
+import csv
+import json
+import os
 import re
 from datetime import datetime
 
@@ -10,19 +13,22 @@ from strings import PACKAGE
 
 from foss_booking import shop_logic as rules
 
-WORDS = {
-	"help": "Times are in Kyiv, UTC+2. Choose the start and the end.",
-	"start": "Start",
-	"end": "End",
-	"date": "Date",
-	"time": "Time",
-	"button": "Add the period to the cart",
-	"failed": "Something went wrong. Please try again.",
-}
+
+def translator(language):
+	"""The translation function of a language from its csv (English: the text itself), as Frappe's `_()` would give it."""
+	if language == "en":
+		return lambda text: text
+	with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
+		table = {row[0]: row[1] for row in csv.reader(handle) if len(row) > 1}
+	return lambda text: table[text]
+
+
+PLACES = {"en": "Kyiv", "uk": "Києвом", "ru": "Киеву"}
+WORDS = rules.picker_words(translator("en"), "en", 8, 0, PLACES["en"])
+CONFIG = {"lang": "en", "zone": "Europe/Kyiv", "max_hours": 0}
 # the checks of `qa_verify` (`booking_shell.product`), restated: a currency sign or code next to a number is money
-MONEY = re.compile(
-	r"(?:[$€£₴₽]|\b(?:UAH|USD|EUR|RUB)\b)\s?\d|\d[\d\s.,  ]*\s?(?:[$€£₴₽]|\b(?:UAH|USD|EUR|RUB)\b)"
-)
+CURRENCY = r"(?:[₴$€£₽]|\b(?:UAH|USD|EUR|GBP|RUB)\b|грн|руб)"
+MONEY = re.compile(rf"{CURRENCY}\s?\d|\d[\d\s.,\u00a0\u202f]*\s?{CURRENCY}")
 TAG = re.compile(r"<[^>]+>")
 
 
@@ -48,33 +54,113 @@ def inner(body, attribute):
 # --- the picker --------------------------------------------------------------------------------------------------
 
 
-def test_the_picker_meets_the_page_contract_of_qa_verify():
-	html = rules.picker_html("CRANE-25", ["08:00", "09:00"], WORDS)
-	picker = inner(html, "data-fb-rental-picker")
-	assert picker is not None
-	quote = inner(picker, "data-fb-quote")
-	assert quote == ""  # empty as served: the quote is written only after a period is chosen
-	assert not MONEY.search(TAG.sub(" ", picker.replace(quote, "", 1)))
-	assert (
-		"data-foss-rental" not in html and "product-price" not in html
-	)  # no old widget, no price block of ours
+def picker(language, minimum=8, maximum=0):
+	words = rules.picker_words(translator(language), language, minimum, maximum, PLACES[language])
+	return rules.picker_html("CRANE-25", {**CONFIG, "lang": language, "max_hours": maximum}, words)
 
 
-def test_the_picker_has_start_and_end_with_date_and_time_on_the_grid_and_hides_add_to_cart():
-	html = rules.picker_html("CRANE-25", ["08:00", "08:30"], WORDS)
+def test_the_picker_meets_the_page_contract_of_qa_verify_in_every_language():
+	for language in ("en", "uk", "ru"):
+		for maximum in (0, 744):
+			html = picker(language, maximum=maximum)
+			root = inner(html, "data-fb-rental-picker")
+			assert root is not None
+			quote = inner(root, "data-fb-quote")
+			assert quote == ""  # empty as served: the quote is written only after a period is chosen
+			assert not MONEY.search(TAG.sub(" ", root.replace(quote, "", 1))), language
+			assert html.count("data-fb-rental-picker") == 1
+			assert (
+				"data-foss-rental" not in html and "product-price" not in html
+			)  # no old widget, no price block of ours
+
+
+def test_the_place_for_the_price_tiers_renders_nothing_until_they_are_built():
+	assert rules.price_tiers_html() == ""
+	html = picker("en")
+	assert "tier" not in html.lower() and "per day" not in html.lower() and "per week" not in html.lower()
+	assert html.index("fb-rent-title") < html.index(
+		"fb-rent-limits"
+	)  # where the block will go: between the two
+
+
+def test_the_picker_has_two_date_buttons_two_time_lists_and_the_four_fields_of_the_shop_unchanged():
+	html = picker("en")
 	for name in ("start_date", "start_time", "end_date", "end_time"):
-		assert f'name="{name}"' in html
-	assert html.count('type="date"') == 2 and html.count('<option value="08:30">08:30</option>') == 2
+		assert f'<input type="hidden" name="{name}">' in html
+	assert 'type="date"' not in html and "<noscript" not in html
+	assert (
+		html.count("data-fb-date ") == 2
+		and html.count("data-fb-time ") == 2
+		and html.count("data-fb-pop ") == 2
+	)
+	assert 'data-fb-when="start"' in html and 'data-fb-when="end"' in html
 	assert html.startswith(rules.HIDE_ADD_TO_CART) and ".btn-add-to-cart{display:none" in html
 	assert 'data-item-code="CRANE-25"' in html and "data-fb-add" in html and rules.ASSET in html
-	assert "<iframe" not in html  # built into the page, no frame
+	assert (
+		"<iframe" not in html and "<script>" not in html
+	)  # built into the page; the only script is the file
+	assert (
+		'class="fb-shell fb-rental-picker fb-rent"' in html
+	)  # the booking stylesheet scopes under .fb-shell
+
+
+def test_the_picker_is_labelled_and_the_popups_are_dialogs_the_buttons_open():
+	html = picker("en")
+	for side in ("start", "end"):
+		assert f'aria-controls="fb-{side}-pop"' in html and f'id="fb-{side}-pop" role="dialog"' in html
+		assert f'<label class="fb-sr" for="fb-{side}-time">' in html and f'id="fb-{side}-time"' in html
+	assert html.count('aria-haspopup="dialog" aria-expanded="false"') == 2
+	assert "<legend>Rent from</legend>" in html and "<legend>Rent to</legend>" in html
+	assert 'role="status" aria-live="polite" data-fb-live' in html and 'role="alert" hidden' in html
+	assert "<h2" in html and html.count("<form") == 1
+
+
+def test_the_limits_of_the_rental_are_said_in_the_language_of_the_page():
+	assert "Minimum rental: 8 h." in picker("en") and "Maximum rental" not in picker("en")
+	assert "Мінімальна оренда: 8 год" in picker("uk") and "Максимальна оренда" in picker("uk", maximum=744)
+	assert "Минимальная аренда: 8" in picker("ru") and "31 " in picker("en", maximum=744)
+
+
+def test_the_zone_is_a_thin_line_in_the_page_language_and_only_the_script_shows_it():
+	assert "data-fb-zone hidden></div>" in picker(
+		"en"
+	)  # hidden as served: the script shows it when the clocks differ
+	for language, note in (("en", "Time in Kyiv"), ("uk", "Час за Києвом"), ("ru", "Время по Киеву")):
+		html = picker(language)
+		attribute = re.search(r'data-fb-words="([^"]*)"', html).group(1)
+		words = json.loads(attribute.replace("&quot;", '"').replace("&amp;", "&").replace("&#x27;", "'"))
+		assert words["zone_note"] == note
+		assert "UTC" not in note and "+" not in note  # no offset
+	assert "Kyiv" not in re.search(r'data-fb-words="([^"]*)"', picker("uk")).group(1)  # no English city on uk
+
+
+def test_the_words_of_the_script_are_one_escaped_attribute_with_every_word_it_needs():
+	html = picker("uk")
+	attribute = re.search(r'data-fb-words="([^"]*)"', html).group(1)
+	words = json.loads(attribute.replace("&quot;", '"').replace("&amp;", "&"))
+	assert set(words) == set(rules.SCRIPT_WORDS)
+	assert "{0}" in words["free"] and "{0}" in words["busy"] and words["free"] != words["busy"]
+	assert all(words[key].strip() for key in words) and "Time" not in words["zone_note"]
 
 
 def test_every_value_of_the_picker_is_escaped():
 	words = {key: f'<b>"{key}"</b>' for key in WORDS}
-	html = rules.picker_html('X"><script>alert(1)</script>', ['"><i>'], words)
-	assert "<script>alert" not in html and "<b>" not in html and '"><i>' not in html
-	assert "&lt;script&gt;" in html and "&quot;help&quot;" in html
+	config = {"lang": 'x"><i>', "zone": '"><u>', "max_hours": 5}
+	html = rules.picker_html('X"><script>alert(1)</script>', config, words)
+	assert "<script>alert" not in html and "<b>" not in html and "<i>" not in html and "<u>" not in html
+	assert "&lt;script&gt;" in html and "&quot;title&quot;" in html
+	assert html.count("<script") == 1  # only the script file of the picker
+
+
+def test_the_golden_picker_of_every_language():
+	golden = PACKAGE.parent / "tests" / "golden" / "picker"
+	for language in ("en", "uk", "ru"):
+		path = golden / f"picker.{language}.html"
+		html = picker(language, maximum=744)
+		if os.environ.get("UPDATE_GOLDEN"):
+			path.parent.mkdir(parents=True, exist_ok=True)
+			path.write_text(html.replace("><", ">\n<") + "\n", encoding="utf-8")
+		assert html.replace("><", ">\n<") + "\n" == path.read_text(encoding="utf-8"), language
 
 
 # --- the pure rules ----------------------------------------------------------------------------------------------
@@ -188,3 +274,11 @@ def test_the_picker_script_writes_answers_as_text_only():
 	assert "innerHTML" not in script and "textContent" in script and "DOMParser" in script
 	assert "foss_booking.shop.quote" in script and "foss_booking.shop.add_to_cart" in script
 	assert "X-Frappe-CSRF-Token" in script and "/login?redirect-to=" in script
+
+
+def test_the_product_page_names_the_zone_by_its_place_in_the_page_language_not_by_offset_or_city():
+	source = read("shop.py")
+	body = source[source.index("def product_page") : source.index("HIDE_PAY")]
+	assert "wording.zone_place(_business_zone(), datetime.now(UTC), lang, after=True)" in body
+	assert "zone_label" not in body and "rsplit" not in body  # no offset, no English city on uk and ru
+	assert "rules.picker_words(_, lang," in body and "rules.picker_html(doc.item_code, config, words)" in body

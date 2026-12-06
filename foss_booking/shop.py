@@ -217,21 +217,14 @@ def product_page(context):
 	if "data-fb-rental-picker" in own:
 		return  # the hook ran twice on this document
 	from foss_booking.notify import wording
-	from foss_booking.pages import logic as page_logic
 
-	words = {
-		# the offset only: the zone's city is an English word (`wording.zone_label` gives "Kyiv, UTC+2")
-		"help": _("Times are local ({0}). Choose the start and the end.").format(
-			wording.zone_label(_business_zone(), datetime.now(UTC)).rsplit(", ", 1)[-1]
-		),
-		"start": _("Start"),
-		"end": _("End"),
-		"date": _("Date"),
-		"time": _("Time"),
-		"button": _("Add the period to the cart"),
-		"failed": _("Something went wrong. Please try again."),
-	}
-	picker = rules.picker_html(doc.item_code, page_logic.time_options(offer.slot_step_minutes), words)
+	lang = frappe.local.lang if frappe.local.lang in LANGUAGES else "en"
+	maximum = offer.rental_max_hours or 0
+	# the thin line of the zone names the place only: no offset, and no English city on uk and ru
+	place = wording.zone_place(_business_zone(), datetime.now(UTC), lang, after=True)
+	words = rules.picker_words(_, lang, offer.rental_min_hours or 1, maximum, place)
+	config = {"lang": lang, "zone": _settings().business_time_zone, "max_hours": maximum}
+	picker = rules.picker_html(doc.item_code, config, words)
 	# Webshop prints `_(web_long_description)`: with the picker in front, that string would match no Translation, so the
 	# text is translated here (the same lookup, in the language of the request) and the picker is put in front of it
 	text = own if strip_html(own).strip() else (doc.get("description") or "")

@@ -7,12 +7,17 @@ The pages use `slots` and `book` (the picker and the form); `confirm`, `get_book
 """
 
 import functools
+from datetime import datetime
 
 import frappe
+from frappe import _
 
 from foss_booking.booking_core.errors import BookingError
+from foss_booking.engine import rental
+from foss_booking.engine.tz import UTC, load_zone
 from foss_booking.pages import logic, render, service
 from foss_booking.pages.service import PublicError
+from foss_booking.rental import days as rental_days_logic
 
 JSON_PREFIX = "/api/method/foss_booking.pages.api."
 
@@ -80,6 +85,35 @@ def slots(slug=None, month=None, day=None, resource=None, tz=None, lang=None, fo
 		"slots": [slot["start_utc"] for slot in picker["slots"]],
 		"html": html,
 	}
+
+
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@_guarded
+def rental_days(item_code=None, month=None, start=None):
+	"""The days of the rental calendar of a product: `starts`, the instants (UTC, `2026-12-07T06:00:00Z`) a rental can
+	start at, by the local date of the business zone, for the month `YYYY-MM` (default: this month); with `start` (an
+	instant of the starts) `ends` instead, the instants such a rental can end at in the month. The business zone is
+	named in `zone`. Built on the engine that checks the period (`rental.free_units`), so a day that is offered is one
+	that `shop.quote` accepts; the final word stays with `shop.add_to_cart`. No personal data; counted per client
+	address and cached like `slots`."""
+	from foss_booking import shop
+
+	service.limited("days")
+	offer = shop.rental_offer(item_code) if isinstance(item_code, str) else None
+	zone = service.settings().business_time_zone
+	if not offer or not zone:
+		raise PublicError(404, _("This page does not exist."), "not_found")
+	now = datetime.now(UTC)
+	chosen = logic.parse_month(month) if month else None
+	if month and not chosen:
+		raise PublicError(400, _("Choose a valid month."), "bad_month")
+	if not chosen:
+		today = now.astimezone(load_zone(zone)).date()
+		chosen = (today.year, today.month)
+	moment = rental_days_logic.parse_stamp(start) if start else None
+	if start and not moment:
+		raise PublicError(400, _(rental.MSG_BAD_START), "bad_start")
+	return {"ok": True, **service.rental_days(offer, chosen[0], chosen[1], moment)}
 
 
 def _form():

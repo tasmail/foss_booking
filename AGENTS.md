@@ -46,7 +46,7 @@ picker, cart, request). A Booking Offer in Rental mode is the rules record behin
 or the embed list, and it has no public page (`/<route>/<slug>`), no embed page (`/<route>/embed/<slug>`), no slot picker and no booking
 form; these answer the neutral 404 (`pages.service.get_event` refuses a rental; no redirect to the product page), and its `route` field is
 empty. The pages of an existing rental Booking (manage, cancel, confirm, the token links of the mails) still work; the "Book again" button
-is for appointments only. `pages.service.rental_interval` and `pages.logic.time_options` stay: the product picker (`shop.py`) uses them.
+is for appointments only. `pages.service.rental_interval` stays: the product picker (`shop.py`) uses it.
 
 Shop rental (PR6): `shop.py` (rules in `shop_logic.py`), `public/js/rental_picker.js` and the Webshop template overrides
 `templates/includes/cart/cart_items.html` and `place_order.html`: they include Webshop's own template and add only the period row of a
@@ -63,6 +63,19 @@ Cart", which `orders.py` leaves to `shop.py`); its rental line holds the period 
 Sales Order submit of `orders.py` confirms; "Set as Lost" or the customer's cancel from the mail's manage link releases. The customer may
 not move a request's Booking, and may not cancel or move one that a Sales Order took (contact the business). After the decision deadline
 the customer is told the request expired, but `/quotations/<name>` shows it open until ERPNext's job marks it Expired after `valid_till`.
+
+The picker is a date-time component (FB-4), not native fields: each end of the period is a date button that opens a month calendar
+(range: the end calendar knows the chosen start) and a time list. Days the product cannot be rented on are grey and not selectable; the
+times are those of the working hours on the slot step; the minimum (and maximum) rental is written under the title. The days come from
+the guest-readable GET `foss_booking.pages.api.rental_days(item_code, month, start)`: UTC instants by business-zone date, the zone name,
+no personal data, counted per client address (`LIMITS["days"]`) and cached like `slots` (dropped by any change of a Booking of the
+offer). It is built on the engine that checks the period: `engine/rental_days.py` (pure; tests compare it with `rental.free_units` and
+`rental.check_interval` on random cases) and `rental/days.py` (the answer); booking semantics are unchanged and the final word stays
+with `shop.quote` and `shop.add_to_cart`. The four fields `start_date`, `start_time`, `end_date`, `end_time` are hidden inputs holding
+the wall clock of the business zone. Times are shown in the business zone; only when the browser's clock differs a thin line (`Time in Kyiv`, `Час за
+Києвом` in Ukrainian: the place only, no offset) lets the visitor switch the display to the browser's time. The place for the price tiers per day, week
+and month (a later change) is `shop_logic.price_tiers_html`, which renders nothing yet. The script (`public/js/rental_picker.js`) has
+node tests (`tests/js`, run by `tests/test_picker_js.py`; the DOM ones need `JSDOM_PATH`, CI installs jsdom).
 
 Pictures (FB-3): `Booking Offer.image` (Attach Image) is shown on the list of services and on the service page, else the image of the linked
 Item; `Booking Resource.photo` is the avatar in the resource choice (radio cards when any resource has a photo, else the select) and in the

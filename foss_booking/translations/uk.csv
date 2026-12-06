@@ -749,5 +749,23 @@ Send rental request,Надіслати запит на оренду
 This period is no longer held for you.,Цей період більше не утримується для вас.
 Times are local ({0}). Choose the start and the end.,Час місцевий ({0}). Оберіть початок і кінець.
 "The demo will be created in this language, the language of your user: {0}.","Демо буде створено цією мовою, мовою вашого користувача: {0}."
+Rent now,Орендувати
+Rent from,Оренда з
+Rent to,Оренда до
+Minimum rental: {0}.,Мінімальна оренда: {0}.
+Maximum rental: {0}.,Максимальна оренда: {0}.
+Start date,Дата початку
+End date,Дата закінчення
+Start time,Час початку
+End time,Час закінчення
+Choose a date,Оберіть дату
+"{0}, available","{0}, доступно"
+"{0}, not available","{0}, недоступно"
+Close,Закрити
+Time in {0},Час за {0}
+Business time,Час компанії
+My time,Мій час
+Show times in,Показувати час
+Choose a valid month.,Оберіть коректний місяць.
 Picture,Зображення
 Shown on the list of services and on the service page. Empty: the picture of the linked Item.,Показується у списку послуг і на сторінці послуги. Порожньо: зображення пов'язаного товару.
