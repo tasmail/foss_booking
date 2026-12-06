@@ -24,7 +24,6 @@ from foss_booking.booking_core.errors import (
 	MSG_NO_RESOURCE,
 	MSG_PHONE,
 	MSG_QUESTION_REQUIRED,
-	MSG_RENTAL_BUSY,
 	MSG_TIME,
 	BookingError,
 	SlotTaken,
@@ -37,7 +36,6 @@ from foss_booking.notify import content, send, wording
 from foss_booking.pages import logic
 from foss_booking.privacy import logic as privacy_logic
 from foss_booking.privacy import service as privacy
-from foss_booking.rental import rates
 from foss_booking.rules import RuleError
 
 MSG_PICK = "Choose the start and the end: a date and a time for each."
@@ -63,18 +61,6 @@ FIELDS = {  # the message of a refused booking -> the form field it is about
 	MSG_PHONE: "phone",
 	MSG_TIME: "start",
 	MSG_NO_RESOURCE: "resource",
-	rental.MSG_NO_START: "start_date",
-	rental.MSG_START_STEP: "start_date",
-	rental.MSG_BAD_START: "start_date",
-	rental.MSG_NO_END: "end_date",
-	rental.MSG_END_STEP: "end_date",
-	rental.MSG_BAD_END: "end_date",
-	rental.MSG_END_REQUIRED: "end_date",
-	rental.MSG_ENDS_BEFORE: "end_date",
-	rental.MSG_TOO_SHORT: "end_date",
-	rental.MSG_TOO_LONG: "end_date",
-	MSG_RENTAL_BUSY: "start_date",
-	MSG_PICK: "start_date",
 }
 
 
@@ -193,27 +179,7 @@ def translated(doctype, name, field, lang):
 	return send._translated(doctype, name, field, lang)
 
 
-def rental_from_text(event, lang):
-	"""`from 3 h, 450 UAH per hour` for a rental service (the hourly rate, without VAT: the Item Price of its Item, else
-	the price field; the rate of the quote and of the product page)."""
-	hours = event.rental_min_hours or 1
-	found = rates.rate_of(event)
-	rate = logic.money_text(found[0], found[1]) if found else ""
-	if rate:
-		return _("from {0} h, {1} per hour").format(hours, rate)
-	return _("from {0} h").format(hours)
-
-
 def _service_row(event, lang):
-	if event.booking_mode == "Rental":
-		return {
-			"slug": event.name,
-			"title": translated("Booking Offer", event.name, "title", lang),
-			"description": translated("Booking Offer", event.name, "description", lang),
-			"duration": rental_from_text(event, lang),
-			"price": "",
-			"rental": True,
-		}
 	return {
 		"slug": event.name,
 		"title": translated("Booking Offer", event.name, "title", lang),
@@ -224,9 +190,9 @@ def _service_row(event, lang):
 
 
 def rental_interval(event, params):
-	"""`(values, error, instants)` of the four fields of a rental form: the values to show again, a translated error
-	(empty when fine or when nothing was asked yet), and the aware UTC `(start, end)` or None. A time that does not
-	exist (the clocks change) is refused; the first pass of a repeated hour is taken."""
+	"""`(values, error, instants)` of the four fields of the rental period picker (`shop.py`): the values to show again, a
+	translated error (empty when fine or when nothing was asked yet), and the aware UTC `(start, end)` or None. A time
+	that does not exist (the clocks change) is refused; the first pass of a repeated hour is taken."""
 	values = logic.rental_values(params)
 	if not any(values.values()):
 		return values, "", None
@@ -247,54 +213,13 @@ def rental_interval(event, params):
 	return values, "", (start, end)
 
 
-def rental_quote_text(event, minutes, lang):
-	"""The words of the quote: the time, what is billed (whole hours, the minimum) and the total without VAT. The
-	hourly rate is the price field of the service; without one only the time is shown."""
-	min_hours = event.rental_min_hours or 1
-	lines = [_("Rental time: {0}").format(logic.duration_text(minutes, lang))]
-	priced = rates.price(event, minutes)
-	if priced:
-		quoted = priced.quote
-		rate = logic.money_text(quoted.rate, priced.currency)
-		total = logic.money_text(quoted.net, priced.currency)
-		if rate and total:  # a rate too odd to show gives only the time, never a half sentence
-			lines.append(_("Billed: {0} h at {1} per hour = {2}").format(quoted.billable_hours, rate, total))
-	lines.append(_("A started hour is billed as a whole hour. The minimum is {0} h.").format(min_hours))
-	return lines
-
-
-def rental_check(event, params, lang):
-	"""What the rental form shows for the interval asked: `{values, error, lines, free}`. Reads only; the same rules as
-	the booking decide, so what the visitor sees is what the booking will do."""
-	values, error, instants = rental_interval(event, params)
-	out = {"values": values, "error": error, "lines": [], "free": None}
-	if not instants:
-		return out
-	limited("quote")  # every computed quote counts: the Check without a script and a failed form too
-	try:
-		found = core.rental_quote(event.name, *instants)
-	except RuleError as err:
-		out["error"] = message_of(err)
-		return out
-	out["lines"] = rental_quote_text(event, found["minutes"], lang)
-	out["free"] = found["free"]
-	return out
-
-
-def quote(params):
-	"""The JSON of the quote endpoint: `{ok, error, lines, free}` for the interval in `params` (a rental `slug`)."""
-	lang = request_language(params.get("lang"), use_site=False)
-	event = get_event(params.get("slug"))
-	if event.booking_mode != "Rental":
-		raise PublicError(404, _("This page does not exist."), "not_found")
-	out = rental_check(event, params, lang)
-	return {"ok": bool(out["lines"]), "error": out["error"], "lines": out["lines"], "free": out["free"]}
-
-
 def services(lang):
-	"""The published services that have at least one active resource, by title."""
+	"""The published appointment services that have at least one active resource, by title. A rental Offer is never
+	listed: a rental is requested on the product page of the shop."""
 	rows = []
-	for name in frappe.get_all("Booking Offer", filters={"is_published": 1}, pluck="name"):
+	for name in frappe.get_all(
+		"Booking Offer", filters={"is_published": 1, "booking_mode": ["!=", "Rental"]}, pluck="name"
+	):
 		event = frappe.get_cached_doc("Booking Offer", name)
 		if active_rows(event):
 			rows.append(_service_row(event, lang))
@@ -302,11 +227,12 @@ def services(lang):
 
 
 def get_event(slug):
-	"""The published service of a slug with its active resources, else `PublicError` 404 (the same for all)."""
+	"""The published appointment service of a slug with its active resources, else `PublicError` 404 (the same for
+	all). A rental Offer has no public page (the entry to a rental is the product page of the shop): it answers 404 too."""
 	if not isinstance(slug, str) or not slug or not frappe.db.exists("Booking Offer", slug):
 		raise PublicError(404, _("This page does not exist."), "not_found")
 	event = frappe.get_cached_doc("Booking Offer", slug)
-	if not event.is_published or not active_rows(event):
+	if event.booking_mode == "Rental" or not event.is_published or not active_rows(event):
 		raise PublicError(404, _("This page does not exist."), "not_found")
 	return event
 
@@ -560,23 +486,16 @@ def _book(form, embed):
 	}
 	asked = questions(event, lang)
 	given = logic.answers_from_form(form, [(q["name"], q["type"], q["raw_options"]) for q in asked])
-	start, end = form.get("start"), None
-	if event.booking_mode == "Rental":
-		_values, error, instants = rental_interval(event, form)
-		if not instants:
-			raise PublicError(400, error or _(MSG_PICK), "refused", {"field": "start_date"})
-		start, end = instants
-	elif form.get("end") or any(form.get(name) for name in logic.RENTAL_FIELDS):
+	if form.get("end") or any(form.get(name) for name in logic.RENTAL_FIELDS):
 		raise PublicError(400, _(rental.MSG_END_FOR_APPOINTMENT), "refused")  # only a rental has an end
 	try:
 		result = core.book(
 			event.name,
-			start,
+			form.get("start"),
 			booker,
 			resource=logic.resource_param(form),
 			answers=given,
 			source="Embed" if embed else "Page",
-			end=end,
 		)
 	except SlotTaken as error:
 		bump_slots(event.name)

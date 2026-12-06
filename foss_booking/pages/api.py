@@ -82,22 +82,6 @@ def slots(slug=None, month=None, day=None, resource=None, tz=None, lang=None, fo
 	}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
-@_guarded
-def rental_quote(slug=None, lang=None, start_date=None, start_time=None, end_date=None, end_time=None):
-	"""The quote of a rental interval for the form: the time, what is billed, whether the machine is free. Reads only;
-	the same rules as the booking; a per-address limit."""
-	params = {
-		"slug": slug,
-		"lang": lang,
-		"start_date": start_date,
-		"start_time": start_time,
-		"end_date": end_date,
-		"end_time": end_time,
-	}
-	return service.quote(params)
-
-
 def _form():
 	return frappe.local.form_dict
 

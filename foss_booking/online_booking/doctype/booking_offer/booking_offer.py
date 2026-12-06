@@ -92,7 +92,8 @@ class BookingOffer(Document):
 	def validate(self):
 		prepare_slug(self)
 		route = frappe.db.get_single_value("Booking Settings", "public_route") or "book"
-		self.route = f"{route}/{self.slug}"
+		# a rental has no public page of its own: its entry is the product page of the shop
+		self.route = "" if self.booking_mode == "Rental" else f"{route}/{self.slug}"
 		if self.is_new():
 			for field, setting in INHERITED.items():
 				if self.get(field) is None:

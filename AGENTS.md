@@ -10,7 +10,7 @@ Target state, implemented by PR1-PR6 of the redo plan (PR7 demo, PR8 `qa_verify`
 the paragraphs of "Scope and status" below describe the code of `main` as it is today. Where the two conflict, the target rule governs new
 work and the PR that implements it removes the old paragraph. Nothing below may be read as already built.
 
-- **One product set.** Booking pages (list, offer, rental, confirm, manage, my-bookings, my-data, error) are ordinary website pages on the
+- **One product set.** Booking pages (list, offer, confirm, manage, my-bookings, my-data, error) are ordinary website pages on the
   site shell: the renderer builds on Frappe `BaseTemplatePage`, renders the page body as a fragment and places it into
   `templates/booking_shell.html`, the one child of `templates/web.html`, so the header, footer, menu and
   theme come from Website Settings and `website_kit`. The app renders no header, footer, tokens, fonts or CSP of its own and has no style
@@ -40,8 +40,13 @@ create content in the site language, with a picture for each item.
 Everything in the paragraphs below describes the code of `main` today, including its own design tokens, mail layout, headers and
 kit integration, which the target architecture above replaces.
 
-Hourly rental: `foss_booking/rental/` (pricing, rates), the public rental page of `/<route>` (kept: the plan does not remove it; it
-also serves the embed) and `demo_rentals.py`. An approved request makes no Sales Order of its own any more (PR5).
+Hourly rental: `foss_booking/rental/` (pricing, rates) and `demo_rentals.py`. An approved request makes no Sales Order of its own any more
+(PR5). The entry to a rental is always a PRODUCT (owner decision, FB-6): a rental is requested only on the Webshop product page (period
+picker, cart, request). A Booking Offer in Rental mode is the rules record behind that product: it is not on the public list `/<route>`
+or the embed list, and it has no public page (`/<route>/<slug>`), no embed page (`/<route>/embed/<slug>`), no slot picker and no booking
+form; these answer the neutral 404 (`pages.service.get_event` refuses a rental; no redirect to the product page), and its `route` field is
+empty. The pages of an existing rental Booking (manage, cancel, confirm, the token links of the mails) still work; the "Book again" button
+is for appointments only. `pages.service.rental_interval` and `pages.logic.time_options` stay: the product picker (`shop.py`) uses them.
 
 Shop rental (PR6): `shop.py` (rules in `shop_logic.py`), `public/js/rental_picker.js` and the Webshop template overrides
 `templates/includes/cart/cart_items.html` and `place_order.html`: they include Webshop's own template and add only the period row of a

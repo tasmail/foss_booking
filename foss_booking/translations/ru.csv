@@ -662,23 +662,15 @@ Billed: {0} h at {1} per hour = {2},К оплате: {0} ч по {1} в час =
 Choose the start and the end: a date and a time for each.,Выберите начало и конец: дату и время для каждого.
 End,Конец
 Machine,Техника
-Make another request,Отправить ещё один запрос
 Nothing is confirmed yet: the business decides on every rental request.,Пока ничего не подтверждено: бизнес решает по каждому запросу на аренду.
 Open rental requests per product,Открытых запросов на аренду на товар
 Rental time: {0},Время аренды: {0}
-Send request,Отправить запрос
 Start,Начало
 The machine is free at this time.,Машина свободна в это время.
 The machine is not free at this time. Please choose another time.,Машина занята в это время. Выберите другое время.
 "This is a request, not a confirmed booking: the business decides on it and will write to you.","Это запрос, а не подтверждённая запись: мы рассмотрим его и напишем вам."
 This machine has too many open requests at the moment. Please try again later.,Для этой машины сейчас слишком много открытых запросов. Попробуйте позже.
-Times are in {0}. Choose the start and the end.,Время — по {0}. Выберите начало и конец.
 Until,До
-When do you need it?,Когда она нужна?
-"Where the machine will work, and anything we should know.","Где будет работать машина, и всё, что нам стоит знать."
-from {0} h,от {0} ч
-"from {0} h, {1} per hour","от {0} ч, {1} в час"
-Check availability,Проверить наличие
 The start must be in the future.,Начало должно быть в будущем.
 The start is too far ahead to be booked.,"Начало слишком далеко вперёд, чтобы его можно было забронировать."
 A machine is free at this time.,В это время есть свободная машина.

@@ -440,7 +440,7 @@ def test_the_script_works_inside_its_root_and_sends_the_session_token():
 	assert (
 		script.count("document.querySelector") == 1 and "getElementById" not in script
 	)  # all else inside the root
-	assert '"X-Frappe-CSRF-Token"' in script and script.count("headers: headers()") == 3
+	assert '"X-Frappe-CSRF-Token"' in script and script.count("headers: headers()") == 2
 	assert 'field.name = "csrf_token"' in script and script.count("csrfFields();") >= 3
 
 

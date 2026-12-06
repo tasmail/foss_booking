@@ -20,8 +20,9 @@ For staff:
   reschedule mail); only a cancelled or completed booking can be deleted;
 - a service can be a rental (Booking mode Rental): the customer picks a start and an end by the hour, up to 31 days;
   the unit (a Resource needs no schedule) is held for the whole span and every rental waits for the owner's approval
-  (the public rental page: price per hour, start and end by date and time, a quote, a Check that works without a script, the
-  embed; the open requests per rental service are capped by a soft limit in Booking Settings; the mails say From and Until (a request, the approval with a calendar file for the whole
+  (a rental is requested only on the Webshop product page of its Item: start and end by date and time, a quote, the cart, the
+  request; a rental service has no public booking page, is not in the list or the embed, and its page address answers 404;
+  the open requests per rental service are capped by a soft limit in Booking Settings; the mails say From and Until (a request, the approval with a calendar file for the whole
   interval, a decline, a reminder before the start, and a notice to the owner with the hours and the total); the Item
   Price rates follow); a machine without a schedule of its own uses the one
   that applies to its product, then to its item group (ERPNext) or its parent groups, then the default for all, else it
