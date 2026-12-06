@@ -277,30 +277,6 @@
 	accent-color: var(--fb-brand);
 }
 
-.fb-shell .fb-rental-when {
-	margin-bottom: var(--fb-space-3);
-}
-
-.fb-shell .fb-rental-when .fb-when {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--fb-space-3);
-	align-items: flex-end;
-	border: 0;
-	padding: 0;
-	margin: 0 0 var(--fb-space-3);
-}
-
-.fb-shell .fb-rental-when .fb-when legend {
-	width: 100%;
-	padding: 0;
-	font-weight: 700;
-}
-
-.fb-shell .fb-rental-when .fb-field {
-	margin: 0;
-}
-
 .fb-shell .fb-quote {
 	margin-top: var(--fb-space-3);
 }
@@ -628,7 +604,6 @@
 }
 
 .fb-js .fb-shell .fb-nojs,
-.fb-js .fb-shell [data-fb-zone-note]:not(.is-different),
 html:not(.fb-js) .fb-shell .fb-print {
 	display: none;
 }

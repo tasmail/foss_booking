@@ -97,7 +97,7 @@ def _period(row):
 
 
 def _interval(offer, params):
-	"""The aware `(start, end)` of the four picker fields, by the rules of the public rental page (step grid, the
+	"""The aware `(start, end)` of the four picker fields, by the rules of the rental period (step grid, the
 	clocks, the past, the horizon, the longest rental); a refusal is a translated validation message."""
 	from foss_booking.pages import service
 
@@ -315,7 +315,7 @@ def _shop_price(item_code, hours):
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def quote(item_code, start_date=None, start_time=None, end_date=None, end_time=None):
 	"""What a period of a rental product would be: `{"lines", "free"}` (the time, the billed hours at the shop's price,
-	whether a unit is free). Reads only; counted per client address like the quote of the public rental page."""
+	whether a unit is free). Reads only; counted per client address."""
 	from foss_booking.pages import logic as page_logic
 	from foss_booking.pages import service
 

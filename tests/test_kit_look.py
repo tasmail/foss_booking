@@ -1,12 +1,11 @@
 """FB-1: the booking pages look like the kit site (component tokens with the own values as fallbacks), the fields of the
-shop picker are visible, the time zone line is in the page language and shows only when the clocks differ, and the
+shop picker are visible, the time zone line of the picker is in the page language and shows only when the clocks differ, and the
 product page keeps the translation of its description."""
 
 import csv
 import re
 from datetime import datetime, timezone
 
-import pytest
 from jinja2 import Environment, FileSystemLoader
 from strings import PACKAGE
 
@@ -14,7 +13,6 @@ from foss_booking.engine.tz import load_zone
 from foss_booking.notify import wording
 
 CSS = (PACKAGE / "public" / "css" / "booking.css").read_text(encoding="utf-8")
-JS = (PACKAGE / "public" / "js" / "booking.js").read_text(encoding="utf-8")
 WINTER = datetime(2027, 1, 15, 12, tzinfo=timezone.utc)
 KYIV = load_zone("Europe/Kyiv")
 
@@ -100,57 +98,6 @@ def _env(language):
 	return env
 
 
-def _rental(language, after):
-	context = {
-		"slug": "crane",
-		"title": "Crane",
-		"desc_head": "",
-		"desc_rest": "",
-		"from_text": "",
-		"action": "/book/crane",
-		"zone": "Europe/Kyiv",
-		"zone_after": after,
-		"rental": {"fields": {}, "times": ["08:00"], "error": "", "lines": [], "free": None},
-		"choose_resource": False,
-		"resources": [],
-		"resource": "",
-		"errors": {},
-		"questions": [],
-		"consent": {"required": False},
-		"form": {},
-		"filter_state": {},
-		"post_state": {},
-	}
-	return (
-		_env(language)
-		.get_template("booking/rental.html")
-		.render(
-			result=None,
-			s=context,
-			page={},
-			lang=language,
-			embed=False,
-			route="book",
-			origins=[],
-			i18n_json="{}",
-		)
-	)
-
-
-@pytest.mark.parametrize(
-	("language", "after", "line"),
-	[("uk", "Києвом", "Час за Києвом"), ("ru", "Киеву", "Время по Киеву"), ("en", "Kyiv", "Time in Kyiv")],
-)
-def test_the_rental_page_has_one_short_zone_note_in_the_page_language_and_no_offset(language, after, line):
-	html = _rental(language, after)
-	note = re.search(r'<p class="fb-zone" data-fb-zone-note="([^"]*)">([^<]*)</p>', html)
-	assert note and note.group(1) == "Europe/Kyiv" and note.group(2) == line
-	assert "UTC" not in html and not re.search(
-		r"Kyiv, ", html
-	)  # neither the offset nor the English city line
-	assert html.count("data-fb-zone-note") == 1
-
-
 def _picker(language, zone_after, business):
 	context = {
 		"slug": "haircut",
@@ -188,29 +135,12 @@ def test_the_picker_shows_the_zone_line_only_when_the_visitor_zone_differs():
 	assert line == "Время показано по Нью-Йорку. Часовой пояс бизнеса: Киев."
 
 
-def test_the_note_of_the_rental_page_shows_only_when_the_browser_clock_differs():
-	assert re.search(
-		r"\.fb-js \.fb-shell \[data-fb-zone-note\]:not\(\.is-different\)[^{]*\{[^}]*display: none", CSS
-	)
-	script = JS[JS.index("function sameClock") : JS.index("/* --- the booking form")]
-	assert "!sameClock(mine, business)" in script and 'note.classList.add("is-different")' in script
-	assert (
-		"resolvedOptions().timeZone" in script
-		and "timeZone: first" in script
-		and "timeZone: second" in script
-	)
-	assert "return true;  // a zone this browser does not know" in script  # unknown: no note
-	assert "zoneNotes();" in JS
-
-
 def test_the_old_permanent_zone_words_are_gone():
 	rows = {}
 	for language in ("uk", "ru"):
 		with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
 			rows[language] = {row[0]: row[1] for row in csv.reader(handle) if len(row) > 1}
 		assert "Times are in {0}. Choose the start and the end." not in rows[language]
-		assert rows[language]["Time in {0}"] in ("Час за {0}", "Время по {0}")
-	assert "zone_text" not in (PACKAGE / "templates" / "booking" / "rental.html").read_text(encoding="utf-8")
 
 
 # --- the look of the kit -----------------------------------------------------------------------------------------
