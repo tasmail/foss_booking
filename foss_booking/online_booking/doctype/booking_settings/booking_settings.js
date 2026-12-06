@@ -74,12 +74,24 @@ function show_slots(result) {
 }
 
 function create_demo(force) {
+	// the server says in which language the demo would be made: the language of the user who clicks
+	frappe.call({
+		method: "foss_booking.demo.demo_status",
+		type: "GET",
+		callback: (response) => confirm_demo(force, (response.message || {}).language_name),
+	});
+}
+
+function confirm_demo(force, language) {
 	const ask = force
 		? __(
 				"This site already has real bookings. Creating the demo data on a live site publishes three bookable services until you remove it. When Webshop is installed, it also publishes three rental services and three shop products with pictures and prices. The name, look, language and contacts of the site are not changed, and the real bookings stay as they are. Create it anyway?"
 		  )
 		: __("Create a small demo business with services, resources and sample bookings? It sends no mail.");
-	frappe.confirm(ask, () => {
+	const where = language
+		? " " + __("The demo will be created in this language, the language of your user: {0}.", [language])
+		: "";
+	frappe.confirm(ask + where, () => {
 		frappe.call({
 			method: "foss_booking.demo.create_demo_data",
 			args: { force: force ? 1 : 0 },

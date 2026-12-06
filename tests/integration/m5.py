@@ -4,12 +4,20 @@ complete for the reports, and removed completely with the settings put back. Run
 import os
 import re
 import sys
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import frappe
 from common import count, local_slot, summary
+
+LANGUAGES = ("uk", "ru", "en")
+WRONG = {  # the letters a text of the language never has
+	"en": re.compile("[А-Яа-яЁёІіЇїЄєҐґ]"),
+	"uk": re.compile("[A-Za-zЫыЭэЪъЁё]"),
+	"ru": re.compile("[A-Za-zІіЇїЄєҐґ]"),
+}
 
 R = None
 N = None
@@ -90,7 +98,39 @@ def bind(report, names):
 	R, N = report, names
 
 
+@contextmanager
+def _user_language(code):
+	"""The language of the user who makes the demo (the one the demo follows), put back afterwards."""
+	was = frappe.db.get_value("User", "Administrator", "language")
+
+	def put(value):
+		frappe.db.set_value("User", "Administrator", "language", value, update_modified=False)
+		frappe.db.commit()
+		frappe.clear_document_cache("User", "Administrator")
+
+	put(code)
+	try:
+		yield
+	finally:
+		put(was)
+
+
 def scenario_da():
+	"""The whole demo with its bookings: made as an English user (the checks below), then as a Ukrainian and as a Russian
+	user (every text in that user's language, the other two as translations), each removed again."""
+	from foss_booking import demo
+
+	frappe.set_user("Administrator")
+	traces = _traces(demo, demo.demo_plan("en", frappe.utils.getdate()))
+	with _user_language("en"):
+		_da_english()
+	for code, other in (("uk", "ru"), ("ru", "en")):
+		with _user_language(code):
+			_language_demo(R, demo, code, "da", True, other)
+	_scan(R, demo, demo.demo_plan("en", frappe.utils.getdate()), scenario="da languages", before=traces)
+
+
+def _da_english():
 	from foss_booking import demo
 	from foss_booking.booking_core import service
 
@@ -449,6 +489,152 @@ def _picture_checks(R, demo, web, label):
 	)
 
 
+def _wrong_script(code, texts):
+	"""The texts that hold a letter the language `code` never has (an English word in a Ukrainian text, ...)."""
+	return [text for text in texts if text and WRONG[code].search(text)]
+
+
+def _language_demo(R, demo, code, label, bookings, other):
+	"""Make the demo as a user of the language `code` (no language is given: the user decides), check it, then remove it as
+	a user of the language `other` (a demo is removed by its registry, whatever the language of who removes it)."""
+	counts = {d: frappe.db.count(d) for d in _doctypes()}
+	state = demo.status()
+	made = (
+		demo.create_demo(prefix="d-", force=True)
+		if bookings
+		else _without_bookings(demo, lambda: demo.create_demo(prefix="d-", force=True))
+	)
+	frappe.db.rollback()
+	R.check(
+		f"{label} [{code}] the demo is made in the language of the user: the action says so before, and the plan follows",
+		state["language"] == code
+		and state["language_name"] == demo.LANGUAGE_NAMES[code]
+		and made["status"] == "created"
+		and (_rentals() or (made["rentals_skipped"] and made["rentals"] == 0 and made["message"]))
+		and (
+			not bookings or made["bookings"] == len(demo.demo_plan(code, frappe.utils.getdate())["bookings"])
+		),
+		(state, made),
+	)
+	_language_checks(R, demo, code, label, bookings)
+	with _user_language(other):
+		removed = demo.remove_demo()
+	frappe.db.rollback()
+	R.check(
+		f"{label} [{code}] removed by a user of another language: every record is gone",
+		removed["status"] == "removed"
+		and {d: frappe.db.count(d) for d in _doctypes()} == counts
+		and not demo.registry(),
+		({d: frappe.db.count(d) for d in _doctypes()}, counts),
+	)
+
+
+def _language_checks(R, demo, code, label, bookings):
+	"""What a demo made as a user of the language `code` holds: every text in that language, the other two as
+	translations."""
+	from foss_booking.pages import service as pages
+
+	seen, expected = [], []
+	for lang in LANGUAGES:
+		for key in demo.SERVICES:
+			title, description = demo.TEXTS[lang][key]
+			for field, text in (("title", title), ("description", description)):
+				seen.append(pages.translated("Booking Offer", f"d-{key}", field, lang))
+				expected.append(text)
+		for slug, names in demo.RESOURCES:
+			seen.append(pages.translated("Booking Resource", f"d-{slug}", "title", lang))
+			expected.append(names[lang])
+		if _rentals():
+			for crane in demo.rental_plan(lang)["cranes"]:
+				seen.append(pages.translated("Booking Offer", f"d-{crane['key']}", "title", lang))
+				expected.append(crane["title"])
+				for number, machine in enumerate(crane["units"], start=1):
+					seen.append(
+						pages.translated("Booking Resource", f"d-{crane['key']}-{number}", "title", lang)
+					)
+					expected.append(machine["title"])
+		question = frappe.db.get_value("Booking Question", {"label": demo.TEXTS[code]["q_discuss"]}, "name")
+		seen.append(pages.translated("Booking Question", question, "label", lang))
+		expected.append(demo.TEXTS[lang]["q_discuss"])
+	R.check(
+		f"{label} [{code}] services, specialists, machines and questions read in uk, ru and en (Booking Translation rows) as planned",
+		seen == expected,
+		[(a, b) for a, b in zip(seen, expected, strict=True) if a != b][:5],
+	)
+	own = list(
+		frappe.get_all("Booking Offer", filters={"slug": ["like", "d-%"]}, fields=["title", "description"])
+	)
+	own += frappe.get_all("Booking Resource", filters={"slug": ["like", "d-%"]}, fields=["title"])
+	rows = frappe.get_all(
+		"Booking Translation",
+		filters={"parenttype": ["in", ["Booking Offer", "Booking Resource", "Booking Question"]]},
+		fields=["parent", "language", "text"],
+	)
+	mine = {
+		n
+		for d in ("Booking Offer", "Booking Resource", "Booking Question")
+		for n in demo.registry()["names"][d]
+	}
+	wrong = _wrong_script(code, [t for row in own for t in row.values()])
+	wrong += [r.text for r in rows if r.parent in mine and _wrong_script(r.language, [r.text])]
+	R.check(
+		f"{label} [{code}] no title or text of the demo is in the wrong script (no English word in uk or ru, no Cyrillic in en)",
+		not wrong and len(rows) >= 20,
+		(wrong[:5], len(rows)),
+	)
+	if bookings:
+		names = frappe.get_all(
+			"Booking", filters={"staff_notes": demo.MARK}, fields=["booker_name", "booker_language"]
+		)
+		R.check(
+			f"{label} [{code}] the demo bookers are named in the language and book in it",
+			names
+			and not _wrong_script(code, [n.booker_name for n in names])
+			and {n.booker_language for n in names} == {code},
+			names[:3],
+		)
+	if _rentals():
+		_rental_texts(R, demo, code, label)
+
+
+def _rental_texts(R, demo, code, label):
+	"""The rental products of the demo are in the language `code`: Items, Website Items, the group, the unit, the
+	specifications (ERPNext master data is one language)."""
+	texts = demo.rental_plan(code)["texts"]
+	items = frappe.get_all(
+		"Item",
+		filters={"item_code": ["like", "D-DEMO-%"]},
+		fields=["item_name", "description", "item_group", "stock_uom"],
+	)
+	web = frappe.get_all(
+		"Website Item",
+		filters={"item_code": ["like", "D-DEMO-%"]},
+		fields=["name", "web_item_name", "short_description", "item_group"],
+	)
+	specs = frappe.get_all(
+		"Item Website Specification",
+		filters={"parent": ["in", [w.name for w in web]]},
+		fields=["label", "description"],
+	)
+	shown = [
+		frappe.utils.strip_html(v)
+		for row in items + web + specs
+		for key, v in row.items()
+		if isinstance(v, str) and key != "name"  # the name of a Website Item is a code
+	]
+	uom = frappe.db.exists("UOM", texts["uom"]) and texts["uom"] or "Nos"
+	R.check(
+		f"{label} [{code}] the cranes (Item, Website Item, group, unit, specifications) are in the language of the user",
+		sorted(i.item_name for i in items)
+		== sorted(demo.rental_plan(code)["cranes"][n]["title"] for n in range(3))
+		and {i.item_group for i in items} == {texts["group"]} == {w.item_group for w in web}
+		and {i.stock_uom for i in items} == {uom}
+		and len(specs) == 9
+		and not _wrong_script(code, [v for v in shown if v != uom]),
+		(items[:1], specs[:2]),
+	)
+
+
 def _without_bookings(demo, call):
 	"""Run `call` with a demo plan that has no bookings (the rental part is under test; the bookings take minutes)."""
 	original = demo.booking_rows
@@ -461,20 +647,49 @@ def _without_bookings(demo, call):
 
 def scenario_dr():
 	"""The rental demo alone and fast (no demo bookings): a real Item with a demo-like name survives, a real Item with a demo
-	code refuses the creation, the demo on a Ukrainian site (texts, unit, pictures, no look written), its unit stays while
-	a real record uses it, and nothing of the rental demo is left (whole-database scan). The full demo is `da`."""
+	code refuses the creation, the demo as a Ukrainian, a Russian and an English user (texts, unit, pictures, no look
+	written, removed by a user of another language), its unit stays while a real record uses it, and nothing of the rental
+	demo is left (whole-database scan). On a site without Webshop the three languages are made without the rentals and say
+	so. The full demo is `da`."""
 	from foss_booking import demo
 
-	if not _rentals():
-		return
 	frappe.set_user("Administrator")
+	if not _rentals():
+		_no_webshop(R, demo)
+		return
 	_rental_safety(R, demo)
 	_rental_language(R, demo)
 
 
+def _no_webshop(R, demo):
+	"""A site without Webshop: the demo of each language has no rental products and says so; the rest is as with Webshop."""
+	traces = _traces(demo, demo.demo_plan("en", frappe.utils.getdate()))
+	for code, other in (("uk", "ru"), ("ru", "en"), ("en", "uk")):
+		with _user_language(code):
+			_language_demo(R, demo, code, "dr", False, other)
+	_scan(R, demo, demo.demo_plan("en", frappe.utils.getdate()), scenario="dr no webshop", before=traces)
+
+
+RENTAL_CASES = (  # (language of the user, the time unit, the language of the user who removes the demo)
+	("uk", "Година", "ru"),
+	("ru", "Час", "en"),
+	("en", "Hour", "uk"),
+)
+SERVICE_TITLES = {  # a rental service and the three appointment services in the language
+	"uk": {"Консультація", "Стрижка", "Командний воркшоп", "Автокран 25 т"},
+	"ru": {"Консультация", "Стрижка", "Командный воркшоп", "Автокран 25 т"},
+	"en": {"Consultation", "Haircut", "Team workshop", "Mobile crane 25 t"},
+}
+CRANE_NAMES = {
+	"uk": ["Автокран 100 т", "Автокран 25 т", "Автокран 50 т"],
+	"ru": ["Автокран 100 т", "Автокран 25 т", "Автокран 50 т"],
+	"en": ["Mobile crane 100 t", "Mobile crane 25 t", "Mobile crane 50 t"],
+}
+GROUPS = {"uk": "Демо оренда", "ru": "Демо аренда", "en": "Demo rental"}
+
+
 def _rental_language(R, demo):
-	unit = "Година"
-	had_unit = bool(frappe.db.exists("UOM", unit))
+	traces = _traces(demo, demo.demo_plan("en", frappe.utils.getdate()))
 	# the owner's own picture with the very bytes of a demo picture: Frappe gives the demo the same address
 	path = frappe.get_app_path("foss_booking", "public", "images", "demo", "crane-50.png")
 	with open(path, "rb") as source:
@@ -483,18 +698,25 @@ def _rental_language(R, demo):
 		).insert(ignore_permissions=True)
 	frappe.db.commit()
 	try:
-		_rental_language_run(R, demo, unit, had_unit, mine)
+		for code, unit, other in RENTAL_CASES:
+			with _user_language(code):
+				_rental_language_run(R, demo, code, unit, mine, other)
+		_scan(R, demo, demo.demo_plan("en", frappe.utils.getdate()), scenario="dr", before=traces)
 	finally:
 		if frappe.db.exists("File", mine.name):
 			frappe.delete_doc("File", mine.name, force=True, ignore_permissions=True, delete_permanently=True)
 		frappe.db.commit()
 
 
-def _rental_language_run(R, demo, unit, had_unit, mine):
+def _rental_language_run(R, demo, code, unit, mine, other):
+	had_unit = bool(frappe.db.exists("UOM", unit))
+	made_unit = not had_unit and code != "en"  # an English site without Hour counts in Nos: nothing is made
 	counts = {d: frappe.db.count(d) for d in _doctypes()}
 	look = _look()
-	traces = _traces(demo, demo.demo_plan("en", frappe.utils.getdate()))
-	made = _without_bookings(demo, lambda: demo.create_demo(prefix="d-", force=True, language="uk"))
+	state = demo.status()
+	made = _without_bookings(
+		demo, lambda: demo.create_demo(prefix="d-", force=True)
+	)  # the user's language decides
 	names = (demo.registry() or {}).get("names", {})
 	items = frappe.get_all(
 		"Item", filters={"item_code": ["like", "D-DEMO-%"]}, fields=["item_name", "stock_uom", "item_group"]
@@ -506,23 +728,25 @@ def _rental_language_run(R, demo, unit, had_unit, mine):
 	)
 	offers = frappe.get_all("Booking Offer", filters={"slug": ["like", "d-%"]}, pluck="title")
 	R.check(
-		"dr on a Ukrainian site the Items, Website Items, Item Group and services are in Ukrainian",
-		made["status"] == "created"
-		and sorted(i.item_name for i in items) == ["Автокран 100 т", "Автокран 25 т", "Автокран 50 т"]
+		f"dr [{code}] the Items, Website Items, Item Group and services are in the language of the user",
+		state["language"] == code
+		and made["status"] == "created"
+		and sorted(i.item_name for i in items) == CRANE_NAMES[code]
 		and sorted(w.web_item_name for w in web) == sorted(i.item_name for i in items)
-		and {i.item_group for i in items} == {"Демо оренда"} == {w.item_group for w in web}
-		and {"Консультація", "Стрижка", "Командний воркшоп", "Автокран 25 т"} <= set(offers),
+		and {i.item_group for i in items} == {GROUPS[code]} == {w.item_group for w in web}
+		and SERVICE_TITLES[code] <= set(offers),
 		(made, items, offers),
 	)
 	conversion = frappe.get_all(
 		"UOM Conversion Factor", filters={"from_uom": unit}, fields=["to_uom", "value"]
 	)
+	_language_checks(R, demo, code, "dr", False)
 	R.check(
-		"dr the cranes count in Година; the demo made it (with 1 Година = 1 Hour) only when the site lacked it",
-		{i.stock_uom for i in items} == {unit}
-		and (("UOM" in names) == (not had_unit))
+		f"dr [{code}] the cranes count in {unit}; the demo made it (with 1 {unit} = 1 Hour) only when the site lacked it",
+		{i.stock_uom for i in items} == {unit if had_unit or code != "en" else "Nos"}
+		and (("UOM" in names) == made_unit)
 		and (
-			had_unit
+			not made_unit
 			or not (frappe.db.exists("UOM", "Hour") and frappe.db.exists("UOM Category", "Time"))
 			or [(c.to_uom, c.value) for c in conversion] == [("Hour", 1)]
 		),
@@ -530,15 +754,16 @@ def _rental_language_run(R, demo, unit, had_unit, mine):
 	)
 	_picture_checks(R, demo, web, "dr")
 	R.check(
-		"dr the demo writes no look of the site (Booking Settings, System and Website Settings)",
+		f"dr [{code}] the demo writes no look of the site (Booking Settings, System and Website Settings)",
 		not _changed(look, _look()),
 		_changed(look, _look()),
 	)
 	urls = {w.website_image for w in web}
 	thumbs = {w.thumbnail for w in web if w.thumbnail and w.website_image != mine.file_url}
-	removed = demo.remove_demo()
+	with _user_language(other):  # a user of another language removes it
+		removed = demo.remove_demo()
 	R.check(
-		"dr removing it deletes every record it made (the unit only when it made it), the picture files too",
+		f"dr [{code}] removing it deletes every record it made (the unit only when it made it), the picture files too",
 		removed["status"] == "removed"
 		and {d: frappe.db.count(d) for d in _doctypes()} == counts
 		and bool(frappe.db.exists("UOM", unit)) == had_unit
@@ -559,7 +784,7 @@ def _rental_language_run(R, demo, unit, had_unit, mine):
 		"File", mine.name, ["file_url", "attached_to_doctype", "attached_to_name"], as_dict=True
 	)
 	R.check(
-		"dr the owner's own File with the bytes of a demo picture survives the removal (row, address, file on disk)",
+		f"dr [{code}] the owner's own File with the bytes of a demo picture survives the removal (row, address, file on disk)",
 		kept
 		and kept.file_url == mine.file_url
 		and not kept.attached_to_doctype
@@ -567,11 +792,10 @@ def _rental_language_run(R, demo, unit, had_unit, mine):
 		and os.path.exists(frappe.get_site_path("public", mine.file_url.lstrip("/"))),
 		(kept, mine.file_url, sorted(urls)),
 	)
-	_scan(R, demo, demo.demo_plan("en", frappe.utils.getdate()), scenario="dr", before=traces)
-	if had_unit:
+	if not made_unit:
 		return
 	# a unit the demo made stays when a real record uses it by the removal
-	_without_bookings(demo, lambda: demo.create_demo(prefix="d-", force=True, language="uk"))
+	_without_bookings(demo, lambda: demo.create_demo(prefix="d-", force=True))
 	group = frappe.db.get_value("Item Group", {"is_group": 0}, "name")
 	real = frappe.get_doc(
 		{
@@ -586,7 +810,7 @@ def _rental_language_run(R, demo, unit, had_unit, mine):
 	try:
 		removed = demo.remove_demo()
 		R.check(
-			"dr a unit the demo made stays with its 1 = 1 Hour conversion while a real Item uses it; the real Item stays too",
+			f"dr [{code}] a unit the demo made stays with its 1 = 1 Hour conversion while a real Item uses it; the real Item stays too",
 			removed["status"] == "removed"
 			and frappe.db.exists("UOM", unit)
 			and (
@@ -608,7 +832,9 @@ def _rental_language_run(R, demo, unit, had_unit, mine):
 		frappe.db.sql("delete from `tabDeleted Document` where data like %s", "%ZZ-REAL-UNIT%")
 		frappe.db.commit()
 	R.check(
-		"dr ... and everything is as before", {d: frappe.db.count(d) for d in _doctypes()} == counts, counts
+		f"dr [{code}] ... and everything is as before",
+		{d: frappe.db.count(d) for d in _doctypes()} == counts,
+		counts,
 	)
 
 
