@@ -57,13 +57,21 @@ A rental has no page on the booking site: it is not in the list or the embed, an
    calendar file for the whole interval, a decline, an expiry notice, a reminder before the start, and a notice to the
    owner with the hours and the total (it opens the Quotation).
 6. A request waits for the owner at most `Hours to decide on a rental request` (48 by default, 0 = no deadline): the
-   machine is then released, the customer is told the request expired, and approving it is refused. The open requests
-   per product are capped by a soft limit in Booking Settings.
+   machine is then released, the customer is told the request expired, and approving it is refused. A soft limit in
+   Booking Settings caps, per product, the requests and holds that are still open (the holds of carts too; an expired
+   hold is not counted).
 
-The app has no payment code and does not take online payment: the order of an approved request is paid by an invoice or
-by a standard Payment Request that the owner sends from the Desk. Webshop's checkout needs a Payment Gateway Account:
-with checkout on and none set, Webshop fails for every logged-in user. Install this app after Webshop: its cart
-templates win only then, and a migrate logs an Error Log row otherwise.
+The app has no payment code of its own. A waiting request is a Quotation, and ERPNext accepts no payment against a
+Quotation (the app hides Webshop's "Pay" on a rental Quotation). After approval the order is an ordinary Sales Order:
+the owner invoices it or sends the customer a standard Payment Request from the Desk (this needs the Payments app and a
+Payment Gateway Account). ERPNext's `make_payment_request` (15.126 and later) is POST-only and accepts only a Sales
+Order or a Sales Invoice of the customer's own, submitted and visible on the website, never a Quotation. Webshop's order
+page draws "Pay" as a plain link (GET) when checkout is on, and the POST-only endpoint refuses it ("Not permitted"), so
+Webshop's stock "Pay" does not work on current v15 (read from the sources, not run on a live site). A working "Pay" on
+the approved Sales Order, shown only when online payment is configured on the site and otherwise a plain request, is
+planned (K3). Webshop's checkout may be switched on only with a Payment Gateway Account: the Webshop Settings form
+switches it off itself without one, and a value forced by SQL breaks the login of every customer. Install this app after
+Webshop: its cart templates win only then, and a migrate logs an Error Log row otherwise.
 
 ### Price tiers
 
@@ -93,13 +101,14 @@ end), and a line of an Item that has an Offer may carry its own period and its o
 The line's quantity (billable hours for a rental) and a Sales Order line's delivery date come from the period. A draft
 holds the period (a Quotation until its `Valid Till`, a draft Sales Order until it is deleted); an overlap refuses the
 save; the Sales Order submit confirms the booking; cancel, delete and "Set as Lost" release it. A submitted order cannot
-be moved: cancel and amend it. The same works for a hall, a car, a crane, tools or a person.
+be moved: cancel and amend it. A line of an Item with an appointment Offer works the same, with quantity 1.
 
 ### Where it shows in the Desk
 
 - the Item form has a "Rental" tab: the link to the Item's Offer, or the "Make rentable" button (it makes one machine
-  named after the Item and an Offer with a minimum of one hour; a stock Item without stock transactions becomes a
-  non-stock Item); an Item has at most one Offer;
+  named after the Item and a published Offer with a minimum of one hour; a stock Item without stock transactions becomes
+  a non-stock Item; an Item with one unit of measure row and no Item Price gets the site's hour unit as its stock unit);
+  an Item has at most one Offer;
 - the Connections of Item, Employee, Customer, Booking Resource and Booking Offer have a group "Online booking" with the
   Bookings; the Booking list has a Calendar view coloured by status;
 - a Workspace "Online Booking" with number cards and charts, and seven script reports (bookings, bookings by period,
@@ -123,7 +132,7 @@ While it is on, the booking pages appear in the site menu as "Online booking" (a
 Settings). With ERPNext, "Create a Lead for a confirmed booker" is on by default on a new install (not changed on existing
 sites). A confirmed booker is linked to an existing Customer through a Contact with the same e-mail address; a Customer
 that only has the e-mail on the Customer record itself is not matched and gets a Lead (when switched on). The app makes
-no Customer and no Sales Order of its own.
+no Customer and no Sales Order of its own (the Customer of a shop request is made by Webshop for a first-time shop user).
 
 ## Demo data
 
@@ -132,15 +141,16 @@ with pictures: three services, three resources and sample bookings, in the langu
 site language). It sends no mail. It writes no business name, colour, footer, contact, language or time zone; it only
 publishes three bookable services until removed, and fills the setting "Price list of rentals" when that is empty. With
 Webshop installed it also adds three rental products (mobile cranes of 25, 50 and 100 t, each an Item with a published
-Website Item, specifications, a picture, an hourly Item Price and a day, a week and a month price in a "Demo rental" price
-list), their machines, a working-hours schedule for the 25 t only, and three rental offers; without Webshop the rentals
-are skipped and the message says so. "Remove demo data" deletes everything the demo made, and refuses while a real
+Website Item, specifications, a picture, an hourly Item Price and a day, a week and a month price in a price list named
+in the demo language: "Demo rental", "Демо оренда" or "Демо аренда"), their machines, a working-hours schedule for the
+25 t only, and three rental offers; without Webshop the rentals are skipped and the message says so. "Remove demo data" deletes everything the demo made, and refuses while a real
 booking, order or quotation uses a demo service, resource or rental Item.
 
 ## Not included
 
-Online payment, Google and Microsoft calendar connections (only a read-only ICS busy-time feed and the calendar file in
-the mails exist), and SMS. The Payments section of Booking Settings has no code behind it.
+Online payment (this version has no payment code; the Payments section of Booking Settings has nothing behind it),
+Google and Microsoft calendar connections (only a read-only ICS busy-time feed and the calendar file in the mails exist),
+and SMS.
 
 The code is written from scratch for this app; no code of another scheduler or of Webshop is copied.
 
@@ -149,7 +159,7 @@ The code is written from scratch for this app; no code of another scheduler or o
 Unit tests (no Frappe, no site):
 
 ```
-pip install pytest pytest-cov tomli tzdata
+pip install pytest pytest-cov tomli tzdata jinja2
 pytest --cov
 ```
 
