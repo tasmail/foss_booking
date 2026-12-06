@@ -1,5 +1,0 @@
-/* Online Booking: loaded into the rental form that is framed on a Webshop product page (see js/rental_widget.js). */
-/* The product page has the language of the page: the language switch of the framed form would change only the frame. */
-.fb-lang {
-	display: none;
-}

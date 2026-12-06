@@ -12,9 +12,17 @@ required_apps = ["frappe", "erpnext"]
 # The kit (`website_kit`) reads this to put "Online booking" in its menu; see `integration.py`.
 website_kit_partners = "foss_booking.integration.kit_contribution"
 
-after_install = ["foss_booking.install.after_install", "foss_booking.item_rental.ensure_setup"]
+after_install = [
+	"foss_booking.install.after_install",
+	"foss_booking.item_rental.ensure_setup",
+	"foss_booking.install.check_cart_templates",
+]
 before_uninstall = "foss_booking.install.before_uninstall"
-after_migrate = ["foss_booking.install.after_migrate", "foss_booking.item_rental.ensure_setup"]
+after_migrate = [
+	"foss_booking.install.after_migrate",
+	"foss_booking.item_rental.ensure_setup",
+	"foss_booking.install.check_cart_templates",
+]
 
 permission_query_conditions = {
 	"Booking": "foss_booking.permissions.booking_query_conditions",
@@ -34,30 +42,49 @@ page_renderer = ["foss_booking.pages.render.BookingPageRenderer"]
 after_request = ["foss_booking.pages.api.add_headers"]
 doc_events = {
 	"Booking": {
-		"on_update": "foss_booking.pages.service.booking_changed",
+		# `shop.booking_changed`: a customer who cancels a waiting shop request from the manage link cancels the request
+		"on_update": ["foss_booking.pages.service.booking_changed", "foss_booking.shop.booking_changed"],
 		"on_trash": "foss_booking.pages.service.booking_changed",
 	},
-	# the Webshop page of a rental product holds our marker and is cached (`webshop.py`); `orders.py` caches which
+	# the Webshop page of a rental product holds the period picker and is cached (`shop.py`); `orders.py` caches which
 	# Item has an Offer
 	"Booking Offer": {
-		"on_update": ["foss_booking.webshop.clear_product_pages", "foss_booking.orders.clear_item_offers"],
-		"on_trash": ["foss_booking.webshop.clear_product_pages", "foss_booking.orders.clear_item_offers"],
+		"on_update": ["foss_booking.shop.clear_product_pages", "foss_booking.orders.clear_item_offers"],
+		"on_trash": ["foss_booking.shop.clear_product_pages", "foss_booking.orders.clear_item_offers"],
 	},
-	# rental and booking lines of a Desk Quotation or Sales Order hold their period (`orders.py`)
-	**{
-		doctype: {
-			"before_validate": "foss_booking.orders.before_validate",
-			"before_save": "foss_booking.orders.hold_lines",
-			"before_submit": "foss_booking.orders.hold_lines",
-			"on_submit": "foss_booking.orders.on_submit",
-			"on_cancel": "foss_booking.orders.release_all",
-			"on_trash": "foss_booking.orders.release_all",
-			"on_update_after_submit": "foss_booking.orders.after_submit_change",
-		}
-		for doctype in ("Quotation", "Sales Order")
+	# rental and booking lines of a Desk Quotation or Sales Order hold their period (`orders.py`); the Webshop cart and
+	# the rental request it becomes are the Quotations of `shop.py` (`order_type` "Shopping Cart", which `orders.py`
+	# leaves alone); the Sales Order of an approved request is `orders.py`'s, plus the two checks of `shop.py`
+	"Quotation": {
+		"before_validate": ["foss_booking.orders.before_validate", "foss_booking.shop.before_validate"],
+		"before_save": ["foss_booking.orders.hold_lines", "foss_booking.shop.before_save"],
+		"before_submit": "foss_booking.orders.hold_lines",
+		"on_submit": ["foss_booking.orders.on_submit", "foss_booking.shop.on_submit"],
+		"on_cancel": ["foss_booking.orders.release_all", "foss_booking.shop.release"],
+		"on_trash": ["foss_booking.orders.release_all", "foss_booking.shop.release"],
+		"on_update_after_submit": [
+			"foss_booking.orders.after_submit_change",
+			"foss_booking.shop.after_submit_change",
+		],
+	},
+	"Sales Order": {
+		"before_validate": ["foss_booking.orders.before_validate", "foss_booking.shop.check_request_alive"],
+		"before_save": "foss_booking.orders.hold_lines",
+		"before_submit": "foss_booking.orders.hold_lines",
+		"on_submit": ["foss_booking.orders.on_submit", "foss_booking.shop.approved"],
+		"on_cancel": "foss_booking.orders.release_all",
+		"on_trash": "foss_booking.orders.release_all",
+		"on_update_after_submit": "foss_booking.orders.after_submit_change",
 	},
 }
-update_website_context = ["foss_booking.webshop.mark_rental_item"]
+update_website_context = ["foss_booking.shop.product_page", "foss_booking.shop.order_page"]
+
+# Webshop's checkout must not order a rental cart directly (it would confirm the period with no owner approval): both
+# targets are guards in `shop.py`, themselves `@frappe.whitelist()`, that call the original for every other cart
+override_whitelisted_methods = {
+	"webshop.webshop.shopping_cart.cart.place_order": "foss_booking.shop.place_order",
+	"webshop.webshop.shopping_cart.cart.request_for_quotation": "foss_booking.shop.request_for_quotation",
+}
 
 # The bookings in the Connections of these forms (group "Online booking", `visibility.py`) and the "Rental" tab of an
 # Item (`item_rental.py`, custom fields made by `after_migrate`)
@@ -92,11 +119,14 @@ scheduler_events = {
 }
 
 # `{{ foss_booking_webhook(doc) }}` in the request structure of a Frappe Webhook on Booking (booking_core/payload.py);
-# `foss_booking_slip` and `foss_booking_day_list` give the safe values of the print formats of a booking
+# `foss_booking_slip` and `foss_booking_day_list` give the safe values of the print formats of a booking; the
+# `foss_booking_cart_*` ones serve the Webshop cart templates of `templates/includes/cart/`
 jinja = {
 	"methods": [
 		"foss_booking.booking_core.service.foss_booking_webhook",
 		"foss_booking.reports.printing.foss_booking_slip",
 		"foss_booking.reports.printing.foss_booking_day_list",
+		"foss_booking.shop.foss_booking_cart_line",
+		"foss_booking.shop.foss_booking_cart_has_rental",
 	]
 }

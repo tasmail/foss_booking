@@ -1,0 +1,11 @@
+{#- Online Booking (shop.py): a cart with a rental line is sent as a rental request (the class `btn-request-for-quotation`
+    is what Webshop's cart script binds; the guard `foss_booking.shop.request_for_quotation` answers), with checkout on or
+    off; any other cart gets Webshop's own button. -#}
+{% if foss_booking_cart_has_rental(doc) %}
+<div data-fb-cart-template>
+	<button type="button" class="btn btn-primary btn-request-for-quotation w-100" data-fb-rental-request>{{ _("Send rental request") }}</button>
+	<p class="text-muted small mt-2 mb-0">{{ _("This is a request, not a confirmed booking: the business decides on it and will write to you.") }}</p>
+</div>
+{% else %}
+{% include "webshop/templates/includes/cart/place_order.html" %}
+{% endif %}

@@ -270,3 +270,26 @@ def after_migrate():
 	from foss_booking.shadow import warn_if_shadowed
 
 	warn_if_shadowed()
+
+
+def check_cart_templates():
+	"""`after_install` and `after_migrate`: Webshop's cart templates are overridden by the app installed last; when
+	Webshop was installed after this app its templates win and a rental cart shows no period (the guards still refuse
+	a direct order). Logged once per migrate as an Error Log row."""
+	if "webshop" not in frappe.get_installed_apps():
+		return
+	from frappe.utils.jinja import get_jenv
+
+	frappe.local.jloader = (
+		None  # a loader cached earlier in this process may not know this app yet (install-app)
+	)
+	frappe.local.jenv = None
+	for name in ("cart_items.html", "place_order.html"):
+		path = get_jenv().get_template(f"templates/includes/cart/{name}").filename or ""
+		if "foss_booking" not in path:
+			frappe.log_error(
+				title="Booking: Webshop cart templates win over the rental cart",
+				message=f"templates/includes/cart/{name} resolves to {path}: install foss_booking after webshop, or "
+				"list the apps in the hook template_apps.",
+			)
+			return
