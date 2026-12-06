@@ -21,41 +21,46 @@ MSG_NO_RENTALS = "Demo data created. The rental products were not created: they 
 MARK = "[foss_booking:demo]"  # the staff note of every demo booking
 REGISTRY = "foss_booking_demo"
 MANAGERS = frozenset({"System Manager", "Booking Manager"})
-RESOURCES = (
-	("olena-kovalenko", "Olena Kovalenko"),
-	("andriy-shevchenko", "Andriy Shevchenko"),
-	("maria-bondar", "Maria Bondar"),
+RESOURCES = (  # (address part, the name in each language)
+	("olena-kovalenko", {"uk": "Олена Коваленко", "ru": "Елена Коваленко", "en": "Olena Kovalenko"}),
+	("andriy-shevchenko", {"uk": "Андрій Шевченко", "ru": "Андрей Шевченко", "en": "Andriy Shevchenko"}),
+	("maria-bondar", {"uk": "Марія Бондар", "ru": "Мария Бондарь", "en": "Maria Bondar"}),
 )
-BOOKERS = (
-	"Iryna Melnyk",
-	"Oleksandr Tkachenko",
-	"Natalia Kravchenko",
-	"Dmytro Boyko",
-	"Svitlana Moroz",
-	"Taras Polishchuk",
-	"Yulia Lysenko",
-	"Viktor Savchenko",
-	"Kateryna Hnatiuk",
-	"Bohdan Rudenko",
-	"Halyna Shapoval",
-	"Roman Kovalchuk",
-	"Oksana Vasylenko",
-	"Mykola Zhuk",
-	"Anastasia Petrenko",
-	"Serhiy Marchenko",
-	"Lesia Kharchenko",
-	"Pavlo Yarema",
-	"Larysa Ostapenko",
-	"Maksym Dubovyi",
-	"Viktoriia Sydorenko",
-	"Ihor Fedorenko",
-	"Tetiana Honchar",
-	"Artem Kuzmenko",
-	"Daryna Lytvyn",
-	"Vasyl Romaniuk",
-	"Sofiia Danylenko",
-	"Yaroslav Oliinyk",
-	"Alina Pavlenko",
+LANGUAGE_NAMES = {
+	"uk": "Українська",
+	"ru": "Русский",
+	"en": "English",
+}  # each in its own language, never translated
+BOOKERS = (  # (English, Ukrainian, Russian): the English one makes the e-mail address, the others are shown
+	("Iryna Melnyk", "Ірина Мельник", "Ирина Мельник"),
+	("Oleksandr Tkachenko", "Олександр Ткаченко", "Александр Ткаченко"),
+	("Natalia Kravchenko", "Наталія Кравченко", "Наталья Кравченко"),
+	("Dmytro Boyko", "Дмитро Бойко", "Дмитрий Бойко"),
+	("Svitlana Moroz", "Світлана Мороз", "Светлана Мороз"),
+	("Taras Polishchuk", "Тарас Поліщук", "Тарас Полищук"),
+	("Yulia Lysenko", "Юлія Лисенко", "Юлия Лысенко"),
+	("Viktor Savchenko", "Віктор Савченко", "Виктор Савченко"),
+	("Kateryna Hnatiuk", "Катерина Гнатюк", "Екатерина Гнатюк"),
+	("Bohdan Rudenko", "Богдан Руденко", "Богдан Руденко"),
+	("Halyna Shapoval", "Галина Шаповал", "Галина Шаповал"),
+	("Roman Kovalchuk", "Роман Ковальчук", "Роман Ковальчук"),
+	("Oksana Vasylenko", "Оксана Василенко", "Оксана Василенко"),
+	("Mykola Zhuk", "Микола Жук", "Николай Жук"),
+	("Anastasia Petrenko", "Анастасія Петренко", "Анастасия Петренко"),
+	("Serhiy Marchenko", "Сергій Марченко", "Сергей Марченко"),
+	("Lesia Kharchenko", "Леся Харченко", "Леся Харченко"),
+	("Pavlo Yarema", "Павло Ярема", "Павел Ярема"),
+	("Larysa Ostapenko", "Лариса Остапенко", "Лариса Остапенко"),
+	("Maksym Dubovyi", "Максим Дубовий", "Максим Дубовой"),
+	("Viktoriia Sydorenko", "Вікторія Сидоренко", "Виктория Сидоренко"),
+	("Ihor Fedorenko", "Ігор Федоренко", "Игорь Федоренко"),
+	("Tetiana Honchar", "Тетяна Гончар", "Татьяна Гончар"),
+	("Artem Kuzmenko", "Артем Кузьменко", "Артём Кузьменко"),
+	("Daryna Lytvyn", "Дарина Литвин", "Дарина Литвин"),
+	("Vasyl Romaniuk", "Василь Романюк", "Василий Романюк"),
+	("Sofiia Danylenko", "Софія Даниленко", "София Даниленко"),
+	("Yaroslav Oliinyk", "Ярослав Олійник", "Ярослав Олейник"),
+	("Alina Pavlenko", "Аліна Павленко", "Алина Павленко"),
 )
 # (week from this week's Monday, weekday 0-4, start, service, resource or None for the team, outcome). The weeks
 # before this one are past (done, cancelled, noshow), the weeks after it are future (ok, cancelled, attention).
@@ -243,8 +248,18 @@ QUESTIONS = {  # service -> ((key, field type, required), ...)
 }
 
 
-# --- the rental demo (only with ERPNext and Webshop): three cranes with their hourly price ---------------------------
+# --- the rental demo (only with ERPNext and Webshop): three cranes with their hourly price and price tiers ------------
 
+TIER_FACTORS = (
+	("day", 8),
+	("week", 40),
+	("month", 120),
+)  # a day costs 8 hours, a week 40, a month 120 (tier prices)
+TIER_HOURS = {
+	"day": 24,
+	"week": 168,
+	"month": 720,
+}  # the conversion factor of each tier unit to the hour unit
 RENTALS = (  # key -> capacity (t), boom (m), hook height (m), hourly rate, minimum hours, units (machines)
 	("crane-25", 25, 32, 30, 3500, 1, 1),
 	("crane-50", 50, 45, 42, 6500, 2, 2),
@@ -260,43 +275,47 @@ RENTAL_TEXTS = {
 		"description": "A mobile crane with an operator's cab, rented by the hour. Tell us where it will work.",
 		"labels": ("Maximum capacity", "Boom length", "Hook height"),
 		"units": ("t", "m", "m"),
-		"unit": "unit",
+		"machine": "machine",
 		"group": "Demo rental",
 		"list": "Demo rental",
 		"schedule": "Demo working hours",
 		"site": "Rental yard",
 		"uom": "Hour",
+		"tier_uoms": {"day": "Day", "week": "Week", "month": "Month"},
 	},
 	"uk": {
 		"names": {"crane-25": "Автокран 25 т", "crane-50": "Автокран 50 т", "crane-100": "Автокран 100 т"},
 		"description": "Автокран з кабіною оператора, оренда погодинно. Вкажіть, де він працюватиме.",
 		"labels": ("Вантажопідйомність", "Довжина стріли", "Висота підйому гака"),
 		"units": ("т", "м", "м"),
-		"unit": "одиниця",
+		"machine": "машина",
 		"group": "Демо оренда",
 		"list": "Демо оренда",
 		"schedule": "Демо робочі години",
 		"site": "Майданчик оренди",
 		"uom": "Година",
+		"tier_uoms": {"day": "День", "week": "Тиждень", "month": "Місяць"},
 	},
 	"ru": {
 		"names": {"crane-25": "Автокран 25 т", "crane-50": "Автокран 50 т", "crane-100": "Автокран 100 т"},
 		"description": "Автокран с кабиной оператора, аренда почасово. Укажите, где он будет работать.",
 		"labels": ("Грузоподъёмность", "Длина стрелы", "Высота подъёма крюка"),
 		"units": ("т", "м", "м"),
-		"unit": "единица",
+		"machine": "машина",
 		"group": "Демо аренда",
 		"list": "Демо аренда",
 		"schedule": "Демо рабочие часы",
 		"site": "Площадка аренды",
 		"uom": "Час",
+		"tier_uoms": {"day": "День", "week": "Неделя", "month": "Месяц"},
 	},
 }
-RENTAL_MAX_HOURS = 72
+RENTAL_MAX_HOURS = 744  # 31 days, the longest rental there is: the week and month prices can be reached
 
 
 def rental_plan(language):
-	"""The rental demo as plain data, in the language: the cranes (names, texts, specifications, rate, minimum hours),
+	"""The rental demo as plain data, in the language: the cranes (names, texts, specifications, rate, tier prices of a day,
+	a week and a month, minimum hours),
 	their machines (the 50 t has two) and the working-hours template for the 25 t only (the others work round the clock:
 	both modes are shown). Pure."""
 	language = site_language(language)
@@ -316,9 +335,20 @@ def rental_plan(language):
 					)
 				],
 				"rate": rate,
+				"tiers": {unit: rate * factor for unit, factor in TIER_FACTORS},
 				"min_hours": minimum,
 				"max_hours": RENTAL_MAX_HOURS,
-				"units": [f"{name}, {texts['unit']} {number}" for number in range(1, units + 1)],
+				"units": [
+					{
+						"title": f"{name}, {texts['machine']} {number}",
+						"translations": {
+							code: f"{RENTAL_TEXTS[code]['names'][key]}, {RENTAL_TEXTS[code]['machine']} {number}"
+							for code in LANGUAGES
+							if code != language
+						},
+					}
+					for number in range(1, units + 1)
+				],
 				"translations": {
 					code: (RENTAL_TEXTS[code]["names"][key], RENTAL_TEXTS[code]["description"])
 					for code in LANGUAGES
@@ -344,6 +374,14 @@ def site_language(value):
 	return code if code in LANGUAGES else "en"
 
 
+def creator_language():
+	"""uk, ru or en: the language of the user who runs the demo (the language set on that user, else the language of the
+	site); English for any other language. The demo is made in this language, not in the one of System Settings."""
+	from frappe.translate import get_user_lang
+
+	return site_language(get_user_lang())
+
+
 def week_start(today):
 	"""The Monday of the week of `today`."""
 	return today - timedelta(days=today.weekday())
@@ -357,7 +395,7 @@ def _clock(text):
 def _row(index, day, clock, service, resource, outcome, name_index=None):
 	"""One demo booking as a dict (`start` is the naive wall clock of the business zone)."""
 	position = index if name_index is None else name_index
-	name = BOOKERS[position % len(BOOKERS)]
+	name = BOOKERS[position % len(BOOKERS)][0]  # English: `demo_plan` shows it in the language of the demo
 	return {
 		"start": datetime.combine(day, _clock(clock)),
 		"service": service,
@@ -453,6 +491,12 @@ def time_off(monday):
 	return (datetime.combine(first, time(0, 0)), datetime.combine(first + timedelta(days=1), time(23, 59)))
 
 
+def booker_name(english, language):
+	"""The name of a demo booker in the language (Cyrillic for uk and ru); `english` is the one `booking_rows` made."""
+	names = next(row for row in BOOKERS if row[0] == english)
+	return names[("en", "uk", "ru").index(language)]
+
+
 def demo_plan(language, today):
 	"""Everything `create_demo` writes, as plain data, in the language: the texts (with the other two languages as
 	translations), the schedules, the services with their questions, the resources, the holidays and the bookings."""
@@ -472,14 +516,23 @@ def demo_plan(language, today):
 			},
 		},
 		"resources": [
-			{"slug": slug, "title": title, "schedule": "short" if slug == "andriy-shevchenko" else "week"}
-			for slug, title in RESOURCES
+			{
+				"slug": slug,
+				"title": names[language],
+				"translations": {code: name for code, name in names.items() if code != language},
+				"schedule": "short" if slug == "andriy-shevchenko" else "week",
+				"picture": f"avatar-{slug}",
+			}
+			for slug, names in RESOURCES
 		],
 		"services": SERVICES,
+		"pictures": {key: f"service-{key}" for key in SERVICES},  # the drawn picture of each service
 		"questions": QUESTIONS,
 		"holidays": holidays(monday),
 		"time_off": time_off(monday),
-		"bookings": booking_rows(monday, today),
+		"bookings": [
+			{**row, "booker": booker_name(row["booker"], language)} for row in booking_rows(monday, today)
+		],
 	}
 
 
@@ -580,7 +633,8 @@ def item_code(prefix, key):
 
 
 def create_demo(prefix="", force=False, language=None, today=None, now=None):
-	"""Make the demo business, all or nothing. Idempotent (a second call does nothing); refuses a site that has real
+	"""Make the demo business, all or nothing, in `language` (default: the language of the user who runs it, see
+	`creator_language`). Idempotent (a second call does nothing); refuses a site that has real
 	bookings unless `force`, and a site that already has a service, a resource or a schedule with the same address
 	part or title (it never touches that record). Sends no mail. Returns `{"status": "created" | "exists" |
 	"refused", ...}`; a refusal carries a translated `message`."""
@@ -596,7 +650,7 @@ def create_demo(prefix="", force=False, language=None, today=None, now=None):
 
 	today = today or frappe.utils.getdate()
 	now = now or datetime.now(timezone.utc)
-	language = language or site_language(frappe.db.get_single_value("System Settings", "language"))
+	language = site_language(language) if language else creator_language()
 	plan = demo_plan(language, today)
 	taken = _conflicts(plan, prefix)
 	rentals = rentals_available()
@@ -638,6 +692,8 @@ def create_demo(prefix="", force=False, language=None, today=None, now=None):
 
 
 def _make_all(reg, plan, prefix, now, rplan=None):
+	from foss_booking import demo_rentals
+
 	texts = plan["texts"]
 	questions = {}
 	for key in dict.fromkeys(key for rows in QUESTIONS.values() for key, _kind, _required in rows):
@@ -682,9 +738,14 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 			"Booking Resource",
 			title=person["title"],
 			slug=prefix + person["slug"],
+			photo=demo_rentals.picture(reg, person["picture"]),
 			schedule=schedules[person["schedule"]],
 			capacity=1,
 			active=1,
+			translations=[
+				{"language": code, "field": "title", "text": text}
+				for code, text in person["translations"].items()
+			],
 			**extra,
 		)
 		people[person["slug"]] = doc.name
@@ -699,6 +760,7 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 			slug=prefix + key,
 			is_published=1,
 			color=COLOURS[key],
+			image=demo_rentals.picture(reg, plan["pictures"][key]),
 			description=description,
 			duration_minutes=minutes,
 			slot_step_minutes=step,
@@ -727,8 +789,6 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 		)
 		events[key] = doc.name
 	if rplan:
-		from foss_booking import demo_rentals
-
 		demo_rentals.make(reg, rplan, prefix, zone, currency)
 	_bookings(reg, plan, events, people, questions, zone, now)
 
@@ -875,11 +935,11 @@ def _remove(reg):
 
 def _detach_real_files(reg):
 	"""Frappe gives the demo picture the address of an existing File with the same content and attaches the first
-	unattached File with that address to the demo Item: that may be the owner's own File. Deleting the Item would delete
-	it (row and file), so every File attached to a demo Item or Website Item that is older than the demo is detached
-	first and stays as it was."""
+	unattached File with that address to the demo record: that may be the owner's own File. Deleting the record would
+	delete it (row and file), so every File attached to a demo Item, Website Item, service or resource that is older
+	than the demo is detached first and stays as it was."""
 	started = reg.get("started")
-	for doctype in ("Item", "Website Item"):
+	for doctype in ("Item", "Website Item", "Booking Offer", "Booking Resource"):
 		names = reg.get("names", {}).get(doctype)
 		if started and names:
 			frappe.db.set_value(
@@ -966,9 +1026,16 @@ def _restore(reg):
 
 
 def status():
-	"""`{"demo": bool, "bookings": number of real bookings}` for the Desk buttons."""
+	"""`{"demo": bool, "bookings": number of real bookings, "language", "language_name"}` for the Desk buttons: the language
+	is the one a demo made now would have."""
 	_check_manager()
-	return {"demo": bool(registry()), "bookings": real_bookings()}
+	language = creator_language()
+	return {
+		"demo": bool(registry()),
+		"bookings": real_bookings(),
+		"language": language,
+		"language_name": LANGUAGE_NAMES[language],
+	}
 
 
 def _flag(value):

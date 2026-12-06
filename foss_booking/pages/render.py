@@ -27,7 +27,7 @@ from frappe.website.page_renderers.base_template_page import BaseTemplatePage
 from jinja2 import Environment, FileSystemLoader
 from werkzeug.wrappers import Response
 
-from foss_booking.engine.tz import UTC, load_zone
+from foss_booking.engine.tz import UTC
 from foss_booking.notify import content, wording
 from foss_booking.pages import logic, service
 from foss_booking.pages.service import PublicError
@@ -69,11 +69,6 @@ def js_strings():
 		"v_slot": _("Choose a time first."),
 		"v_consent": _("Please agree to the terms to continue."),
 		"v_errors": _("Please correct the marked fields."),
-		"send_request": _("Send request"),
-		"rental_free": _("The machine is free at this time."),
-		"rental_busy": _("The machine is not free at this time. Please choose another time."),
-		"rental_free_any": _("A machine is free at this time."),
-		"rental_busy_any": _("No machine is free at this time. Please choose another time."),
 	}
 
 
@@ -181,6 +176,7 @@ def _service_context(event, lang, embed, params, values=None, error="", errors=N
 		"s": {
 			"title": service.translated("Booking Offer", event.name, "title", lang),
 			"description": service.translated("Booking Offer", event.name, "description", lang),
+			"image": service.offer_picture(event),
 			"duration": logic.duration_text(event.duration_minutes, lang),
 			"price": logic.price_text(event.price, event.currency),
 			"action": path,
@@ -214,62 +210,6 @@ def _service_context(event, lang, embed, params, values=None, error="", errors=N
 	}, path
 
 
-def _rental_context(event, lang, embed, params, values=None, error="", errors=None, result=None):
-	"""The context of a rental page: the product, the rate, the form for the interval (checked again here when it was
-	sent with `Check`), and the details form. Same shape as `_service_context`."""
-	s = service.settings()
-	resources = service.resources(event, lang)
-	choose = event.assignment == "Customer chooses" and len(resources) > 1
-	chosen = (
-		logic.resource_param(params)
-		if logic.resource_param(params) in [x["slug"] for x in resources]
-		else None
-	)
-	if choose and not chosen:
-		chosen = resources[0]["slug"]
-	path = f"/{service.route()}/{'embed/' if embed else ''}{event.name}"
-	check = (
-		service.rental_check(event, params, lang)
-		if not result
-		else {"values": {}, "error": "", "lines": [], "free": None}
-	)
-	desc_head, desc_rest = logic.split_text(
-		service.translated("Booking Offer", event.name, "description", lang)
-	)
-	return {
-		"result": result,
-		"s": {
-			"slug": event.name,
-			"title": service.translated("Booking Offer", event.name, "title", lang),
-			"description": service.translated("Booking Offer", event.name, "description", lang),
-			"from_text": service.rental_from_text(event, lang),
-			"action": path,
-			"zone_text": wording.zone_label(load_zone(s.business_time_zone), datetime.now(UTC)),
-			"rental": {
-				**check,
-				"fields": check["values"],
-				"times": logic.time_options(event.slot_step_minutes),
-			},
-			"choose_resource": choose,
-			"resources": resources,
-			"resource": chosen or "",
-			"desc_head": desc_head,
-			"desc_rest": desc_rest,
-			"errors": errors or {},
-			"questions": service.questions(event, lang),
-			"consent": service.consent(lang),
-			"form": values or {},
-			"filter_state": {"lang": lang},
-			"post_state": {
-				"slug": event.name,
-				"lang": lang,
-				"ts": service.form_stamp(event.name),
-			},
-		},
-		"page": {"error": error},
-	}, path
-
-
 def route_list(params, lang, embed=False):
 	"""The list of services. The framed variant (`/<route>/embed`) is never indexed, and every link inside it stays
 	in the frame: it points to `/<route>/embed/<slug>` and opens in the frame itself."""
@@ -297,20 +237,6 @@ def route_list(params, lang, embed=False):
 
 def _done_view(event, lang, kind, epoch, number, params):
 	"""The result page of a redirect after the form POST: the summary without a token, from the signed address."""
-	if (
-		event.booking_mode == "Rental"
-	):  # a rental shows its real interval (the address is signed, so this is safe)
-		name = frappe.db.get_value("Booking", {"public_id": number}, "name")
-		if name:
-			view = service.booking_view(frappe.get_doc("Booking", name), lang)
-			return {
-				**view,
-				"token": None,
-				"hold": kind == "hold",
-				"waiting": kind == "waiting",
-				"confirmed": kind == "ok",
-				"sent": kind == "ok",
-			}
 	s = service.settings()
 	business = s.business_time_zone
 	zone = logic.visitor_zone(params.get("tz"), business)
@@ -373,8 +299,7 @@ def route_service(slug, params, lang, embed, post):
 		checked = logic.check_done(service.secret(), params.get("done"), slug)
 		if checked:
 			result = _done_view(event, lang, *checked[:2], checked[2], params)
-	rental = event.booking_mode == "Rental"
-	context, path = (_rental_context if rental else _service_context)(
+	context, path = _service_context(
 		event,
 		lang,
 		embed,
@@ -397,7 +322,7 @@ def route_service(slug, params, lang, embed, post):
 		path=path,
 	)
 	page = Page(
-		"booking/rental.html" if rental else "booking/service.html",
+		"booking/service.html",
 		status=status,
 		kind=logic.TOKEN if result and not embed else kind,
 		indexable=index,
@@ -422,11 +347,16 @@ def route_confirm(params, lang, post):
 			if err.status == 429:
 				raise
 			if err.code == "slot_taken":
+				slug = err.extra["slug"]
+				if frappe.db.get_value("Booking Offer", slug, "booking_mode") == "Rental":
+					return _error_page(
+						lang, err.status, err.message
+					)  # a rental has no page: back to the list
 				return _error_page(
 					lang,
 					err.status,
 					err.message,
-					back=f"/{service.route()}/{err.extra['slug']}?lang={lang}",
+					back=f"/{service.route()}/{slug}?lang={lang}",
 					label=_("Choose another time"),
 				)
 			raise

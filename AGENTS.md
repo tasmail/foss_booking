@@ -10,7 +10,7 @@ Target state, implemented by PR1-PR6 of the redo plan (PR7 demo, PR8 `qa_verify`
 the paragraphs of "Scope and status" below describe the code of `main` as it is today. Where the two conflict, the target rule governs new
 work and the PR that implements it removes the old paragraph. Nothing below may be read as already built.
 
-- **One product set.** Booking pages (list, offer, rental, confirm, manage, my-bookings, my-data, error) are ordinary website pages on the
+- **One product set.** Booking pages (list, offer, confirm, manage, my-bookings, my-data, error) are ordinary website pages on the
   site shell: the renderer builds on Frappe `BaseTemplatePage`, renders the page body as a fragment and places it into
   `templates/booking_shell.html`, the one child of `templates/web.html`, so the header, footer, menu and
   theme come from Website Settings and `website_kit`. The app renders no header, footer, tokens, fonts or CSP of its own and has no style
@@ -33,15 +33,20 @@ Full list of the confirmed rules: `docs/booking/plan.md`, section 0c, of `tasmai
 `AGENTS.md` ("Cross-app work": assembled-site visual gate, plan against code, documents after owner acceptance, demo rule) apply to every PR
 that changes a public page, a mail, a print form or the widget. Here the assembled site has frappe, erpnext, webshop, builder, website_kit
 and foss_booking, and the demo is `foss_booking/demo.py` and `demo_rentals.py`: they write no brand, footer, contact or language field and
-create content in the site language, with a picture for each item.
+create content in the language of the creating user (else the site language), with a picture for each item.
 
 ## Scope and status
 
 Everything in the paragraphs below describes the code of `main` today, including its own design tokens, mail layout, headers and
 kit integration, which the target architecture above replaces.
 
-Hourly rental: `foss_booking/rental/` (pricing, rates), the public rental page of `/<route>` (kept: the plan does not remove it; it
-also serves the embed) and `demo_rentals.py`. An approved request makes no Sales Order of its own any more (PR5).
+Hourly rental: `foss_booking/rental/` (pricing, rates) and `demo_rentals.py`. An approved request makes no Sales Order of its own any more
+(PR5). The entry to a rental is always a PRODUCT (owner decision, FB-6): a rental is requested only on the Webshop product page (period
+picker, cart, request). A Booking Offer in Rental mode is the rules record behind that product: it is not on the public list `/<route>`
+or the embed list, and it has no public page (`/<route>/<slug>`), no embed page (`/<route>/embed/<slug>`), no slot picker and no booking
+form; these answer the neutral 404 (`pages.service.get_event` refuses a rental; no redirect to the product page), and its `route` field is
+empty. The pages of an existing rental Booking (manage, cancel, confirm, the token links of the mails) still work; the "Book again" button
+is for appointments only. `pages.service.rental_interval` stays: the product picker (`shop.py`) uses it.
 
 Shop rental (PR6): `shop.py` (rules in `shop_logic.py`), `public/js/rental_picker.js` and the Webshop template overrides
 `templates/includes/cart/cart_items.html` and `place_order.html`: they include Webshop's own template and add only the period row of a
@@ -58,6 +63,71 @@ Cart", which `orders.py` leaves to `shop.py`); its rental line holds the period 
 Sales Order submit of `orders.py` confirms; "Set as Lost" or the customer's cancel from the mail's manage link releases. The customer may
 not move a request's Booking, and may not cancel or move one that a Sales Order took (contact the business). After the decision deadline
 the customer is told the request expired, but `/quotations/<name>` shows it open until ERPNext's job marks it Expired after `valid_till`.
+
+The picker is a date-time component (FB-4), not native fields: each end of the period is a date button that opens a month calendar
+(range: the end calendar knows the chosen start) and a time list. Days the product cannot be rented on are grey and not selectable; the
+times are those of the working hours on the slot step; the minimum (and maximum) rental is written under the title. The days come from
+the guest-readable GET `foss_booking.pages.api.rental_days(item_code, month, start)`: UTC instants by business-zone date, the zone name,
+no personal data, counted per client address (`LIMITS["days"]`) and cached like `slots` (dropped by any change of a Booking of the
+offer). It is built on the engine that checks the period: `engine/rental_days.py` (pure; tests compare it with `rental.free_units` and
+`rental.check_interval` on random cases) and `rental/days.py` (the answer); booking semantics are unchanged and the final word stays
+with `shop.quote` and `shop.add_to_cart`. The four fields `start_date`, `start_time`, `end_date`, `end_time` are hidden inputs holding
+the wall clock of the business zone. Times are shown in the business zone; only when the browser's clock differs a thin line (`Time in Kyiv`, `Час за
+Києвом` in Ukrainian: the place only, no offset) lets the visitor switch the display to the browser's time. The script (`public/js/rental_picker.js`) has
+node tests (`tests/js`, run by `tests/test_picker_js.py`; the DOM ones need `JSDOM_PATH`, CI installs jsdom).
+
+Price tiers (FB-5, owner decision of 05.12: hour, day, week, month; prices without VAT):
+
+- Where they live: ERPNext-native, several Item Prices of the SAME Item, price list and currency, one per UOM. The UOM must be in the
+  Item's UOM table (ERPNext refuses an Item Price whose UOM is not there) with its length in hours as the conversion factor to the
+  hour unit: a day 24, a week 168, a month 720 (30 days). A price row is a tier by that factor (`pricing.unit_hours`), never by the
+  name of the unit, so "День", "Day" or any other word works; ERPNext has Day and Week but no Month, the owner makes one. The hourly
+  price is the first row that is not a tier (the one row of a site without tiers is that row, whatever its UOM: nothing changes).
+  The Offer's `price` stays the last fallback and has no tiers. A tier needs the hourly row (the cart line is priced by it).
+- The rule (`pricing.tier_quote`, pure): the billable hours (rounded up, at least the minimum hours) are priced as the cheapest
+  combination of whole units counted from the start: months of 720 h, weeks of 168 h, days of 24 h, hours. At each level the part
+  left is billed as the smaller units or as one more whole unit of that level, whichever is cheaper (a tie takes the whole unit);
+  a level may be skipped; so the total is never above hours x the hourly rate, and it equals the hourly total when there is no tier.
+  A day is 24 hours of elapsed time: a calendar day over a clock change is 23 or 25 h and is priced as such. A missing tier is
+  skipped. The total is exact (`Decimal`) and is rounded once, at the line.
+- The line (`orders.tier_line`, called by `shop.before_validate` for the cart and `orders.before_validate` for Desk documents, rental
+  Offers only): the quantity stays the billable hours (all the checks of PR5 and PR6 keep working) and the list rate and the rate become the
+  effective rate, tier total / hours rounded to the decimals of the `rate` field (`rates.field_places`: 2 unless the site sets a
+  currency precision), so quantity x rate is the tier total. Taxes are ERPNext's, on the net amounts. A line that is not
+  list-priced (a rate typed by hand, or taken over from a quotation line, so a Sales Order made from an approved request keeps
+  the quoted price), a document in another currency than its price list, an Item without tier prices and a period the tiers do
+  not make cheaper are left to ERPNext, exactly as before. The Booking snapshot (`rates.price`) stores the same effective rate,
+  so the notice to the owner shows the same total. Maximum deviation of the line from the tier total: hours x half of the last
+  decimal of the rate, e.g. 0.84 for a week and 3.6 for a month at 2 decimals; whole-unit periods of the demo prices are off by a
+  few cents; it is exact to the cent for every period up to 744 h with 6 decimals. The quote shows the amount the line will hold,
+  so quote, cart, order and notice always agree.
+- A Pricing Rule on a rental line works on the tier price: Webshop clears the cart line and ERPNext fetches the hourly list rate
+  and the rule again (rate = hourly price less the rule), then `tier_line` runs. A line carrying a rule (`pricing_rules` set) is
+  list-priced when its rate is what the rule makes of its list rate (`shop_logic.shop_rate`: margin first, then the discount; to the
+  rate's decimals); the tier rate then becomes the list rate and the rate is the rule applied to it, which is what ERPNext
+  computes on validate (it prices a ruled line from its list rate: no discount twice). A rate typed by hand is never taken for a
+  rule's, also not when ERPNext has turned a rate above the list rate into an amount margin: only a line that carries a rule
+  counts. `tests/erpnext_fake.py` transcribes the order of work of Webshop and ERPNext the unit tests run against; the integration
+  scenario `km` runs the same on a site (cart, request, Sales Order, Desk Quotation).
+- The quote (`shop.quote`, the existing endpoint) writes `Billed: 1 week + 2 days + 3 h = total` when the tiers make the period
+  cheaper (units spelled in English, short in uk and ru), else the old `N h at R per hour` line; the picker script shows lines as
+  text and is unchanged.
+- The tiers block (`shop_logic.price_tiers_html`, cards PER 1 DAY / WEEK / MONTH from the Item Prices that exist, in the shop's money
+  format, list prices) stands in FRONT of the picker form, never inside it, so the contract of `qa_verify` `booking_shell.product`
+  holds (no money in the picker outside `[data-fb-quote]`); it does not use the class `product-price` (the shop's own price block
+  stays on the page once). Webshop's `get_price` takes the first Item Price of the list in the order of the DocType (`modified`
+  ascending), so the hourly row must be the oldest edited: the `on_update` of an Item Price (`rates.hourly_first`, for an Item with
+  an Offer) moves the day, week and month rows of the list that are not newer than the saved hourly row to just after it (their
+  `modified` only: no event, no new editor), so the product page, the list, the wishlist and the variant selector keep showing the
+  hourly price after it is edited in the Desk.
+- The demo gives each crane a day, week and month price (8, 40 and 120 hours of the hourly rate) in the units of the demo language
+  (День, Тиждень, Місяць; Day, Week, Month), made and removed with the demo registry; its longest rental is 744 h.
+
+Pictures (FB-3): `Booking Offer.image` (Attach Image) is shown on the list of services and on the service page, else the image of the linked
+Item; `Booking Resource.photo` is the avatar in the resource choice (radio cards when any resource has a photo, else the select) and in the
+booking summary. Only a PUBLIC file (`/files/...`) is ever shown (`pages.logic.public_image`); the alt text is the translated title. A rental
+Offer has no public page, so its image is for the Desk and the Item only. The demo attaches drawn illustrations (`public/images/demo`, SVG
+source and the PNG that is attached) as registered public Files; `_detach_real_files` also covers Booking Offer and Booking Resource.
 
 Payment (K3): online only after approval. Webshop shows "Pay" only while its checkout is on; on a waiting request (a Quotation) it is
 hidden (`shop.order_page`). Checkout may be switched on ONLY with a Payment Gateway Account of an enabled gateway (without one
@@ -99,7 +169,7 @@ Open facts for M5 (not verifiable on the dev bench): (1) read the response heade
 
 Cost of the slot picker: a month of slots is cached for 20 seconds per (service, resource, version, month range of the visitor's zone) and the version moves on any change of a Booking, so the cache is bounded by the zones and months a client can name and is dropped by a booking; the picker is also limited to 300 requests per client address in 10 minutes. Measured on the dev bench (50 resources, round robin, 90 days): the whole horizon 0.46 s, one month 0.4 to 0.6 s cold and 0.05 s from the cache.
 
-Demo data (M5). `foss_booking/demo.py`: `demo_plan` is pure (the same plan for the same week and language, unit-tested: no overlaps, only working hours, no test strings); `create_demo` and `remove_demo` need a site, are guarded to a System Manager or a Booking Manager, are idempotent, queue no mail (`frappe.flags.foss_booking_no_mail`, honoured by `notify.send.notify`), refuse a site with real bookings unless forced, keep a registry in the global defaults and delete by it. The demo writes no look of the site (no business name, colour, footer, contact address, consent, language, time zone or offered languages); the one setting it fills is an EMPTY `rental_price_list`, put back on removal (a registry of an earlier version is still put back in full). It writes in the System Settings language. With Webshop (`demo_rentals.py`) the three cranes get a picture (`public/images/demo/crane-*.png`, drawn from the SVG next to it; Webshop refuses an SVG product image) as a registered public File, and count in the site-language time unit ("Година", "Час", "Hour"): a missing one is made with 1 = 1 Hour, registered and removed again unless a real record uses it. Without Webshop the answer says the rental products were not created. The Desk buttons "Create demo data" and "Remove demo data" are in Booking Settings (group "Demo data"); the integration scenarios are `da` and `dr` (whole-database scan).
+Demo data (M5). `foss_booking/demo.py`: `demo_plan` is pure (the same plan for the same week and language, unit-tested: no overlaps, only working hours, no test strings); `create_demo` and `remove_demo` need a site, are guarded to a System Manager or a Booking Manager, are idempotent, queue no mail (`frappe.flags.foss_booking_no_mail`, honoured by `notify.send.notify`), refuse a site with real bookings unless forced, keep a registry in the global defaults and delete by it. The demo writes no look of the site (no business name, colour, footer, contact address, consent, language, time zone or offered languages); the one setting it fills is an EMPTY `rental_price_list`, put back on removal (a registry of an earlier version is still put back in full). The demo language is the language of the user who creates it (the user's own setting, else the site language), not System Settings. With Webshop (`demo_rentals.py`) the three cranes get a picture (`public/images/demo/crane-*.png`, drawn from the SVG next to it; Webshop refuses an SVG product image) as a registered public File, and count in the site-language time unit ("Година", "Час", "Hour"): a missing one is made with 1 = 1 Hour, registered and removed again unless a real record uses it. Without Webshop the answer says the rental products were not created. The Desk buttons "Create demo data" and "Remove demo data" are in Booking Settings (group "Demo data"); the integration scenarios are `da` and `dr` (whole-database scan).
 
 Dev bench notes of M4. Run `bench --site <site> clear-cache` BEFORE `install-app foss_booking` (and before `migrate` after changing a DocType file): with a warm module cache `install-app` has synced zero DocTypes (seen on the dev bench). The CSS and JS are served from `/assets/foss_booking/`: a dev bench needs the link `sites/assets/foss_booking` to `apps/foss_booking/foss_booking/public` (`bench build --app foss_booking` makes it; Press does on a release). `uninstall-app` leaves the roles `Booking Manager` and `Booking Resource` on the site (Frappe does not remove roles): delete them by hand when a throw-away site is reset. The integration scenarios `pa` to `pj` start their own `bench serve` on port 8017 of the container and need nothing else. The browser walk (Chromium, three languages, phone and desktop) is run by hand; its screenshots are not part of the repository.
 

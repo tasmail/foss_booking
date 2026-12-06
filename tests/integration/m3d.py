@@ -151,8 +151,8 @@ def scenario_zm():
 		new_york = slot.astimezone(ZoneInfo("America/New_York"))
 		R.check(
 			"zm the summary shows the booker's zone AND the business zone with the right wall times",
-			f"{new_york:%H:%M} (New York, UTC" in html
-			and f"{slot.astimezone(ZoneInfo(KYIV)):%H:%M} (Kyiv, UTC+" in html
+			f"{new_york:%H:%M} (Нью-Йорк, UTC" in html
+			and f"{slot.astimezone(ZoneInfo(KYIV)):%H:%M} (Київ, UTC+" in html
 			and "Час у нашому поясі" in html,
 		)
 		R.check(
@@ -1063,8 +1063,8 @@ def scenario_zp():
 			"Підтвердження запису" in body
 			and "ZZ r5" in body
 			and "Main street 1" in body
-			and "28 березня 2027, 00:30 (Kyiv, UTC+2)" in body
-			and "27 березня 2027, 18:30 (New York, UTC-4)" in body
+			and "28 березня 2027, 00:30 (Київ, UTC+2)" in body
+			and "27 березня 2027, 18:30 (Нью-Йорк, UTC-4)" in body
 			and secret not in body
 			and "token" not in body.lower()
 			and "ZZ staff only note" not in body

@@ -36,6 +36,7 @@ from foss_booking.booking_core.loader import load_context
 from foss_booking.engine import rental
 from foss_booking.engine.tokens import issue_token
 from foss_booking.engine.tz import UTC, load_zone
+from foss_booking.rental import pricing, rates
 from foss_booking.rules import LANGUAGES
 from foss_booking.utils import rule_errors
 
@@ -97,7 +98,7 @@ def _period(row):
 
 
 def _interval(offer, params):
-	"""The aware `(start, end)` of the four picker fields, by the rules of the public rental page (step grid, the
+	"""The aware `(start, end)` of the four picker fields, by the rules of the rental period (step grid, the
 	clocks, the past, the horizon, the longest rental); a refusal is a translated validation message."""
 	from foss_booking.pages import service
 
@@ -217,22 +218,18 @@ def product_page(context):
 	if "data-fb-rental-picker" in own:
 		return  # the hook ran twice on this document
 	from foss_booking.notify import wording
-	from foss_booking.pages import logic as page_logic
 
-	words = {
-		# the offset only: the zone's city is an English word (`wording.zone_label` gives "Kyiv, UTC+2")
-		"help": _("Times are local ({0}). Choose the start and the end.").format(
-			wording.zone_label(_business_zone(), datetime.now(UTC)).rsplit(", ", 1)[-1]
-		),
-		"start": _("Start"),
-		"end": _("End"),
-		"date": _("Date"),
-		"time": _("Time"),
-		"button": _("Add the period to the cart"),
-		"failed": _("Something went wrong. Please try again."),
-	}
-	picker = rules.picker_html(doc.item_code, page_logic.time_options(offer.slot_step_minutes), words)
-	doc.web_long_description = picker + (own if strip_html(own).strip() else (doc.get("description") or ""))
+	lang = frappe.local.lang if frappe.local.lang in LANGUAGES else "en"
+	maximum = offer.rental_max_hours or 0
+	# the thin line of the zone names the place only: no offset, and no English city on uk and ru
+	place = wording.zone_place(_business_zone(), datetime.now(UTC), lang, after=True)
+	words = rules.picker_words(_, lang, offer.rental_min_hours or 1, maximum, place)
+	config = {"lang": lang, "zone": _settings().business_time_zone, "max_hours": maximum}
+	picker = rules.picker_html(doc.item_code, config, words, _tier_cards(doc.item_code))
+	# Webshop prints `_(web_long_description)`: with the picker in front, that string would match no Translation, so the
+	# text is translated here (the same lookup, in the language of the request) and the picker is put in front of it
+	text = own if strip_html(own).strip() else (doc.get("description") or "")
+	doc.web_long_description = picker + (_(text) if text else "")
 
 
 HIDE_PAY = "<style>#pay-for-order{display:none !important}</style>"
@@ -263,20 +260,61 @@ def clear_product_pages(doc=None, method=None):
 	clear_website_cache()
 
 
-def _shop_price(item_code, hours):
-	"""`(rate, currency)` of one unit of the Item at `hours` units for this visitor, or None when the shop shows no
-	price. The rate is what the cart line will get: ERPNext's `get_item_details` for a cart Quotation (the visitor's
-	price list, the pricing rules of a Quotation), the same function that prices the line when the cart is saved."""
-	shop = frappe.get_cached_doc("Webshop Settings")
+def _visitor_prices(shop):
+	"""`(price list, its currency, party)` of this visitor: the shop's list for a guest, else the customer's (Webshop's
+	own rule). `None` for the list and the currency when there is none."""
 	guest = frappe.session.user == "Guest"
-	if not shop.show_price or (guest and shop.hide_price_for_guest):
+	cart = _webshop_cart()
+	party = None if guest else cart.get_party()
+	price_list = shop.price_list if guest else cart._set_price_list(shop, None)
+	return (
+		price_list,
+		(frappe.db.get_value("Price List", price_list, "currency") if price_list else None),
+		party,
+	)
+
+
+def _shop_shows_price(shop):
+	return shop.show_price and not (frappe.session.user == "Guest" and shop.hide_price_for_guest)
+
+
+def _tier_cards(item_code):
+	"""`(name, price)` of the day, week and month price of the Item in the visitor's list, in the shop's price format,
+	for the tiers the Item has: the cards of the product page. Empty when the shop shows no price or on any failure
+	(the page of the product is never broken by them). The list prices: pricing rules do not apply to a card."""
+	try:
+		shop = frappe.get_cached_doc("Webshop Settings")
+		if not _shop_shows_price(shop):
+			return ()
+		price_list = _visitor_prices(shop)[0]
+		found = price_list and rates.item_rates(item_code, price_list)
+		names = rules.tier_words(_)
+		return tuple(
+			(names[unit], fmt_money(found.rates[unit], currency=found.currency))
+			for unit in rules.TIER_UNITS
+			if found and unit in found.rates
+		)
+	except Exception:  # noqa: BLE001 - the tiers are an addition: the product page must stay
+		frappe.log_error(
+			title="Booking: price tiers of the product page failed", message=frappe.get_traceback()
+		)
+		return ()
+
+
+def _shop_price(item_code, hours):
+	"""`(rate, currency, price list, list rate, adjust)` of one unit of the Item at `hours` units for this visitor, or None
+	when the shop shows no price. The rate is what the cart line will get: ERPNext's `get_item_details` for a cart
+	Quotation (the visitor's price list, the pricing rules of a Quotation), the same function that prices the line when
+	the cart is saved. `list rate` is the hourly price of the list and `adjust(rate)` what the rules make of any rate
+	(a tier rate is priced by the same margin and discount)."""
+	shop = frappe.get_cached_doc("Webshop Settings")
+	if not _shop_shows_price(shop):
 		return None
 	from erpnext.stock.get_item_details import get_item_details
 
 	cart = _webshop_cart()
-	party = None if guest else cart.get_party()
-	price_list = shop.price_list if guest else cart._set_price_list(shop, None)
-	currency = frappe.db.get_value("Price List", price_list, "currency") if price_list else None
+	guest = frappe.session.user == "Guest"
+	price_list, currency, party = _visitor_prices(shop)
 	if not currency:
 		return None
 	args = {
@@ -298,21 +336,46 @@ def _shop_price(item_code, hours):
 	}
 	with _as_system(cart):
 		found = get_item_details(args)
-	price = flt(found.get("price_list_rate"))
-	margin = flt(found.get("margin_rate_or_amount"))
-	if margin:  # a margin rule raises the list rate first, as on the line
-		price += price * margin / 100 if found.get("margin_type") == "Percentage" else margin
-	if flt(found.get("discount_percentage")):  # as ERPNext prices the line: a percentage, else an amount
-		rate = price * (1 - flt(found.get("discount_percentage")) / 100)
-	else:
-		rate = price - flt(found.get("discount_amount"))
-	return (rate, currency) if rate and rate > 0 else None
+	list_rate = flt(found.get("price_list_rate"))
+
+	def adjust(base):
+		return rules.shop_rate(
+			base,
+			flt(found.get("margin_rate_or_amount")),
+			found.get("margin_type"),
+			flt(found.get("discount_percentage")),
+			flt(found.get("discount_amount")),
+		)
+
+	rate = adjust(list_rate)
+	return (rate, currency, price_list, list_rate, adjust) if rate and rate > 0 else None
+
+
+def _billed_line(item_code, hours, lang, rate, currency, price_list, list_rate, adjust):
+	"""The line of the quote that says what is billed. Without a day, week or month price that makes the period cheaper:
+	`N h at R per hour = total`, as before. With one: the units (`1 week + 2 days + 3 h`) and the total, which is what the
+	cart line will say: its quantity (the hours) x its rate, the effective hourly rate of the tier total (the line's
+	rate and amount are rounded to the site's precision as ERPNext rounds them, so the total can differ from the sum
+	of the tier prices by at most hours x half of the last decimal of the rate)."""
+	result = rates.tiered(item_code, hours, price_list, list_rate)
+	if not (result and result.cheaper):
+		return _("Billed: {0} h at {1} per hour = {2}").format(
+			hours, fmt_money(rate, currency=currency), fmt_money(rate * hours, currency=currency)
+		)
+	line_rate = flt(
+		adjust(float(pricing.effective_rate(result.total, hours, rates.field_places("rate", currency)))),
+		rates.field_places("rate", currency),
+	)
+	total = flt(line_rate * hours, rates.field_places("amount", currency))
+	return _("Billed: {0} = {1}").format(
+		rules.breakdown_text(result.parts, lang), fmt_money(total, currency=currency)
+	)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def quote(item_code, start_date=None, start_time=None, end_date=None, end_time=None):
 	"""What a period of a rental product would be: `{"lines", "free"}` (the time, the billed hours at the shop's price,
-	whether a unit is free). Reads only; counted per client address like the quote of the public rental page."""
+	whether a unit is free). Reads only; counted per client address."""
 	from foss_booking.pages import logic as page_logic
 	from foss_booking.pages import service
 
@@ -332,11 +395,7 @@ def quote(item_code, start_date=None, start_time=None, end_date=None, end_time=N
 	lines = [_("Rental time: {0}").format(page_logic.duration_text(found["minutes"], lang))]
 	price = _shop_price(item_code, hours)
 	if price:
-		lines.append(
-			_("Billed: {0} h at {1} per hour = {2}").format(
-				hours, fmt_money(price[0], currency=price[1]), fmt_money(price[0] * hours, currency=price[1])
-			)
-		)
+		lines.append(_billed_line(item_code, hours, lang, *price))
 	lines.append(
 		_("A started hour is billed as a whole hour. The minimum is {0} h.").format(
 			offer.rental_min_hours or 1
@@ -489,6 +548,8 @@ def before_validate(doc, method=None):
 		# a line without a period (grid, list, wishlist): "choose the period on the product page"
 		_start, _end, minutes = orders._period(doc, row, offer)
 		row.is_bookable, row.qty = 1, orders._quantity(offer, minutes)
+		if offer.booking_mode == "Rental":
+			orders.tier_line(doc, row, row.qty)
 
 
 def before_save(doc, method=None):

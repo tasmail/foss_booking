@@ -8,7 +8,7 @@ import hmac
 import re
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from foss_booking.engine.tz import UTC, first_instant, load_zone
 from foss_booking.notify.wording import STRINGS, zone_label
@@ -308,6 +308,27 @@ def safe_url(url):
 	return url if parts.scheme in ("http", "https") and parts.netloc else ""
 
 
+_PUBLIC_FILE = re.compile(r"/files/[^\x00-\x1f\x7f<>\"'\\?#]{1,250}")
+
+
+def public_image(url):
+	"""The address of a PUBLIC file of the site (`/files/...`) made safe for an `src` attribute, else an empty string.
+	A private file (`/private/files/...`), an outside address, a script address and a path with a `..` segment (also
+	encoded) are refused, a name that only contains two dots (`photo..1.png`) is not: a guest could not open a private
+	file anyway, and a page must not point a visitor to another site."""
+	url = str(url or "").strip()
+	if not _PUBLIC_FILE.fullmatch(url) or ".." in url.split("/") or "%2e" in url.lower() or "//" in url:
+		return ""
+	return quote(url, safe="/%-_.~")
+
+
+def picture(own, fallback):
+	"""The picture of a service or a resource: its own, else the one `fallback()` gives (the linked Item's, read only
+	when the own one is missing), else none. A value that is not a public file counts as empty, so a bad own picture
+	falls back to the Item's."""
+	return public_image(own) or public_image(fallback())
+
+
 # --- response headers ----------------------------------------------------------------------------------------------
 
 PAGE, TOKEN, EMBED, SCRIPT, DATA = "page", "token", "embed", "script", "data"
@@ -510,12 +531,6 @@ def parse_rental_times(params):
 			return None
 		found.append(datetime.combine(moment, datetime.strptime(clock, "%H:%M").time()))
 	return found[0], found[1]
-
-
-def time_options(step_minutes):
-	"""The times of a day on the step grid (`HH:MM`), for the time selects: a start or an end can only be on the grid."""
-	step = max(5, int(step_minutes or 60))
-	return [f"{minute // 60:02d}:{minute % 60:02d}" for minute in range(0, 1440, step)]
 
 
 def rental_values(params):

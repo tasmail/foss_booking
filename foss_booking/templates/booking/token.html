@@ -57,7 +57,7 @@
 		{% if view.can_calendar %}<form method="post" action="{{ route }}/manage">{{ hidden(state) }}<button class="fb-btn" type="submit" name="do" value="ics">{{ _("Add to calendar") }}</button></form>{% endif %}
 		<button class="fb-btn fb-print" type="button" data-fb-print>{{ _("Print") }}</button>
 	</div>
-	{% if view.status in ("Cancelled", "Expired") %}
+	{% if view.status in ("Cancelled", "Expired") and not view.rental %}
 	<p><a class="fb-btn fb-primary" href="{{ route }}/{{ view.slug }}?lang={{ lang }}">{{ _("Book again") }}</a></p>
 	{% endif %}
 	<details class="fb-data">

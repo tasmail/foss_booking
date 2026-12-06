@@ -151,7 +151,8 @@ def _fallbacks(css):
 
 
 def _resolve(value, palette):
-	found = re.fullmatch(r"var\(--fb-([a-z-]+)\)", value.strip())
+	# `var(--fb-x)`, or `var(--wk-y, var(--fb-x))`: a kit token with the own colour as the fallback (no kit: the own colour)
+	found = re.fullmatch(r"var\((?:--wk-[a-z-]+,\s*var\()?--fb-([a-z-]+)\)+", value.strip())
 	return palette[found.group(1).replace("-", "_")] if found else None
 
 
@@ -411,7 +412,9 @@ def test_every_rule_of_the_booking_stylesheet_is_scoped_under_the_booking_root()
 	outside = [
 		sel
 		for sel in _selectors(css)
-		if not sel.startswith((".fb-shell", ".fb-js .fb-shell ", "html:not(.fb-js) .fb-shell "))
+		if not sel.startswith(
+			(".fb-shell", ".fb-js .fb-shell ", "html:not(.fb-js) .fb-shell ", ".fb-rental-picker ")
+		)
 	]
 	assert not outside, outside  # an unscoped rule restyles the whole site page (prototype P2)
 	assert "prefers-color-scheme" not in css and "data-theme" not in css  # the site decides light or dark
@@ -440,7 +443,7 @@ def test_the_script_works_inside_its_root_and_sends_the_session_token():
 	assert (
 		script.count("document.querySelector") == 1 and "getElementById" not in script
 	)  # all else inside the root
-	assert '"X-Frappe-CSRF-Token"' in script and script.count("headers: headers()") == 3
+	assert '"X-Frappe-CSRF-Token"' in script and script.count("headers: headers()") == 2
 	assert 'field.name = "csrf_token"' in script and script.count("csrfFields();") >= 3
 
 

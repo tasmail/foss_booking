@@ -21,10 +21,12 @@ from frappe import _
 from frappe.utils import flt, format_datetime, get_datetime, get_system_timezone, getdate
 
 from foss_booking import orders_logic as rules
+from foss_booking import shop_logic
 from foss_booking.booking_core import hold, logic
 from foss_booking.booking_core import service as core
 from foss_booking.booking_core.errors import BookingError, SlotTaken
 from foss_booking.engine.tz import first_instant, load_zone
+from foss_booking.rental import pricing, rates
 from foss_booking.rental.pricing import billable_hours
 from foss_booking.utils import rule_errors
 
@@ -159,6 +161,51 @@ def _offer(offers, row):
 	return frappe.get_cached_doc("Booking Offer", offers[row.item_code]["offer"])
 
 
+def _ruled_rate(row, list_rate):
+	"""What the pricing rules of the line (its margin, then its discount) make of `list_rate`, as the cart prices it
+	(`shop_logic.shop_rate`); None when no rule was applied to the line."""
+	if not rules.has_rules(row.get("pricing_rules")):
+		return None
+	return shop_logic.shop_rate(
+		flt(list_rate),
+		flt(row.get("margin_rate_or_amount")),
+		row.get("margin_type"),
+		flt(row.get("discount_percentage")),
+		flt(row.get("discount_amount")),
+	)
+
+
+def tier_line(doc, row, hours):
+	"""Price tiers (FB-5): a rental line whose Item has a day, week or month price in the document's price list gets the
+	effective rate of the cheapest combination of units for its billable hours (`hours`, the line's quantity) as the list
+	rate, so that quantity x rate is the tier total (to the precision of the rate field); a pricing rule of the line then
+	works on that rate, as it did on the hourly one (Webshop and ERPNext compute the line from the list rate and the
+	rule). A line that is not list-priced (`orders_logic.list_priced`), a document in another currency than its price
+	list and a line of an Item without tier prices is left to ERPNext, exactly as before."""
+	price_list = doc.get("selling_price_list")
+	if not price_list:
+		return
+	currency = doc.get("currency")
+	if currency and currency != frappe.get_cached_value("Price List", price_list, "currency"):
+		return  # the tier prices are in the currency of the list; ERPNext converts the line, this does not
+	listed = row.get("price_list_rate")
+	ruled = _ruled_rate(row, listed)
+	places = rates.field_places("rate", currency) if ruled is not None else 2
+	if not rules.list_priced(row.get("rate"), listed, row.get("quotation_item"), ruled, places):
+		return
+	result = rates.tiered(row.item_code, hours, price_list)
+	if not result:
+		return
+	if result.cheaper:
+		places = rates.field_places("rate", currency)
+		row.price_list_rate = row.rate = float(pricing.effective_rate(result.total, hours, places))
+		ruled = _ruled_rate(row, row.price_list_rate)
+		if ruled is not None:
+			row.rate = flt(ruled, places)
+	elif row.get("rate"):  # the period got shorter: a tier rate of the line before is not its price any more
+		row.price_list_rate = row.rate = None
+
+
 # --- before validate: period, quantity, delivery date ------------------------------------------------------------
 
 
@@ -185,6 +232,8 @@ def before_validate(doc, method=None):
 		row.is_bookable = 1
 		start, _end, minutes = _period(doc, row, offer)
 		row.qty = _quantity(offer, minutes)
+		if offer.booking_mode == "Rental":
+			tier_line(doc, row, row.qty)
 		if doc.doctype == "Sales Order":
 			row.delivery_date = getdate(start.astimezone(_system_zone()))
 	if not doc.get("rental_start"):  # an order made from a cart request: the lines carry the periods
@@ -424,4 +473,5 @@ __all__ = [
 	"on_submit",
 	"release_all",
 	"rental_items",
+	"tier_line",
 ]

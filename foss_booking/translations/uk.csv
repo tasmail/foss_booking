@@ -537,7 +537,7 @@ This link is not valid or is no longer valid.,Це посилання недій
 This page does not exist.,Цієї сторінки не існує.
 This page is not available,Ця сторінка недоступна
 Time in our time zone,Час за нашим поясом
-Times are shown in {0}.,Час показано в поясі {0}.
+Times are shown in {0}.,Час показано за {0}.
 Waiting for confirmation,Очікує підтвердження
 Waiting for payment,Очікує оплати
 We also sent this link to your e-mail.,Ми також надіслали це посилання на вашу пошту.
@@ -662,23 +662,15 @@ Billed: {0} h at {1} per hour = {2},До оплати: {0} год по {1} за 
 Choose the start and the end: a date and a time for each.,Оберіть початок і кінець: дату й час для кожного.
 End,Кінець
 Machine,Техніка
-Make another request,Надіслати ще один запит
 Nothing is confirmed yet: the business decides on every rental request.,Ще нічого не підтверджено: бізнес вирішує щодо кожного запиту на оренду.
 Open rental requests per product,Відкритих запитів на оренду на товар
 Rental time: {0},Час оренди: {0}
-Send request,Надіслати запит
 Start,Початок
 The machine is free at this time.,Машина вільна в цей час.
 The machine is not free at this time. Please choose another time.,Машина зайнята в цей час. Оберіть інший час.
 "This is a request, not a confirmed booking: the business decides on it and will write to you.","Це запит, а не підтверджений запис: ми розглянемо його й напишемо вам."
 This machine has too many open requests at the moment. Please try again later.,Для цієї машини зараз забагато відкритих запитів. Спробуйте пізніше.
-Times are in {0}. Choose the start and the end.,Час — за {0}. Оберіть початок і кінець.
 Until,До
-When do you need it?,Коли вона потрібна?
-"Where the machine will work, and anything we should know.","Де працюватиме машина, і все, що нам варто знати."
-from {0} h,від {0} год
-"from {0} h, {1} per hour","від {0} год, {1} за годину"
-Check availability,Перевірити наявність
 The start must be in the future.,Початок має бути в майбутньому.
 The start is too far ahead to be booked.,"Початок надто далеко вперед, щоб його можна було забронювати."
 A machine is free at this time.,У цей час є вільна машина.
@@ -756,3 +748,28 @@ Request expired,Запит прострочено
 Send rental request,Надіслати запит на оренду
 This period is no longer held for you.,Цей період більше не утримується для вас.
 Times are local ({0}). Choose the start and the end.,Час місцевий ({0}). Оберіть початок і кінець.
+"The demo will be created in this language, the language of your user: {0}.","Демо буде створено цією мовою, мовою вашого користувача: {0}."
+Rent now,Орендувати
+Rent from,Оренда з
+Rent to,Оренда до
+Minimum rental: {0}.,Мінімальна оренда: {0}.
+Maximum rental: {0}.,Максимальна оренда: {0}.
+Start date,Дата початку
+End date,Дата закінчення
+Start time,Час початку
+End time,Час закінчення
+Choose a date,Оберіть дату
+"{0}, available","{0}, доступно"
+"{0}, not available","{0}, недоступно"
+Close,Закрити
+Time in {0},Час за {0}
+Business time,Час компанії
+My time,Мій час
+Show times in,Показувати час
+Choose a valid month.,Оберіть коректний місяць.
+Picture,Зображення
+Shown on the list of services and on the service page. Empty: the picture of the linked Item.,Показується у списку послуг і на сторінці послуги. Порожньо: зображення пов'язаного товару.
+Per 1 day,За 1 день
+Per 1 week,За 1 тиждень
+Per 1 month,За 1 місяць
+Billed: {0} = {1},До оплати: {0} = {1}

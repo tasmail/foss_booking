@@ -1,6 +1,6 @@
 {% from "booking/_macros.html" import hidden %}
 <div class="fb-picker" data-fb-picker data-slug="{{ p.slug }}" data-resource="{{ p.resource }}" data-tz="{{ p.zone }}" data-zone-label="{{ p.zone_label }}" data-lang="{{ p.lang }}" data-month="{{ p.month }}" data-form="{{ p.form }}">
-	<p class="fb-zone">{{ _("Times are shown in {0}.").format(p.zone_label) }}{% if p.business_zone_label %} {{ _("The business time zone is {0}.").format(p.business_zone_label) }}{% endif %}</p>
+	{% if p.business_zone_name %}<p class="fb-zone">{{ _("Times are shown in {0}.").format(p.zone_after) }} {{ _("The business time zone is {0}.").format(p.business_zone_name) }}</p>{% endif %}
 	<div class="fb-cal">
 	{% if p.post %}<form method="post" action="{{ p.post_action }}" class="fb-calform">{{ hidden(p.post) }}<input type="hidden" name="month" value="{{ p.month }}">{% endif %}
 		<div class="fb-cal-head">

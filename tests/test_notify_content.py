@@ -278,7 +278,7 @@ def test_the_start_is_shown_in_the_booker_zone_with_its_name():
 	)
 	assert (
 		content.format_local(START, "Europe/Kyiv", "UTC", "uk")
-		== "понеділок, 1 березня 2027, 11:00 (Kyiv, UTC+2)"
+		== "понеділок, 1 березня 2027, 11:00 (Київ, UTC+2)"
 	)
 
 

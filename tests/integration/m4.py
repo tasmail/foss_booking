@@ -1687,6 +1687,24 @@ def scenario_pf():
 		"New York" in body["html"] and "Kyiv" in body["html"] and body["zone"] == "America/New_York",
 		body["zone"],
 	)
+	for lang, wanted in (
+		("uk", ("Нью-Йорком", "Київ")),
+		("ru", ("Нью-Йорку", "Киев")),
+		("en", ("New York", "Kyiv")),
+	):
+		line = http_call(
+			"GET",
+			f"/api/method/foss_booking.pages.api.slots?slug={slug}&lang={lang}&resource={N['anna']}&tz=America/New_York&month=2027-03",
+		).json()["html"]
+		line = re.search(r'<p class="fb-zone">([^<]*)</p>', line)
+		R.check(
+			f"pf the zone line of the picker in {lang}: both zones in the page language, no offset",
+			bool(line)
+			and all(word in line.group(1) for word in wanted)
+			and "UTC" not in line.group(1)
+			and (lang == "en" or "Kyiv" not in line.group(1) and "New York" not in line.group(1)),
+			line and line.group(1),
+		)
 	same = http_call(
 		"GET",
 		f"/api/method/foss_booking.pages.api.slots?slug={slug}&lang=en&resource={N['anna']}&tz=Europe/Kiev&month=2027-03",
@@ -2226,23 +2244,25 @@ def cleanup(since):
 	reset_counters()
 
 
-# --- pr: the public page of a rental ------------------------------------------------------------------------------------
+# --- pr: a rental Offer has no public page (FB-6) -----------------------------------------------------------------------
 
 
 def scenario_pr():
-	"""A rental service has a public page: price, a no-JS Check that re-renders with the quote, a quote endpoint with its
-	own limit, a form that books through the same path with an end (only for a rental), the request wording, the open
-	requests cap, and the embed."""
-	import time as clock
+	"""The entry to a rental is the product page of the shop: a rental Offer is not on the list or the embed list, its page,
+	its embed page, its picker, its form and the old quote endpoint answer a neutral 404; the pages of an existing rental
+	Booking (manage, cancel) still work. The rules of a rental that the shop uses stay: the cheap limits, the staff
+	override, the loosest horizon, the cap of open requests."""
 	from datetime import date
+	from urllib.parse import urlencode
 
 	from foss_booking.booking_core import cells
-	from foss_booking.pages import logic as pages_logic
+	from foss_booking.booking_core import service as core_service
+	from foss_booking.booking_core.errors import MSG_RENTAL_BUSY, BookingError
+	from foss_booking.engine.rental import MSG_END_FOR_APPOINTMENT, MSG_TOO_FAR
 
 	made = {"bookings": [], "events": [], "people": []}
 	crane = insert("Booking Resource", title=f"{PREFIX} Public Crane", kind="Resource", capacity=1)
 	made["people"].append(crane.name)
-	currency = "UAH" if frappe.db.exists("Currency", "UAH") else None
 	rental = insert(
 		"Booking Offer",
 		title=f"{PREFIX} Public Rental",
@@ -2255,188 +2275,127 @@ def scenario_pr():
 		min_notice_minutes=0,
 		horizon_days=700,
 		price=450,
-		currency=currency,
 		resources=[{"resource": crane.name}],
 	)
 	made["events"].append(rental.name)
 	frappe.db.commit()
 	slug = rental.name
 	day = date.today() + timedelta(days=45)
-	first = day.isoformat()
-	second = (day + timedelta(days=1)).isoformat()
-	interval = {"start_date": first, "start_time": "10:00", "end_date": second, "end_time": "12:00"}
-	unit = f" {currency}" if currency else ""
+	tz_kyiv = __import__("zoneinfo").ZoneInfo("Europe/Kyiv")
 
-	def query(**extra):
-		from urllib.parse import urlencode
+	def at(offset, hour):
+		moment = day + timedelta(days=offset)
+		return datetime(moment.year, moment.month, moment.day, hour, tzinfo=tz_kyiv).astimezone(UTC)
 
-		return urlencode({**interval, "lang": "en", **extra})
+	appointment_slug = frappe.db.get_value("Booking Offer", N["single"], "slug")
+	appointment_title = frappe.db.get_value("Booking Offer", N["single"], "title")
+	interval = {
+		"start_date": day.isoformat(),
+		"start_time": "10:00",
+		"end_date": (day + timedelta(days=1)).isoformat(),
+		"end_time": "12:00",
+	}
 
 	try:
-		page = http_call("GET", f"/book/{slug}?lang=en")
+		for label, path in (("list", "/book?lang=en"), ("embed list", "/book/embed?lang=en")):
+			listing = http_call("GET", path)
+			R.check(
+				f"pr the {label} has the appointment services and not the rental",
+				listing.status == 200
+				and appointment_title in listing.text
+				and rental.title not in listing.text,
+				listing.status,
+			)
+		for label, path in (("page", f"/book/{slug}?lang=en"), ("embed page", f"/book/embed/{slug}?lang=en")):
+			answer = http_call("GET", f"{path}&{urlencode(interval)}")
+			R.check(
+				f"pr the {label} of a rental is the neutral 404 (no title, no form, no quote)",
+				answer.status == 404
+				and "This page does not exist." in answer.text
+				and rental.title not in answer.text
+				and "data-fb-rental" not in answer.text
+				and "start_date" not in answer.text,
+				answer.status,
+			)
+		embedded = http_call("GET", f"/book/embed/{slug}?lang=en")
 		R.check(
-			"pr the rental page: title, 'from N h' with the hourly rate, the interval form and no slot picker",
-			page.status == 200
-			and f"{PREFIX} Public Rental" in page.text
-			and f"from 3 h, 450{unit} per hour" in page.text
-			and "data-fb-rental" in page.text
-			and 'name="start_date"' in page.text
-			and 'name="start"' not in page.text
-			and "Send request" in page.text
-			and page.text.count('<option value="') >= 24,
-			page.status,
+			"pr ... and the embed answer stays an embed document: no X-Frame-Options, frame-ancestors, never stored",
+			"x-frame-options" not in embedded.headers
+			and "frame-ancestors 'self'" in embedded.headers.get("content-security-policy", "")
+			and "<header" not in embedded.text,
+			embedded.headers,
 		)
-		listing = http_call("GET", "/book?lang=en")
-		R.check(
-			"pr the list shows the rental with 'from N h'",
-			f"{PREFIX} Public Rental" in listing.text and "from 3 h" in listing.text,
-		)
-		checked = http_call("GET", f"/book/{slug}?{query()}")
-		R.check(
-			"pr the Check without a script re-renders with the quote: the time, the billed hours and total, the rule in plain words, free",
-			checked.status == 200
-			and "Rental time: 1 d 2 h" in checked.text
-			and f"Billed: 26 h at 450{unit} per hour = 11\u00a0700{unit}" in checked.text
-			and "A started hour is billed as a whole hour. The minimum is 3 h." in checked.text
-			and "The machine is free at this time." in checked.text
-			and 'name="end_time" value="12:00"' in checked.text,
-			re.findall(r"<p[^>]*>([^<]*)</p>", checked.text)[:12],
-		)
-		short = http_call("GET", f"/book/{slug}?{query(end_date=first, end_time='11:00')}")
-		R.check(
-			"pr an interval below the minimum is refused with its message",
-			"The rental is shorter than the minimum of 3 h." in short.text,
-		)
-		gap = http_call(
-			"GET",
-			f"/book/{slug}?{query(start_date='2027-03-28', start_time='03:00', end_date='2027-03-29', end_time='12:00')}",
-		)
-		R.check("pr a time in the clock-change gap is refused", "The start time does not exist" in gap.text)
-		bad = http_call("GET", f"/book/{slug}?start_date=x&start_time=99:99&end_date=&end_time=&lang=en")
-		R.check(
-			"pr malformed fields give the 'choose' message, never an error",
-			"Choose the start and the end" in bad.text and bad.status == 200,
-		)
-		quote = http_call("GET", f"/api/method/foss_booking.pages.api.rental_quote?{query(slug=slug)}")
-		data = quote.json()
-		R.check(
-			"pr the quote endpoint answers with the same lines, free, and is never stored",
-			quote.status == 200
-			and data["ok"]
-			and data["free"] is True
-			and data["lines"][0] == "Rental time: 1 d 2 h"
-			and "no-store" in quote.headers.get("cache-control", ""),
-			data,
-		)
-		reset_counters()
-		codes = {
-			http_call("GET", f"/api/method/foss_booking.pages.api.rental_quote?{query(slug=slug)}").status
-			for _n in range(125)
-		}
-		R.check(
-			"pr the quote endpoint has its own limit per address (429 after 120)",
-			429 in codes and 200 in codes,
-			codes,
-		)
-		reset_counters()
-		appointment_slug = frappe.db.get_value("Booking Offer", N["single"], "slug")
-		R.check(
-			"pr the quote of an appointment service is a 404",
-			http_call(
-				"GET", f"/api/method/foss_booking.pages.api.rental_quote?{query(slug=appointment_slug)}"
-			).status
-			== 404,
-		)
-
-		# a request through the form, the same path as Release 1
-		form_page = http_call("GET", f"/book/{slug}?{query()}")
-		form = hidden(form_page.text, 'id="fb-book"')
-		clock.sleep(3.3)
-		address = f"{PREFIX.lower()}-m4-pr1@example.com"
-		data = {
-			**form,
-			"name": f"{PREFIX} Renter",
-			"email": address,
-			"phone": "+380501112233",
-			"notes": "Site: 1 Sample St",
-			"consent": "1",
-		}
-		response = http_call("POST", f"/book/{slug}", data)
-		location = response.headers.get("location", "")
-		followed = http_call("GET", location) if response.status == 303 else response
-		frappe.db.rollback()  # a fresh snapshot: what the server committed is seen
-		row = frappe.get_all(
-			"Booking",
-			filters={"booker_email": address},
-			fields=["name", "status", "duration_minutes", "start_local", "end_utc"],
-		)
-		if row:
-			made["bookings"].append(row[0].name)
-		R.check(
-			"pr the form books a rental request: a redirect, a Pending request of 26 h with its real interval",
-			response.status == 303
-			and bool(row)
-			and row[0].status == "Pending confirmation"
-			and row[0].duration_minutes == 26 * 60,
-			(
-				response.status,
-				row,
-				location,
-				frappe.db.sql(
-					"select booker_email, offer, status from `tabBooking` order by creation desc limit 3"
-				),
-			),
-		)
-		R.check(
-			"pr the page behind it says request received, nothing confirmed, shows from and until, and no token",
-			followed.status == 200
-			and "Check your e-mail" in followed.text
-			and "nothing is confirmed before" in followed.text
-			and "Until" in followed.text
-			and "1 d 2 h" in followed.text
-			and "/manage#" not in followed.text,
-			followed.text[:100],
-		)
-		busy = http_call("GET", f"/book/{slug}?{query()}")
-		R.check(
-			"pr the same interval is now shown as not free",
-			"The machine is not free at this time." in busy.text,
-		)
-		clock.sleep(3.3)
-		again = http_call("POST", f"/book/{slug}", {**data, "email": f"{PREFIX.lower()}-m4-pr2@example.com"})
-		R.check(
-			"pr a second request for the same interval is refused (409, the time is taken)",
-			again.status == 409,
-			again.status,
-		)
-
-		# abuse and rules on the server
-		clock.sleep(3.3)
-		trap = http_call(
-			"POST",
-			f"/book/{slug}",
-			{**data, "email": f"{PREFIX.lower()}-m4-pr3@example.com", "company_url": "http://spam"},
-		)
-		R.check("pr the honeypot refuses a rental request too", trap.status == 400)
-		missing = http_call(
+		before = count("Booking", offer=slug)
+		sent = http_call(
 			"POST",
 			f"/book/{slug}",
 			{
-				key: value
-				for key, value in {
-					**data,
-					"email": f"{PREFIX.lower()}-m4-pr4@example.com",
-					"end_time": "",
-				}.items()
+				**interval,
+				"slug": slug,
+				"name": f"{PREFIX} Renter",
+				"email": f"{PREFIX.lower()}-m4-pr1@example.com",
+				"consent": "1",
 			},
 		)
 		R.check(
-			"pr a request without a complete interval is refused",
-			missing.status == 400 and "Choose the start and the end" in missing.text,
-			missing.status,
+			"pr the old rental form POST is the neutral 404 and books nothing",
+			sent.status == 404 and count("Booking", offer=slug) == before,
+			sent.status,
 		)
+		picker = http_call("GET", f"/api/method/foss_booking.pages.api.slots?{urlencode({'slug': slug})}")
+		R.check(
+			"pr the slot picker of a rental is a 404", picker.status == 404 and picker.json()["ok"] is False
+		)
+		api_book = http_call(
+			"POST",
+			"/api/method/foss_booking.pages.api.book",
+			{"slug": slug, "name": "ZZ", "email": "zz@example.com"},
+		)
+		R.check("pr the JSON booking of a rental is a 404", api_book.status == 404)
+		gone = http_call(
+			"GET", f"/api/method/foss_booking.pages.api.rental_quote?{urlencode({'slug': slug, **interval})}"
+		)
+		R.check("pr the rental quote endpoint of the public page is gone", gone.status >= 400, gone.status)
+		R.check(
+			"pr the pages never carry the script of the old rental form",
+			"rentalForm" not in app_text("public", "js", "booking.js")
+			and not os.path.exists(os.path.join(APP, "templates", "booking", "rental.html")),
+		)
+
+		# an existing rental Booking keeps its pages: the manage page, the cancel, and no link to the gone page
+		first = core_service.book(slug, at(0, 10), booker("pr-a"), end=at(1, 12))
+		made["bookings"].append(first["name"])
+		frappe.db.commit()
+		view = http_call(
+			"POST", "/book/manage", {"id": first["public_id"], "t": first["token"], "lang": "en"}
+		)
+		R.check(
+			"pr the manage page of a rental request still works: the title, from and until, Cancel, no Reschedule",
+			view.status == 200
+			and f"{PREFIX} Public Rental" in view.text
+			and "Until" in view.text
+			and 'value="cancel"' in view.text
+			and 'value="reschedule"' not in view.text,
+			view.status,
+		)
+		done = http_call(
+			"POST",
+			"/book/manage",
+			{"id": first["public_id"], "t": first["token"], "do": "cancel_confirm", "lang": "en"},
+		)
+		frappe.db.rollback()
+		R.check(
+			"pr ... the rental request can be cancelled from it, and the page offers no 'Book again' to the gone page",
+			done.status == 200
+			and frappe.db.get_value("Booking", first["name"], "status") == "Cancelled"
+			and "Book again" not in done.text
+			and f"/book/{slug}" not in done.text,
+			done.status,
+		)
+
+		# a public form cannot send the fields of a rental to an appointment either
 		appointment_form = hidden(http_call("GET", f"/book/{appointment_slug}?lang=en").text, 'id="fb-book"')
-		clock.sleep(3.3)
+		time.sleep(3.3)
 		with_end = http_call(
 			"POST",
 			f"/book/{appointment_slug}",
@@ -2456,29 +2415,34 @@ def scenario_pr():
 			(with_end.status, re.findall(r"<p[^>]*>([^<]*)</p>", with_end.text)[:6]),
 		)
 
+		# the rules of the shop's rental (the same core): the cap of open requests, a hold that ran out
 		keep_cap = frappe.db.get_single_value("Booking Settings", "rental_open_requests_per_product")
+		second = core_service.book(slug, at(2, 10), booker("pr-b"), end=at(3, 12))
+		made["bookings"].append(second["name"])
+		frappe.db.commit()
 		set_settings(rental_open_requests_per_product=1)
-		clock.sleep(3.3)
-		other = {
-			**interval,
-			"start_date": (day + timedelta(days=10)).isoformat(),
-			"end_date": (day + timedelta(days=11)).isoformat(),
-		}
-		capped = http_call(
-			"POST", f"/book/{slug}", {**data, **other, "email": f"{PREFIX.lower()}-m4-pr6@example.com"}
-		)
-		set_settings(rental_open_requests_per_product=keep_cap)
+		capped = None
+		try:
+			core_service.book(slug, at(10, 10), booker("pr-c"), end=at(11, 12))
+		except BookingError as error:
+			capped = error
 		R.check(
 			"pr a rental service takes only so many open requests (the product cap, here 1)",
-			capped.status == 400 and "too many open requests" in capped.text,
-			capped.status,
+			capped is not None and capped.template == MSG_RENTAL_BUSY,
+			capped,
+		)
+		frappe.db.set_value("Booking", second["name"], "hold_expires_at", "2020-01-01 00:00:00")
+		frappe.db.commit()
+		freed = core_service.book(slug, at(10, 10), booker("pr-d"), end=at(11, 12))
+		made["bookings"].append(freed["name"])
+		set_settings(rental_open_requests_per_product=keep_cap)
+		frappe.db.commit()
+		R.check(
+			"pr a hold that has run out does not count toward the cap of open requests",
+			bool(freed["name"]),
 		)
 
-		# the cheap limits come before any read, and every computed quote is counted
-		from foss_booking.booking_core import service as core_service
-		from foss_booking.booking_core.errors import BookingError
-		from foss_booking.engine.rental import MSG_END_FOR_APPOINTMENT
-
+		# the cheap limits come before any read
 		real_load = core_service.load_context
 
 		def forbidden(*args, **kwargs):
@@ -2506,14 +2470,6 @@ def scenario_pr():
 			set(outcomes.values()) == {"refused"},
 			outcomes,
 		)
-		huge = http_call(
-			"GET",
-			f"/book/{slug}?start_date=2000-01-01&start_time=10:00&end_date=2100-12-31&end_time=10:00&lang=en",
-		)
-		R.check(
-			"pr ... also on the page: the message, not an error",
-			huge.status == 200 and "longer than the maximum" in huge.text,
-		)
 		appointment_refusal = None
 		try:
 			core_service.book(N["single"], local_slot(9, 10), booker("pr-end"), end=local_slot(9, 12))
@@ -2524,28 +2480,10 @@ def scenario_pr():
 			appointment_refusal is not None and appointment_refusal.template == MSG_END_FOR_APPOINTMENT,
 			appointment_refusal,
 		)
-		reset_counters()
-		pages_seen = {http_call("GET", f"/book/{slug}?{query()}").status for _n in range(125)}
-		R.check(
-			"pr the Check page without a script counts against the same limit as the quote endpoint (429 after 120)",
-			429 in pages_seen and 200 in pages_seen,
-			pages_seen,
-		)
-		reset_counters()
 
 		# staff override keeps only the structural limits; the machine's own horizon is never refused early
-		far_start = day + timedelta(days=800)
-		far = {
-			"start_date": far_start.isoformat(),
-			"start_time": "10:00",
-			"end_date": far_start.isoformat(),
-			"end_time": "15:00",
-		}
-		from foss_booking.booking_core import service as staff_core
-
-		tz_kyiv = __import__("zoneinfo").ZoneInfo("Europe/Kyiv")
-		far_at = datetime(far_start.year, far_start.month, far_start.day, 10, tzinfo=tz_kyiv).astimezone(UTC)
-		staff = staff_core.book(
+		far_at = at(800, 10)
+		staff = core_service.book(
 			slug,
 			far_at,
 			booker("pr-staff"),
@@ -2556,14 +2494,17 @@ def scenario_pr():
 		)
 		made["bookings"].append(staff["name"])
 		frappe.db.commit()
-		clock.sleep(3.3)
-		public_far = http_call(
-			"POST", f"/book/{slug}", {**data, **far, "email": f"{PREFIX.lower()}-m4-pr8@example.com"}
-		)
+		try:
+			core_service.book(
+				slug, far_at + timedelta(days=3), booker("pr-far"), end=far_at + timedelta(days=3, hours=5)
+			)
+			far_refused = False
+		except BookingError as error:
+			far_refused = error.template == MSG_TOO_FAR
 		R.check(
-			"pr a staff override books a rental beyond the horizon, the public form refuses it (too far ahead)",
-			bool(staff["name"]) and public_far.status == 400 and "too far ahead" in public_far.text,
-			(staff, public_far.status),
+			"pr a staff override books a rental beyond the horizon, the public path refuses it (too far ahead)",
+			bool(staff["name"]) and far_refused,
+			far_refused,
 		)
 		crane_h = insert("Booking Resource", title=f"{PREFIX} Horizon Crane", kind="Resource", capacity=1)
 		made["people"].append(crane_h.name)
@@ -2580,9 +2521,8 @@ def scenario_pr():
 		)
 		made["events"].append(wide.name)
 		frappe.db.commit()
-		answer = None
 		try:
-			answer = staff_core.rental_quote(
+			answer = core_service.rental_quote(
 				wide.name, far_at - timedelta(days=300), far_at - timedelta(days=300) + timedelta(hours=5)
 			)
 		except BookingError as error:
@@ -2591,44 +2531,6 @@ def scenario_pr():
 			"pr a machine with a longer horizon than the product is not refused early (the loosest horizon counts)",
 			isinstance(answer, dict) and answer["free"] is True,
 			answer,
-		)
-
-		# a hold that ran out is not an open request; the cap is soft
-		if made["bookings"]:
-			frappe.db.set_value("Booking", made["bookings"][0], "hold_expires_at", "2020-01-01 00:00:00")
-			frappe.db.commit()
-			set_settings(rental_open_requests_per_product=1)
-			clock.sleep(3.3)
-			free_again = http_call(
-				"POST",
-				f"/book/{slug}",
-				{**data, **other, "email": f"{PREFIX.lower()}-m4-pr7@example.com"},
-			)
-			set_settings(rental_open_requests_per_product=keep_cap)
-			frappe.db.rollback()
-			for name in frappe.get_all(
-				"Booking", filters={"booker_email": f"{PREFIX.lower()}-m4-pr7@example.com"}, pluck="name"
-			):
-				made["bookings"].append(name)
-			R.check(
-				"pr a hold that has run out does not count toward the cap of open requests",
-				free_again.status == 303,
-				free_again.status,
-			)
-
-		embedded = http_call("GET", f"/book/embed/{slug}?{query()}")
-		R.check(
-			"pr the embed of a rental works: the form, the quote, the embed headers",
-			embedded.status == 200
-			and "data-fb-rental" in embedded.text
-			and "Rental time: 1 d 2 h" in embedded.text
-			and "x-frame-options" not in embedded.headers
-			and "frame-ancestors 'self'" in embedded.headers.get("content-security-policy", ""),
-			embedded.status,
-		)
-		R.check(
-			"pr the pure parser agrees on a complete interval",
-			pages_logic.parse_rental_times(interval) is not None,
 		)
 	finally:
 		frappe.db.rollback()
@@ -2640,7 +2542,7 @@ def scenario_pr():
 		for name in made["people"]:
 			frappe.delete_doc("Booking Resource", name, force=True, ignore_permissions=True)
 		frappe.db.sql(
-			"delete from `tabEmail Queue Recipient` where recipient like %s", f"{PREFIX.lower()}-m4-pr%"
+			"delete from `tabEmail Queue Recipient` where recipient like %s", f"{PREFIX.lower()}-pr-%"
 		)
 		frappe.db.commit()
 
@@ -2925,7 +2827,7 @@ def scenario_ps():
 		script = app_text("public", "js", "booking.js")
 		R.check(
 			"ps the page script sends the token on every request and adds it to every POST form",
-			script.count("headers: headers()") == 3 and 'name = "csrf_token"' in script,
+			script.count("headers: headers()") == 2 and 'name = "csrf_token"' in script,
 		)
 	finally:
 		frappe.delete_doc("User", user.name, force=True, ignore_permissions=True)

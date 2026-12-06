@@ -1,7 +1,9 @@
 /* Online Booking: the stylesheet of the booking pages. Every rule is scoped under `.fb-shell`, the root of a booking
    page, so the header, footer, fonts and colours of the site stay as they are. The colours come from the site:
    the `--wk-*` tokens of the Website Kit when it is installed, else the variables of Frappe's website stylesheet, else
-   the values written here (the embed for other sites has neither, so it uses these). Nothing is loaded from outside. */
+   the values written here (the embed for other sites has neither, so it uses these). The components (cards, buttons, headings,
+   fields, the focus ring) take the component tokens of the kit, so a change of the kit preset reaches them; the value after
+   each comma is what the page has without the kit. Nothing is loaded from outside. */
 .fb-shell {
 	--fb-brand: var(--wk-color-primary, var(--primary, #4a3fb0));
 	--fb-on-brand: var(--wk-color-primary-contrast, #ffffff);
@@ -23,6 +25,13 @@
 	--fb-space-4: 16px;
 	--fb-space-5: 24px;
 	--fb-space-6: 32px;
+	--fb-radius-btn: var(--wk-button-radius, var(--fb-radius-md));
+	--fb-border-w: var(--wk-border-width, 1px);
+	--fb-focus: var(--wk-color-accent, var(--fb-brand-text));
+	--fb-accent: var(--wk-color-accent, var(--fb-brand));  /* the chosen day of a calendar */
+	--fb-on-accent: var(--wk-color-bg, var(--fb-on-brand));
+	--fb-scale: var(--wk-heading-scale, 1.1447);  /* 1.1447 cubed is 1.5: today's h1 without the kit */
+	--fb-unit: var(--wk-space-unit, 5.3334px);  /* three units are today's 16px card padding */
 	--fb-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 	color: var(--fb-text);
 }
@@ -44,7 +53,7 @@
 }
 
 .fb-shell :focus-visible {
-	outline: 3px solid var(--fb-brand-text);
+	outline: max(2px, var(--wk-border-width, 3px)) solid var(--fb-focus);
 	outline-offset: 2px;
 }
 
@@ -84,7 +93,7 @@
 }
 
 .fb-shell h1 {
-	font-size: 1.5rem;
+	font-size: calc(1rem * var(--fb-scale) * var(--fb-scale) * var(--fb-scale));
 	line-height: 1.25;
 	margin: 0 0 var(--fb-space-3);
 }
@@ -149,25 +158,147 @@
 }
 
 .fb-shell .fb-card {
-	background: var(--fb-surface-alt);
-	border: 1px solid var(--fb-border);
+	background: var(--wk-card-bg, var(--fb-surface-alt));
+	border: var(--wk-card-border, 1px solid var(--fb-border));
 	border-radius: var(--fb-radius-md);
-	padding: var(--fb-space-4);
+	box-shadow: var(--wk-card-shadow, none);
+	padding: calc(var(--fb-unit) * 3);
 }
 
 .fb-shell .fb-card h2 {
 	margin: 0 0 var(--fb-space-2);
 }
 
+.fb-shell .fb-card h2 a {
+	color: var(--fb-text);
+	text-decoration: none;
+}
+
+.fb-shell .fb-card h2 a:hover {
+	color: var(--fb-brand-text);
+	text-decoration: underline;
+}
+
+/* pictures: the box keeps its 4:3 shape before the file arrives, so nothing moves when it loads */
+.fb-shell .fb-pic {
+	display: block;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 4 / 3;
+	object-fit: cover;
+	border-radius: var(--fb-radius-md);
+	background: var(--fb-surface-alt);
+}
+
+.fb-shell .fb-card .fb-pic {
+	margin-bottom: var(--fb-space-3);
+}
+
+.fb-shell .fb-head > div {
+	min-width: 0;
+}
+
+.fb-shell .fb-head-pic {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--fb-space-4);
+	margin-bottom: var(--fb-space-3);
+}
+
+@media (min-width: 40rem) {
+	.fb-shell .fb-head-pic {
+		grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+		align-items: start;
+	}
+}
+
+/* a person: a round picture of fixed size (the file is cropped, never stretched) */
+.fb-shell .fb-avatar {
+	flex: none;
+	display: block;
+	width: 3rem;
+	height: 3rem;
+	border-radius: 50%;
+	object-fit: cover;
+	background: var(--fb-surface-alt);
+}
+
+.fb-shell .fb-choice {
+	flex: 1 1 100%;
+	border: 0;
+	margin: 0 0 var(--fb-space-4);
+	padding: 0;
+	min-width: 0;
+}
+
+.fb-shell .fb-choice legend {
+	padding: 0;
+	margin-bottom: var(--fb-space-1);
+	font-weight: 600;
+}
+
+.fb-shell .fb-choice-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+	gap: var(--fb-space-2);
+}
+
+.fb-shell .fb-pick {
+	display: flex;
+	align-items: center;
+	gap: var(--fb-space-3);
+	min-height: 3.5rem;
+	margin: 0;
+	padding: var(--fb-space-2) var(--fb-space-3);
+	border: var(--fb-border-w) solid var(--wk-color-border, var(--fb-muted));
+	border-radius: var(--fb-radius-md);
+	background: var(--fb-surface);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.fb-shell .fb-pick:has(input:checked) {
+	border-color: var(--fb-brand);
+	box-shadow: 0 0 0 1px var(--fb-brand);
+}
+
+.fb-shell .fb-pick input {
+	flex: none;
+	width: 1.25rem;
+	height: 1.25rem;
+	margin: 0;
+	accent-color: var(--fb-brand);
+}
+
+.fb-shell .fb-people {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--fb-space-2) var(--fb-space-4);
+}
+
+.fb-shell .fb-person {
+	display: flex;
+	align-items: center;
+	gap: var(--fb-space-2);
+}
+
+.fb-shell .fb-person .fb-avatar {
+	width: 2rem;
+	height: 2rem;
+}
+
 /* buttons */
 .fb-shell .fb-btn {
 	display: inline-block;
 	min-height: 2.75rem;
-	padding: 0.6rem var(--fb-space-4);
-	border: 1px solid var(--fb-border);
-	border-radius: var(--fb-radius-md);
+	padding: 0.6rem calc(var(--fb-unit) * 3);
+	border: var(--fb-border-w) solid var(--wk-color-primary, var(--fb-border));
+	border-radius: var(--fb-radius-btn);
 	background: var(--fb-surface);
-	color: var(--fb-text);
+	color: var(--wk-color-primary, var(--fb-text));
 	font: inherit;
 	font-weight: 600;
 	text-align: center;
@@ -177,6 +308,7 @@
 
 .fb-shell .fb-btn:hover {
 	border-color: var(--fb-brand-text);
+	filter: brightness(0.92);
 }
 
 .fb-shell .fb-primary {
@@ -237,8 +369,8 @@
 	width: 100%;
 	min-height: 2.75rem;
 	padding: 0.5rem var(--fb-space-3);
-	border: 1px solid var(--fb-muted);
-	border-radius: var(--fb-radius-md);
+	border: var(--fb-border-w) solid var(--wk-color-border, var(--fb-muted));
+	border-radius: var(--wk-radius-sm, var(--fb-radius-md));
 	background: var(--fb-surface);
 	color: var(--fb-text);
 	font: inherit;
@@ -256,30 +388,6 @@
 	height: 1.4rem;
 	margin-top: 0.15rem;
 	accent-color: var(--fb-brand);
-}
-
-.fb-shell .fb-rental-when {
-	margin-bottom: var(--fb-space-3);
-}
-
-.fb-shell .fb-rental-when .fb-when {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--fb-space-3);
-	align-items: flex-end;
-	border: 0;
-	padding: 0;
-	margin: 0 0 var(--fb-space-3);
-}
-
-.fb-shell .fb-rental-when .fb-when legend {
-	width: 100%;
-	padding: 0;
-	font-weight: 700;
-}
-
-.fb-shell .fb-rental-when .fb-field {
-	margin: 0;
 }
 
 .fb-shell .fb-quote {
@@ -644,6 +752,242 @@ html:not(.fb-js) .fb-shell .fb-print {
 
 .fb-shell button {
 	line-height: 1.5;
+}
+
+/* The rental period picker of the Webshop product page (`shop_logic.picker_html`, `rental_picker.js`): its form is a
+   `.fb-shell` itself, as it sits in the shop's own markup. The shop's `.form-control` is not used: its fields have no
+   border and, with the kit, the page colour as ground, so they were invisible. */
+.fb-shell.fb-rent {
+	position: relative;
+	margin: var(--fb-space-4) 0;
+	padding: var(--fb-space-4);
+	border: var(--fb-border-w) solid var(--fb-border);
+	border-radius: var(--fb-radius-lg);
+	background: var(--fb-surface);
+}
+
+/* The price tiers of a rental product (`shop_logic.price_tiers_html`): up to three cards in front of the picker, outside it. */
+.fb-shell.fb-tiers {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+	gap: var(--fb-space-3);
+	margin: var(--fb-space-4) 0 0;
+}
+
+.fb-shell .fb-tier {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--fb-space-1);
+	padding: var(--fb-space-3);
+	border: var(--fb-border-w) solid var(--fb-border);
+	border-top: 3px solid var(--fb-accent);
+	border-radius: var(--fb-radius-md);
+	background: var(--fb-surface);
+	text-align: center;
+}
+
+.fb-shell .fb-tier-name {
+	color: var(--fb-muted);
+	font-size: 0.875rem;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.fb-shell .fb-tier-price {
+	color: var(--fb-text);
+	font-size: 1.25rem;
+}
+
+.fb-shell .fb-rent-title {
+	margin: 0 0 var(--fb-space-3);
+}
+
+.fb-shell .fb-rent-limits,
+.fb-shell .fb-zone-line {
+	margin: 0 0 var(--fb-space-3);
+	color: var(--fb-muted);
+}
+
+.fb-shell .fb-zone-line {
+	font-size: 0.875rem;
+}
+
+.fb-shell .fb-zone-btn {
+	min-height: 2.75rem;
+	padding: var(--fb-space-1) 0;
+}
+
+.fb-shell .fb-zone-choice {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--fb-space-1) var(--fb-space-4);
+	padding: 0;
+}
+
+.fb-shell .fb-radio {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--fb-space-2);
+	min-height: 2.75rem;
+	color: var(--fb-text);
+}
+
+.fb-shell .fb-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+.fb-shell .fb-when {
+	position: relative;
+	min-width: 0;
+	margin: 0 0 var(--fb-space-3);
+}
+
+.fb-shell .fb-when legend {
+	margin-bottom: var(--fb-space-1);
+	font-weight: 600;
+}
+
+.fb-shell .fb-when-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(6.5rem, 9rem);
+	gap: var(--fb-space-2);
+}
+
+.fb-shell .fb-datebtn,
+.fb-shell .fb-timesel {
+	min-height: 2.75rem;
+	border: var(--fb-border-w) solid var(--wk-color-border, var(--fb-muted));
+	border-radius: var(--wk-radius-sm, var(--fb-radius-md));
+	background-color: var(--fb-surface);
+	color: var(--fb-text);
+	font: inherit;
+}
+
+.fb-shell .fb-datebtn {
+	display: flex;
+	align-items: center;
+	gap: var(--fb-space-2);
+	width: 100%;
+	min-width: 0;
+	padding: 0.5rem var(--fb-space-3);
+	text-align: left;
+	cursor: pointer;
+}
+
+.fb-shell .fb-datetext {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fb-shell .fb-datetext.is-empty {
+	color: var(--fb-muted);
+}
+
+.fb-shell .fb-icon {
+	flex: none;
+}
+
+.fb-shell .fb-timesel {
+	appearance: auto;
+}
+
+.fb-shell .fb-datebtn:hover:not(:disabled),
+.fb-shell .fb-timesel:hover:not(:disabled),
+.fb-shell .fb-datebtn[aria-expanded="true"] {
+	border-color: var(--fb-accent);
+}
+
+.fb-shell .fb-datebtn:disabled,
+.fb-shell .fb-timesel:disabled {
+	background-color: var(--fb-surface-alt);
+	color: var(--fb-muted);
+	cursor: not-allowed;
+}
+
+.fb-shell .fb-pop {
+	position: absolute;
+	z-index: 30;
+	top: calc(100% + 4px);
+	left: 0;
+	width: min(22rem, 100%);
+	padding: var(--fb-space-2);
+	border: var(--fb-border-w) solid var(--fb-border);
+	border-radius: var(--fb-radius-lg);
+	background: var(--fb-surface);
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.fb-shell .fb-pop .fb-nav:disabled {
+	color: var(--fb-border);
+	cursor: default;
+}
+
+.fb-shell .fb-pop button.fb-day {
+	border: 1px solid transparent;
+	background: none;
+	color: var(--fb-text);
+	font-weight: 600;
+}
+
+.fb-shell .fb-pop button.fb-day:hover {
+	border-color: var(--fb-border);
+	background: var(--fb-surface-alt);
+}
+
+.fb-shell .fb-pop button.fb-day[aria-disabled="true"] {
+	border-color: transparent;
+	background: var(--fb-surface-alt);
+	color: var(--fb-muted);
+	font-weight: 400;
+	cursor: not-allowed;
+}
+
+.fb-shell .fb-pop button.fb-day.is-between {
+	background: color-mix(in srgb, var(--fb-accent) 16%, var(--fb-surface));
+}
+
+.fb-shell .fb-pop button.fb-day.is-start {
+	border-color: var(--fb-accent);
+}
+
+.fb-shell .fb-pop button.fb-day.is-selected,
+.fb-shell .fb-pop button.fb-day.is-selected:hover {
+	border-color: var(--fb-accent);
+	background: var(--fb-accent);
+	color: var(--fb-on-accent);
+	font-weight: 700;
+}
+
+.fb-shell .fb-pop-close {
+	display: flex;
+	margin: var(--fb-space-1) auto 0;
+}
+
+.fb-shell.fb-rent .fb-quote:not(:empty) {
+	padding: var(--fb-space-3);
+	border-radius: var(--fb-radius-md);
+	background: var(--fb-surface-alt);
+}
+
+.fb-shell.fb-rent .fb-primary {
+	width: 100%;
+}
+
+@media (max-width: 22.5rem) {
+	.fb-shell .fb-when-row {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 
 @media (max-width: 40rem) {
