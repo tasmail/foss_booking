@@ -471,6 +471,40 @@ def scenario_ka():
 		< body.index(f"{CRANE} for the shop test", body.index("data-fb-rental-picker"))
 		and body.index('class="product-description"') < body.index("data-fb-rental-picker"),
 	)
+	R.check(
+		"ka the picker brings the booking stylesheet (its fields are visible whatever the kit does)",
+		'<link rel="stylesheet" href="/assets/foss_booking/css/booking.css">' in body
+		and body.index("booking.css") < body.index("data-fb-rental-picker"),
+	)
+	# the shop prints `_(web_long_description)`: a Translation of the description must still reach the page
+	source = f"{CRANE} for the shop test"
+	translation = frappe.get_doc(
+		{
+			"doctype": "Translation",
+			"language": "uk",
+			"source_text": source,
+			"translated_text": "ZZ translated uk",
+		}
+	).insert(ignore_permissions=True)
+	frappe.db.commit()
+	from frappe.website.utils import clear_website_cache
+
+	clear_website_cache()
+	try:
+		uk = m4.http_call("GET", f"/{route}?_lang=uk", headers={"Accept-Language": "uk"})
+		en = m4.http_call("GET", f"/{route}", headers={"Accept-Language": "en"})
+		R.check(
+			"ka the description follows the language: translated for uk, as written for en, the picker in front of both",
+			"ZZ translated uk" in uk.text
+			and uk.text.index("data-fb-rental-picker") < uk.text.index("ZZ translated uk")
+			and source in en.text
+			and "ZZ translated uk" not in en.text,
+			(uk.status, "ZZ translated uk" in uk.text, source in en.text),
+		)
+	finally:
+		frappe.delete_doc("Translation", translation.name, force=True, ignore_permissions=True)
+		frappe.db.commit()
+		clear_website_cache()
 	plain = m4.http_call("GET", f"/{frappe.db.get_value('Website Item', {'item_code': NUT}, 'route')}")
 	R.check(
 		"ka a plain product keeps Webshop's own Add to Cart and gets no picker",

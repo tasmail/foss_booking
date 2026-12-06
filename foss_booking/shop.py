@@ -232,7 +232,10 @@ def product_page(context):
 		"failed": _("Something went wrong. Please try again."),
 	}
 	picker = rules.picker_html(doc.item_code, page_logic.time_options(offer.slot_step_minutes), words)
-	doc.web_long_description = picker + (own if strip_html(own).strip() else (doc.get("description") or ""))
+	# Webshop prints `_(web_long_description)`: with the picker in front, that string would match no Translation, so the
+	# text is translated here (the same lookup, in the language of the request) and the picker is put in front of it
+	text = own if strip_html(own).strip() else (doc.get("description") or "")
+	doc.web_long_description = picker + (_(text) if text else "")
 
 
 HIDE_PAY = "<style>#pay-for-order{display:none !important}</style>"

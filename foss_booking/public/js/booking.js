@@ -327,6 +327,40 @@
 		loadPicker({ tz: zone, month: "", day: "" }, "");
 	}
 
+	/* The note "Time in Kyiv" of the rental page shows only when the clock of the visitor's browser differs from the clock
+	   of the business zone; without the script it stays shown (the stylesheet hides it only when this script runs). */
+	function sameClock(first, second) {
+		var shown = { hour12: false, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" };
+		try {
+			var one = new Intl.DateTimeFormat("en-GB", Object.assign({ timeZone: first }, shown));
+			var two = new Intl.DateTimeFormat("en-GB", Object.assign({ timeZone: second }, shown));
+			for (var day = 0; day < 400; day += 30) {  // a clock change of one zone only shows up within the year
+				var moment = new Date(Date.now() + day * 86400000);
+				if (one.format(moment) !== two.format(moment)) {
+					return false;
+				}
+			}
+		} catch (error) {
+			return true;  // a zone this browser does not know: no note
+		}
+		return true;
+	}
+
+	function zoneNotes() {
+		var mine = "";
+		try {
+			mine = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+		} catch (error) {
+			mine = "";
+		}
+		Array.prototype.forEach.call(shell.querySelectorAll("[data-fb-zone-note]"), function (note) {
+			var business = note.getAttribute("data-fb-zone-note");
+			if (mine && business && !sameClock(mine, business)) {
+				note.classList.add("is-different");
+			}
+		});
+	}
+
 	/* --- the booking form -------------------------------------------------------------------------------------------- */
 
 	function bookForm() {
@@ -591,6 +625,7 @@
 	tokenForms();
 	roving();
 	detectZone();
+	zoneNotes();
 	bookForm();
 	rentalForm();
 	reportHeight();

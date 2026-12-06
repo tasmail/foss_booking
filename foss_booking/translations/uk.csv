@@ -537,7 +537,7 @@ This link is not valid or is no longer valid.,Це посилання недій
 This page does not exist.,Цієї сторінки не існує.
 This page is not available,Ця сторінка недоступна
 Time in our time zone,Час за нашим поясом
-Times are shown in {0}.,Час показано в поясі {0}.
+Times are shown in {0}.,Час показано за {0}.
 Waiting for confirmation,Очікує підтвердження
 Waiting for payment,Очікує оплати
 We also sent this link to your e-mail.,Ми також надіслали це посилання на вашу пошту.
@@ -672,7 +672,6 @@ The machine is free at this time.,Машина вільна в цей час.
 The machine is not free at this time. Please choose another time.,Машина зайнята в цей час. Оберіть інший час.
 "This is a request, not a confirmed booking: the business decides on it and will write to you.","Це запит, а не підтверджений запис: ми розглянемо його й напишемо вам."
 This machine has too many open requests at the moment. Please try again later.,Для цієї машини зараз забагато відкритих запитів. Спробуйте пізніше.
-Times are in {0}. Choose the start and the end.,Час — за {0}. Оберіть початок і кінець.
 Until,До
 When do you need it?,Коли вона потрібна?
 "Where the machine will work, and anything we should know.","Де працюватиме машина, і все, що нам варто знати."
@@ -756,3 +755,5 @@ Request expired,Запит прострочено
 Send rental request,Надіслати запит на оренду
 This period is no longer held for you.,Цей період більше не утримується для вас.
 Times are local ({0}). Choose the start and the end.,Час місцевий ({0}). Оберіть початок і кінець.
+Choose the start and the end.,Оберіть початок і кінець.
+Time in {0},Час за {0}

@@ -22,7 +22,8 @@
 <form class="fb-rental-when" method="get" action="{{ s.action }}" data-fb-rental-check>
 	{{ hidden(s.filter_state) }}
 	<h2>{{ _("When do you need it?") }}</h2>
-	<p class="fb-help">{{ _("Times are in {0}. Choose the start and the end.").format(s.zone_text) }}</p>
+	<p class="fb-help">{{ _("Choose the start and the end.") }}</p>
+	<p class="fb-zone" data-fb-zone-note="{{ s.zone }}">{{ _("Time in {0}").format(s.zone_after) }}</p>
 	{{ when_fields(s, "start", _("Start")) }}
 	{{ when_fields(s, "end", _("End")) }}
 	{{ err(s, "start_date") }}{{ err(s, "end_date") }}

@@ -244,7 +244,10 @@ def _rental_context(event, lang, embed, params, values=None, error="", errors=No
 			"description": service.translated("Booking Offer", event.name, "description", lang),
 			"from_text": service.rental_from_text(event, lang),
 			"action": path,
-			"zone_text": wording.zone_label(load_zone(s.business_time_zone), datetime.now(UTC)),
+			"zone": s.business_time_zone,
+			"zone_after": wording.zone_place(
+				load_zone(s.business_time_zone), datetime.now(UTC), lang, after=True
+			),
 			"rental": {
 				**check,
 				"fields": check["values"],
