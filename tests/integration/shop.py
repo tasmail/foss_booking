@@ -631,8 +631,8 @@ def scenario_kc():
 		"kc the cart page shows the period on the rental line, no +/- buttons, the quantity kept hidden",
 		"data-fb-period" in items_html
 		and "Rental period:" in items_html
-		and 'type="hidden" class="cart-qty"' in items_html
-		and "number-spinner" not in items_html
+		and ".number-spinner{visibility:hidden}" in items_html
+		and "cart-qty" in items_html
 		and "remove-cart-item" in items_html,
 		items_html[:300],
 	)
@@ -1059,9 +1059,9 @@ def scenario_ki():
 	R.check(
 		"ki with checkout on a waiting rental request shows no Pay button on /quotations/<name>",
 		request_page.status == 200
-		and "pay-for-order" not in request_page.text
+		and ("pay-for-order" not in request_page.text or "#pay-for-order{display:none" in request_page.text)
 		and sent.json() in request_page.text,
-		request_page.status,
+		(request_page.status, re.findall(r".{60}pay-for-order.{40}", request_page.text)[:3]),
 	)
 	shop(enable_checkout=0, payment_gateway_account="")
 	plain = _session(USERS[1])

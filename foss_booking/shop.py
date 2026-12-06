@@ -235,19 +235,25 @@ def product_page(context):
 	doc.web_long_description = picker + (own if strip_html(own).strip() else (doc.get("description") or ""))
 
 
+HIDE_PAY = "<style>#pay-for-order{display:none !important}</style>"
+
+
 def order_page(context):
 	"""`update_website_context` of the portal page of a Quotation (`/quotations/<name>`): a shop rental request shows no
 	"Pay" button (Webshop shows it while checkout is on, and ERPNext refuses a payment against a Quotation; payment
-	comes after approval, on the Sales Order)."""
-	doc = context.get("doc")
-	if (
-		doc is not None
-		and getattr(doc, "doctype", None) == "Quotation"
-		and context.get("enabled_checkout")
-		and _is_cart(doc)
-		and has_rental(doc)
+	comes after approval, on the Sales Order). The hook runs before the page's own context (which sets
+	`enabled_checkout`), so the button is hidden by a style in the head."""
+	form = frappe.form_dict or {}
+	if form.get("doctype") != "Quotation" or not form.get("name"):
+		return
+	found = frappe.db.get_value("Quotation", form.get("name"), "order_type")
+	if found != CART or not frappe.get_all(
+		"Quotation Item",
+		filters={"parent": form.get("name"), "item_code": ["in", list(orders.item_offers()) or [""]]},
+		limit=1,
 	):
-		context.enabled_checkout = False
+		return
+	context.head_include = (context.get("head_include") or "") + HIDE_PAY
 
 
 def clear_product_pages(doc=None, method=None):
@@ -292,9 +298,11 @@ def _shop_price(item_code, hours):
 	}
 	with _as_system(cart):
 		found = get_item_details(args)
-	rate = found.get("rate") or flt(found.get("price_list_rate")) * (
-		1 - flt(found.get("discount_percentage")) / 100
-	) - flt(found.get("discount_amount"))
+	price = flt(found.get("price_list_rate"))
+	if flt(found.get("discount_percentage")):  # as ERPNext prices the line: a percentage, else an amount
+		rate = price * (1 - flt(found.get("discount_percentage")) / 100)
+	else:
+		rate = price - flt(found.get("discount_amount"))
 	return (rate, currency) if rate and rate > 0 else None
 
 
