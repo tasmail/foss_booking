@@ -77,6 +77,12 @@ the wall clock of the business zone. Times are shown in the business zone; only 
 and month (a later change) is `shop_logic.price_tiers_html`, which renders nothing yet. The script (`public/js/rental_picker.js`) has
 node tests (`tests/js`, run by `tests/test_picker_js.py`; the DOM ones need `JSDOM_PATH`, CI installs jsdom).
 
+Pictures (FB-3): `Booking Offer.image` (Attach Image) is shown on the list of services and on the service page, else the image of the linked
+Item; `Booking Resource.photo` is the avatar in the resource choice (radio cards when any resource has a photo, else the select) and in the
+booking summary. Only a PUBLIC file (`/files/...`) is ever shown (`pages.logic.public_image`); the alt text is the translated title. A rental
+Offer has no public page, so its image is for the Desk and the Item only. The demo attaches drawn illustrations (`public/images/demo`, SVG
+source and the PNG that is attached) as registered public Files; `_detach_real_files` also covers Booking Offer and Booking Resource.
+
 Payment (K3): online only after approval. Webshop shows "Pay" only while its checkout is on; on a waiting request (a Quotation) it is
 hidden (`shop.order_page`). Checkout may be switched on ONLY with a Payment Gateway Account of an enabled gateway (without one
 Webshop's `get_party` fails and every login breaks; `qa_verify` `kit.shop.checkout` FAILs it). Even then stock ERPNext refuses the

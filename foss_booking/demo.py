@@ -506,10 +506,12 @@ def demo_plan(language, today):
 				"title": names[language],
 				"translations": {code: name for code, name in names.items() if code != language},
 				"schedule": "short" if slug == "andriy-shevchenko" else "week",
+				"picture": f"avatar-{slug}",
 			}
 			for slug, names in RESOURCES
 		],
 		"services": SERVICES,
+		"pictures": {key: f"service-{key}" for key in SERVICES},  # the drawn picture of each service
 		"questions": QUESTIONS,
 		"holidays": holidays(monday),
 		"time_off": time_off(monday),
@@ -675,6 +677,8 @@ def create_demo(prefix="", force=False, language=None, today=None, now=None):
 
 
 def _make_all(reg, plan, prefix, now, rplan=None):
+	from foss_booking import demo_rentals
+
 	texts = plan["texts"]
 	questions = {}
 	for key in dict.fromkeys(key for rows in QUESTIONS.values() for key, _kind, _required in rows):
@@ -719,6 +723,7 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 			"Booking Resource",
 			title=person["title"],
 			slug=prefix + person["slug"],
+			photo=demo_rentals.picture(reg, person["picture"]),
 			schedule=schedules[person["schedule"]],
 			capacity=1,
 			active=1,
@@ -740,6 +745,7 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 			slug=prefix + key,
 			is_published=1,
 			color=COLOURS[key],
+			image=demo_rentals.picture(reg, plan["pictures"][key]),
 			description=description,
 			duration_minutes=minutes,
 			slot_step_minutes=step,
@@ -768,8 +774,6 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 		)
 		events[key] = doc.name
 	if rplan:
-		from foss_booking import demo_rentals
-
 		demo_rentals.make(reg, rplan, prefix, zone, currency)
 	_bookings(reg, plan, events, people, questions, zone, now)
 
@@ -916,11 +920,11 @@ def _remove(reg):
 
 def _detach_real_files(reg):
 	"""Frappe gives the demo picture the address of an existing File with the same content and attaches the first
-	unattached File with that address to the demo Item: that may be the owner's own File. Deleting the Item would delete
-	it (row and file), so every File attached to a demo Item or Website Item that is older than the demo is detached
-	first and stays as it was."""
+	unattached File with that address to the demo record: that may be the owner's own File. Deleting the record would
+	delete it (row and file), so every File attached to a demo Item, Website Item, service or resource that is older
+	than the demo is detached first and stays as it was."""
 	started = reg.get("started")
-	for doctype in ("Item", "Website Item"):
+	for doctype in ("Item", "Website Item", "Booking Offer", "Booking Resource"):
 		names = reg.get("names", {}).get(doctype)
 		if started and names:
 			frappe.db.set_value(

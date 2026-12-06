@@ -1,0 +1,60 @@
+<div class="fb fb-shell" data-fb-root data-fb-route="/book" data-fb-api="/api/method/foss_booking.pages.api." data-fb-origins="">
+<noscript><p class="fb-note">Частина цієї сторінки працює краще з увімкненим JavaScript.</p></noscript>
+<div data-fb-flow>
+<div class="fb-head">
+<div>
+<h1>Стрижка</h1>
+<p class="fb-meta">45 min &middot; 450 UAH</p>
+</div>
+</div>
+<div class="fb-live" role="status" aria-live="polite" id="fb-status"></div>
+
+<form class="fb-filter" method="get" action="/book/haircut" data-fb-filter>
+	<input type="hidden" name="lang" value="uk">
+	<div class="fb-field">
+		<label for="fb-resource">Ресурс</label>
+		<select id="fb-resource" name="resource" data-fb-refresh>
+<option value="olena-kovalenko" selected>Олена Коваленко</option><option value="andriy-shevchenko">Андрій Шевченко</option>		</select>
+	</div>
+	<div class="fb-field">
+		<label for="fb-tz">Ваш часовий пояс</label>
+		<select id="fb-tz" name="tz" data-fb-refresh data-fb-tz>
+<option value="Europe/Kyiv" selected>Kyiv, UTC+2</option>		</select>
+	</div>
+	<button type="submit" class="fb-btn fb-nojs">Показати час</button>
+</form>
+<section aria-labelledby="fb-when">
+	<h2 id="fb-when">Дата й час</h2>
+<div class="fb-picker" data-fb-picker data-slug="haircut" data-resource="olena-kovalenko" data-tz="Europe/Kyiv" data-zone-label="Kyiv, UTC+2" data-lang="uk" data-month="2027-03" data-form="fb-book">
+	<div class="fb-cal">
+		<div class="fb-cal-head">
+<span class="fb-nav is-off" aria-hidden="true">&lsaquo;</span>			<h3 id="fb-month" class="fb-month">March 2027</h3>
+<span class="fb-nav is-off" aria-hidden="true">&rsaquo;</span>		</div>
+		<table class="fb-grid" aria-labelledby="fb-month">
+			<thead><tr><th scope="col">Mo</th></tr></thead>
+			<tbody>
+			</tbody>
+		</table>
+	</div>
+	<div class="fb-live" aria-live="polite" data-fb-slots-live>
+		<p class="fb-note">Наразі вільного часу немає. Зазирніть пізніше.</p>
+	</div>
+</div></section>
+<div data-fb-book-wrap hidden>
+<form class="fb-form" id="fb-book" method="post" action="/book/haircut" data-fb-book novalidate>
+	<input type="hidden" name="slug" value="haircut">
+	<input type="hidden" name="tz" value="Europe/Kyiv" data-fb-tz-field>
+	<div class="fb-hp" aria-hidden="true"><label>Залиште це поле порожнім<input type="text" name="company_url" tabindex="-1" autocomplete="off"></label></div>
+	<h2>Ваші дані</h2>
+	
+	<div class="fb-field"><label for="fb-name">Ім&#39;я <span class="fb-req">*</span></label><input id="fb-name" name="name" type="text" autocomplete="name" required maxlength="140" value=""></div>
+	<div class="fb-field"><label for="fb-email">Ел. пошта <span class="fb-req">*</span></label><input id="fb-email" name="email" type="email" autocomplete="email" required maxlength="140" value=""></div>
+	<div class="fb-field"><label for="fb-phone">Телефон</label><input id="fb-phone" name="phone" type="tel" autocomplete="tel" maxlength="20" value=""></div>
+	<div class="fb-field"><label for="fb-notes">Коментар</label><textarea id="fb-notes" name="notes" rows="3" maxlength="1000"></textarea></div>
+	<div class="fb-alert" role="alert" aria-live="assertive" data-fb-error hidden></div>
+	<button type="submit" class="fb-btn fb-primary" data-fb-submit>Записатися</button>
+</form>
+</div>
+</div>
+<script type="application/json" id="fb-i18n">{}</script>
+</div>

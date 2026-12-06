@@ -45,9 +45,9 @@ def hour_unit(reg, name):
 
 
 def picture(reg, key):
-	"""The address of the crane's own illustration: a copy of the app's picture in the site's public files, made as a File
-	and registered, so `remove_demo` deletes the row and the copy. A PNG (drawn from the SVG next to it): Webshop makes a
-	thumbnail of a product image and refuses an SVG."""
+	"""The address of a demo illustration (a crane, a service or a person): a copy of the app's picture in the site's
+	public files, made as a File and registered, so `remove_demo` deletes the row and the copy. A PNG (drawn from the SVG
+	next to it): Webshop makes a thumbnail of a product image and refuses an SVG."""
 	path = frappe.get_app_path("foss_booking", "public", "images", "demo", f"{key}.png")
 	with open(path, "rb") as source:
 		content = source.read()

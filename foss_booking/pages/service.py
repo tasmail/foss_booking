@@ -181,10 +181,22 @@ def translated(doctype, name, field, lang):
 	return send._translated(doctype, name, field, lang)
 
 
+def offer_picture(event):
+	"""The public picture of a service: its own, else the one of the linked Item, else an empty string."""
+	item = event.get("item")
+	return logic.picture(event.get("image"), lambda: item and frappe.db.get_value("Item", item, "image"))
+
+
+def resource_photo(name):
+	"""The public photo of a resource, or an empty string."""
+	return logic.public_image(frappe.get_cached_doc("Booking Resource", name).get("photo"))
+
+
 def _service_row(event, lang):
 	return {
 		"slug": event.name,
 		"title": translated("Booking Offer", event.name, "title", lang),
+		"image": offer_picture(event),
 		"description": translated("Booking Offer", event.name, "description", lang),
 		"duration": logic.duration_text(event.duration_minutes, lang),
 		"price": logic.price_text(event.price, event.currency),
@@ -244,6 +256,7 @@ def resources(event, lang):
 		{
 			"slug": row.resource,
 			"title": translated("Booking Resource", row.resource, "title", lang),
+			"photo": resource_photo(row.resource),
 		}
 		for row in active_rows(event)
 	]
@@ -565,7 +578,8 @@ def booking_view(doc, lang, token=None):
 	start = booking_logic.from_db(get_datetime(doc.start_utc))
 	event = frappe.get_cached_doc("Booking Offer", doc.offer)
 	people = [
-		translated("Booking Resource", name, "title", lang) for name, _seat in core.participants(doc.name)
+		{"title": translated("Booking Resource", name, "title", lang), "photo": resource_photo(name)}
+		for name, _seat in core.participants(doc.name)
 	]
 	now = _now_db()
 	status = doc.status
@@ -599,7 +613,8 @@ def booking_view(doc, lang, token=None):
 		"hold_minutes": s.email_confirmation_hold_minutes or 15,
 		"service": translated("Booking Offer", doc.offer, "title", lang),
 		"slug": doc.offer,
-		"resource_names": people,
+		"resource_names": [person["title"] for person in people],
+		"people": people,
 		"resource": doc.resource,
 		"collective": len(people) > 1,
 		"when": wording.format_when(start, zone, business or "UTC", lang),

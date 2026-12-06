@@ -767,3 +767,5 @@ Business time,Час компанії
 My time,Мій час
 Show times in,Показувати час
 Choose a valid month.,Оберіть коректний місяць.
+Picture,Зображення
+Shown on the list of services and on the service page. Empty: the picture of the linked Item.,Показується у списку послуг і на сторінці послуги. Порожньо: зображення пов'язаного товару.
