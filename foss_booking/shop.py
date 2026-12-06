@@ -299,6 +299,9 @@ def _shop_price(item_code, hours):
 	with _as_system(cart):
 		found = get_item_details(args)
 	price = flt(found.get("price_list_rate"))
+	margin = flt(found.get("margin_rate_or_amount"))
+	if margin:  # a margin rule raises the list rate first, as on the line
+		price += price * margin / 100 if found.get("margin_type") == "Percentage" else margin
 	if flt(found.get("discount_percentage")):  # as ERPNext prices the line: a percentage, else an amount
 		rate = price * (1 - flt(found.get("discount_percentage")) / 100)
 	else:

@@ -4,7 +4,7 @@
 {% include "webshop/templates/includes/cart/cart_items.html" %}
 {% for d in doc.items %}{% set fb = foss_booking_cart_line(d) %}{% if fb %}
 <tr data-fb-rental-line data-fb-cart-template>
-	<td colspan="3" class="small text-muted" style="overflow-wrap:anywhere;max-width:1px" data-fb-period>{{ (d.get("web_item_name") or d.item_name) | e }}: {{ _("Rental period") }}: {{ fb.period | e }}
+	<td colspan="3" class="small text-muted" style="overflow-wrap:anywhere;max-width:1px" data-fb-period>{{ (d.get("web_item_name") or d.item_name) | e }}: {{ _("Rental period") }}: {{ fb.period | e }} ({{ d.get_formatted("qty") }} {{ (d.uom or "") | e }})
 		{%- if fb.lapsed %} <span class="text-danger" data-fb-lapsed>{{ _("This period is no longer held for you.") }}</span>{% endif %}</td>
 </tr>
 <style>tr[data-name="{{ d.name | e }}"] .number-spinner{visibility:hidden}</style>

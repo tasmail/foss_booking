@@ -280,6 +280,10 @@ def check_cart_templates():
 		return
 	from frappe.utils.jinja import get_jenv
 
+	frappe.local.jloader = (
+		None  # a loader cached earlier in this process may not know this app yet (install-app)
+	)
+	frappe.local.jenv = None
 	for name in ("cart_items.html", "place_order.html"):
 		path = get_jenv().get_template(f"templates/includes/cart/{name}").filename or ""
 		if "foss_booking" not in path:

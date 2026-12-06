@@ -541,34 +541,39 @@ def scenario_kb():
 	)
 	get = m4.http_call("GET", "/api/method/foss_booking.shop.quote?item_code=" + CRANE)
 	R.check("kb the quote answers POST only", get.status in (403, 405), get.status)
-	rule = frappe.get_doc(
-		{
-			"doctype": "Pricing Rule",
-			"title": "ZZ Shop 10 percent",
-			"apply_on": "Item Code",
-			"items": [{"item_code": CRANE}],
-			"selling": 1,
-			"rate_or_discount": "Discount Percentage",
-			"discount_percentage": 10,
-			"company": frappe.defaults.get_global_default("company"),
-		}
-	).insert(ignore_permissions=True)
-	frappe.db.commit()
-	try:
-		quoted = as_user(USERS[0], app.quote, CRANE, **period(start, end))
-		add(USERS[0], CRANE, start, end)
-		cart = cart_of(USERS[0])
-		row = line(cart, CRANE)
-		billed = next(text for text in quoted["lines"] if text.startswith("Billed"))
-		R.check(
-			"kb with a Pricing Rule the quote shows the price the cart line gets (one price)",
-			frappe.utils.fmt_money(row.amount, currency=cart.currency) in billed
-			and frappe.utils.fmt_money(row.rate, currency=cart.currency) in billed,
-			(billed, row.rate, row.amount),
-		)
-	finally:
-		frappe.delete_doc("Pricing Rule", rule.name, force=True, ignore_permissions=True)
+	for title, values in (
+		("ZZ Shop 10 percent", {"discount_percentage": 10}),
+		("ZZ Shop 20 percent margin", {"margin_type": "Percentage", "margin_rate_or_amount": 20}),
+	):
+		rule = frappe.get_doc(
+			{
+				"doctype": "Pricing Rule",
+				"title": title,
+				"apply_on": "Item Code",
+				"items": [{"item_code": CRANE}],
+				"selling": 1,
+				"rate_or_discount": "Discount Percentage",
+				"company": frappe.defaults.get_global_default("company"),
+				**values,
+			}
+		).insert(ignore_permissions=True)
 		frappe.db.commit()
+		try:
+			quoted = as_user(USERS[0], app.quote, CRANE, **period(start, end))
+			add(USERS[0], CRANE, start, end)  # a second add replaces the line, priced anew
+			cart = cart_of(USERS[0])
+			row = line(cart, CRANE)
+			billed = next(text for text in quoted["lines"] if text.startswith("Billed"))
+			R.check(
+				f"kb with the Pricing Rule {title!r} the quote shows the price the cart line gets (one price)",
+				row.rate != 100
+				and frappe.utils.fmt_money(row.amount, currency=cart.currency) in billed
+				and frappe.utils.fmt_money(row.rate, currency=cart.currency) in billed,
+				(billed, row.rate, row.amount),
+			)
+		finally:
+			frappe.delete_doc("Pricing Rule", rule.name, force=True, ignore_permissions=True)
+			frappe.db.commit()
 
 
 # --- kc: add to cart ---------------------------------------------------------------------------------------------
@@ -1248,6 +1253,14 @@ def scenario_kl():
 	R.check(
 		"kl the cart page's +/- on a plain cart answers (with_items)", edited.status == 200, edited.text[:200]
 	)
+	shop(enable_checkout=1, payment_gateway_account=_gateway())
+	page = m4.http_call("GET", "/cart", headers={"Cookie": plain[0]})
+	R.check(
+		"kl with checkout on a plain-only cart page renders with Webshop's own Place Order button",
+		page.status == 200 and "btn-place-order" in page.text and "Send rental request" not in page.text,
+		page.status,
+	)
+	shop(enable_checkout=0, payment_gateway_account="")
 	start, end = local_slot(96, 9), local_slot(96, 12)
 	added = _post(mixed, "foss_booking.shop.add_to_cart", {"item_code": CRANE, **period(start, end)})
 	page = m4.http_call("GET", "/cart", headers={"Cookie": mixed[0]})
