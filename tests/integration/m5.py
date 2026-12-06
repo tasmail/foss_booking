@@ -2391,8 +2391,9 @@ def scenario_rd():
 
 
 def scenario_ww():
-	"""The Webshop product page: a rental product gets the marker (and only an enabled, published one); an ordinary product
-	page stays as it is, with Add to Cart; the selectors of the Webshop template are still there."""
+	"""The Webshop product page: a rental product gets the period picker of `shop.py` in place of Add to Cart (and only an
+	enabled, published one; the picker's own contract is scenario `ka`); an ordinary product page stays as it is, with
+	Add to Cart; the Webshop templates still have what the picker relies on."""
 	import os
 
 	import m4
@@ -2481,23 +2482,22 @@ def scenario_ww():
 			ordinary = m4.http_call("GET", pages["ZZ-WW-CHAIR"])
 			html = rental.text
 			R.check(
-				"ww the page of a rental product carries the marker, the address of the form, the link and our two assets",
+				"ww the page of a rental product has the period picker and its script, Add to Cart hidden, no old widget",
 				rental.status == 200
-				and "data-foss-rental" in html
-				and f'data-frame="/{m4.PUBLIC_ROUTE if hasattr(m4, "PUBLIC_ROUTE") else "book"}/embed/{event.name}?lang='
-				in html
-				and f'href="/book/{event.name}?lang=' in html
-				and "/assets/foss_booking/js/rental_widget.js" in html
-				and "btn-add-to-cart" in html,  # the template is Webshop's; the script hides the button
+				and "data-fb-rental-picker" in html
+				and "/assets/foss_booking/js/rental_picker.js" in html
+				and ".item-cart .btn-add-to-cart{display:none" in html
+				and "data-foss-rental" not in html
+				and "/embed/" not in html,  # no framed form any more
 				(rental.status, html[-600:]),
 			)
 			R.check(
 				"ww the page of an ordinary product is untouched: Add to Cart, nothing of ours",
 				ordinary.status == 200
 				and "btn-add-to-cart" in ordinary.text
-				and "foss_booking" not in ordinary.text
-				and "data-foss" not in ordinary.text
-				and "rental_widget" not in ordinary.text,
+				and "foss_booking" not in ordinary.text  # none of our assets
+				and "data-fb-rental-picker" not in ordinary.text
+				and "btn-add-to-cart{display:none" not in ordinary.text,
 				ordinary.status,
 			)
 			seen = {}
@@ -2520,27 +2520,23 @@ def scenario_ww():
 			frappe.db.commit()
 			hidden = m4.http_call("GET", pages["ZZ-WW-CRANE"]).text
 			R.check(
-				"ww an unpublished rental service puts no marker on the page (the cached page is made again)",
-				"data-foss-rental" not in hidden and "btn-add-to-cart" in hidden,
+				"ww an unpublished rental service puts no picker on the page and keeps Add to Cart (the cached page is made again)",
+				"data-fb-rental-picker" not in hidden
+				and "btn-add-to-cart{display:none" not in hidden
+				and "btn-add-to-cart" in hidden,
 			)
 			frappe.db.set_value("Booking Offer", event.name, "is_published", 1)
 			frappe.db.commit()
-			template = os.path.join(
-				frappe.get_app_path("webshop"), "templates", "generators", "item", "item_add_to_cart.html"
-			)
-			with open(template, encoding="utf-8") as handle:
-				text = handle.read()
+			folder = os.path.join(frappe.get_app_path("webshop"), "templates", "generators", "item")
+			with open(os.path.join(folder, "item_add_to_cart.html"), encoding="utf-8") as handle:
+				button = handle.read()
+			with open(os.path.join(folder, "item_details.html"), encoding="utf-8") as handle:
+				details = handle.read()
 			R.check(
-				"ww the Webshop template still has the selectors the script uses",
-				all(
-					needle in text
-					for needle in (
-						"item-cart",
-						"data-variant-item-code",
-						"btn-add-to-cart",
-						"btn-view-in-cart",
-					)
-				),
+				"ww the Webshop templates still have what the picker relies on (the hidden button, the description slot)",
+				all(needle in button for needle in ("item-cart", "btn-add-to-cart", "product-price"))
+				and "doc.web_long_description" in details
+				and details.index("item_add_to_cart.html") < details.index("doc.web_long_description"),
 			)
 		finally:
 			frappe.db.rollback()
