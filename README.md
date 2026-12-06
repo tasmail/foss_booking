@@ -1,96 +1,165 @@
 # Online Booking (foss_booking)
 
-Online booking for Frappe and ERPNext v15: customers book a time with a person or a team on a page of your site, and
-the business sees every booking in the Desk. MIT licence.
+Online booking and rental for Frappe and ERPNext v15: customers book a time with a person or a machine on a page of your
+site, or ask for a rental on the product page of your shop, and the business sees everything in the Desk. MIT licence.
+
+The booking pages are ordinary pages of the site: they take the header, footer, menu, colours and language switch of
+the website (and of Website Kit when it is installed). The app has no look settings of its own (no brand colour, logo or
+footer text). Mails and print forms use the standard ERPNext mechanisms (Email Template, Letter Head, Print Style).
 
 ## What it does
+
+Names: a **Booking Offer** is what is offered (a service with its rules, or a rental of one Item); a **Booking Resource**
+is who or what is booked (a person, or a machine). A **Booking** is one booked time.
+
+### Appointments
 
 For customers:
 - a public booking page (default address `/book`) with the services, a month calendar and the free times in the
   visitor's own time zone, a booking form with the questions of the service, and a booking number;
-- confirmation by e-mail link, a calendar file (.ics) with every booking mail, reminders, and cancel or reschedule by a
-  link in the mail, also without JavaScript (a one-time page that lists the bookings of an address);
-- pages and e-mails in Ukrainian, Russian and English, in the look of the website, usable on a phone and with a keyboard;
-- an embed for another site (one script tag; with a service address it frames that service, without one the list of services), the customer's right to download or delete their data.
+- confirmation by e-mail link, reminders, and cancel or reschedule by a link in the mail, also without JavaScript (a
+  one-time page that lists the bookings of an address); the confirmation and reschedule mails carry a calendar file
+  (`.ics`), the cancellation mail a calendar file that removes the event;
+- pages and mails in Ukrainian, Russian and English, usable on a phone and with a keyboard;
+- an embed for another site (one script tag; with a service address it frames that service, without one the list of
+  services). It is a standalone page for appointments only (a rental address answers the neutral 404), light only, and
+  it works only for the sites listed under "Sites that may embed the booking page" in Booking Settings;
+- the customer's right to download or delete their data.
 
 For staff:
-- services (duration, buffers, minimum notice, price), resources with working hours, holidays and time off,
-  teams (the customer chooses, round robin, or all at once), questions per service;
-- on a Booking form a manager or the booking's own resource can reschedule it (the customer gets the usual
-  reschedule mail); only a cancelled or completed booking can be deleted;
-- a service can be a rental (Booking mode Rental): the customer picks a start and an end by the hour, up to 31 days;
-  the unit (a Resource needs no schedule) is held for the whole span and every rental waits for the owner's approval
-  (a rental is requested only on the Webshop product page of its Item: start and end by date and time, a quote, the cart, the
-  request; a rental service has no public booking page, is not in the list or the embed, and its page address answers 404;
-  the open requests per rental service are capped by a soft limit in Booking Settings; the mails say From and Until (a request, the approval with a calendar file for the whole
-  interval, a decline, a reminder before the start, and a notice to the owner with the hours and the total); the Item
-  Price rates follow); a machine without a schedule of its own uses the one
-  that applies to its product, then to its item group (ERPNext) or its parent groups, then the default for all, else it
-  is available round the clock (set under "Applies to" on a working-hours schedule);
-  with ERPNext, when the owner approves a rental of a service linked to an Item, the booker gets a Customer (from his Lead
-  when there is one; an existing Contact is linked) and ONE draft Sales Order for the billable hours at the rate of the
-  request, never submitted (the manager adds transport or an operator); a rental confirmed any other way gets none. When
-  a booker asks for the erasure of his data, a Customer the booking made, its draft order, Contact and Lead are deleted
-  if Frappe's own link check finds nothing else that uses the Customer (another booking, a submitted order, an invoice,
-  a quotation, an opportunity, ...); otherwise it stays with its name, e-mail and phone anonymised. Submitted orders and
-  invoices are never changed: the Customer's docname usually equals the booker's name and stays in them, so for a
-  Customer that accounting records use, erasure is limited by those records; a rental whose order the manager
-  submitted but has not invoiced is therefore erased through this anonymising branch even under the keep-paid policy.
-  Only the booking that makes the Customer is flagged: a later booking of the same booker reuses the Customer and
-  does not delete it;
-  a rental request waits for the owner at most `Hours to decide on a rental request` (48 by default, 0 = no deadline)
-  from the e-mail confirmation: the machine is then released, the customer is told the request expired and approving
-  it is refused; other services that need approval have no deadline;
-  rental through the Webshop cart (when Webshop is installed): the page of a rental product (a Website Item whose Item
-  belongs to a published rental service) shows a period picker (start and end, date and time) in place of "Add to Cart";
-  the period goes into the cart as a line with its hours and is held for `Hold of an unpaid booking`; a second period
-  of the same product replaces the line; the cart needs a customer account (a guest is sent to the login and back);
-  the cart's button is "Send rental request": the whole cart becomes one submitted Quotation that waits for the owner,
-  who approves with "Create > Sales Order" and declines with "Set as Lost"; the customer can cancel a waiting request
-  from the link of the "request received" mail; Webshop's direct checkout of a cart with a rental is refused;
-  online payment is only possible after approval: on the Webshop order page only when Webshop checkout is on with a
-  Payment Gateway Account (checkout on without one breaks the login of every user) and the "Pay" of an order is allowed
-  to portal users (stock ERPNext refuses it; `fossdoc_shop` overrides it); otherwise the owner sends a standard Payment
-  Request or an invoice; install this app after Webshop (its cart templates win only then; a migrate logs an Error Log
-  row otherwise);
-- a double booking is closed in the database, not only in the page;
-- e-mails as standard Email Templates ("Booking: <kind> (<language>)", edited in the Desk by a System Manager, sent in the standard
-  Frappe mail wrapper with the logo and footer of the Email Account), a Workspace with number cards and charts (the charts use the default brand colour), script reports (bookings, load, upcoming day, lead
-  time, needs attention, cancellations), print formats that use the Letter Head and the Print Style, a busy-time feed read from a calendar address (ICS), and the
-  usual Frappe REST API, and a webhook payload helper (a fixed set of fields; Frappe's own Webhook DocType can be
-  pointed at it).
+- offers (duration, buffers, minimum notice, price, questions, a picture), resources with a photo, working hours,
+  holidays and time off, teams (the customer chooses, round robin, or all at once);
+- on a Booking form a manager or the booking's own resource can reschedule it (the customer gets the usual reschedule
+  mail); only a cancelled or completed booking can be deleted;
+- a double booking is closed in the database, not only in the page.
+
+### Rental
+
+A rental is an Offer in Rental mode that belongs to exactly one non-stock Item. The customer picks a start and an end
+(whole hours are billed, a minimum and a maximum apply, 31 days at most); the machine is held for the whole span and every
+rental waits for the owner's approval.
+
+A rental has no page on the booking site: it is not in the list or the embed, and its page address answers the neutral
+404. It is requested only on the **Webshop product page** of its Item (Webshop must be installed):
+
+1. The product page shows a period picker in place of "Add to Cart": two buttons (start and end) that open a month
+   calendar and a time list. Days the product cannot be rented on are grey. The times are those of the working hours.
+   The minimum (and maximum) is written under the title. Times are shown in the business time zone; when the visitor's
+   own clock differs, a thin line ("Time in Kyiv") lets the visitor switch the display to the browser's time.
+2. A quote line shows the rental time and what is billed (see "Price tiers"). Cards "per day / week / month" with the
+   prices of the Item stand before the picker when the Item has such prices.
+3. "Add to cart" needs a customer account (a guest is sent to the login and back). The period goes into the cart as a
+   line with its hours and is held for `Hold of an unpaid booking`. A second period of the same product replaces the line.
+4. The cart's button is "Send rental request": the whole cart becomes one submitted Quotation that waits for the owner.
+   Webshop's direct checkout of a cart with a rental is refused.
+5. The owner approves with "Create > Sales Order" (and submits it) or declines with "Set as Lost". The customer can cancel
+   a waiting request from the link of the "request received" mail. Mails: request received, the confirmation with a
+   calendar file for the whole interval, a decline, an expiry notice, a reminder before the start, and a notice to the
+   owner with the hours and the total (it opens the Quotation).
+6. A request waits for the owner at most `Hours to decide on a rental request` (48 by default, 0 = no deadline): the
+   machine is then released, the customer is told the request expired, and approving it is refused. A soft limit in
+   Booking Settings caps, per product, the requests and holds that are still open (the holds of carts too; an expired
+   hold is not counted).
+
+The app has no payment code of its own. A waiting request is a Quotation, and ERPNext accepts no payment against a
+Quotation (the app hides Webshop's "Pay" on a rental Quotation). After approval the order is an ordinary Sales Order:
+the owner invoices it or sends the customer a standard Payment Request from the Desk (this needs the Payments app and a
+Payment Gateway Account). ERPNext's `make_payment_request` (15.126 and later) is POST-only and accepts only a Sales
+Order or a Sales Invoice of the customer's own, submitted and visible on the website, never a Quotation. Webshop's order
+page draws "Pay" as a plain link (GET) when checkout is on, and the POST-only endpoint refuses it ("Not permitted"), so
+Webshop's stock "Pay" does not work on current v15 (read from the sources, not run on a live site). A working "Pay" on
+the approved Sales Order, shown only when online payment is configured on the site and otherwise a plain request, is
+planned (K3). Webshop's checkout may be switched on only with a Payment Gateway Account: the Webshop Settings form
+switches it off itself without one, and a value forced by SQL breaks the login of every customer. Install this app after
+Webshop: its cart templates win only then, and a migrate logs an Error Log row otherwise.
+
+### Price tiers
+
+Prices are net (VAT is added by the order and the invoice) and are ERPNext Item Prices: one hourly price and, optionally,
+a day, a week and a month price of the SAME Item, price list and currency, one Item Price per unit of measure. The unit
+must be in the Item's UOM table, and its conversion factor to the hour unit tells which tier it is: 24 is a day, 168 a
+week, 720 a month (30 days). The name of the unit does not matter. The hourly price is the first row that is not a tier.
+A tier needs the hourly price.
+
+The billable hours (started hours are rounded up, never below the minimum) are priced as the cheapest combination of
+whole months, weeks, days and hours counted from the start. At each level the rest is billed as the smaller units or as
+one more whole unit of that level, whichever is cheaper, so the total is never above hours x the hourly price, and with
+no tier prices it is exactly that. A day is 24 hours of elapsed time.
+
+The cart or order line keeps the billable hours as its quantity and takes an **effective hourly rate**: the tier total
+divided by the hours, rounded half up to the decimals of the `rate` field (2 unless the site sets a currency
+precision). The line amount (hours x that rate) can therefore differ from the exact tier total by at most hours x half
+of the last decimal. Example with prices of 10 per hour, 80 per day, 400 per week and 1200 per month: 219 hours is
+billed as 1 week + 2 days + 3 h = 590; the effective rate is 590 / 219 = 2.69 and the line is 219 x 2.69 = 589.11. The
+quote, the cart, the order and the owner's notice all show the amount of the line. A Pricing Rule on a rental line applies
+to the tier price. A line whose rate was typed by hand, or came from a quotation line, is left as it is.
+
+### Orders entered by staff
+
+A Quotation or a Sales Order made in the Desk can hold a rental or a booking: the header has a "Rental period" (start and
+end), and a line of an Item that has an Offer may carry its own period and its own resource, which overrides the header.
+The line's quantity (billable hours for a rental) and a Sales Order line's delivery date come from the period. A draft
+holds the period (a Quotation until its `Valid Till`, a draft Sales Order until it is deleted); an overlap refuses the
+save; the Sales Order submit confirms the booking; cancel, delete and "Set as Lost" release it. A submitted order cannot
+be moved: cancel and amend it. A line of an Item with an appointment Offer works the same, with quantity 1.
+
+### Where it shows in the Desk
+
+- the Item form has a "Rental" tab: the link to the Item's Offer, or the "Make rentable" button (it makes one machine
+  named after the Item and a published Offer with a minimum of one hour; a stock Item without stock transactions becomes
+  a non-stock Item; an Item with one unit of measure row and no Item Price gets the site's hour unit as its stock unit);
+  an Item has at most one Offer;
+- the Connections of Item, Employee, Customer, Booking Resource and Booking Offer have a group "Online booking" with the
+  Bookings; the Booking list has a Calendar view coloured by status;
+- a Workspace "Online Booking" with number cards and charts, and seven script reports (bookings, bookings by period,
+  load by resource, upcoming day list, lead time, needs attention, cancellations and no-shows);
+- mails are standard Email Templates named "Booking: <kind> (<language>)", edited in the Desk by a System Manager and sent
+  in the standard Frappe mail wrapper with the logo and footer of the Email Account (Reply-To of the booker's mails: the
+  Offer's address, else the one in Booking Settings); the print formats "Booking Confirmation Slip" and "Booking Day List" use the Letter Head
+  and the Print Style; reports use the standard report print;
+- a busy-time feed read from a calendar address (ICS), the usual Frappe REST API, and a webhook payload helper (a fixed
+  set of fields; Frappe's own Webhook DocType can be pointed at it).
 
 ## Requirements
 
-Frappe v15 and ERPNext v15 (required: the Item of an Offer is an ERPNext Item; installing the app installs ERPNext on the
-site when it is missing). Webshop is optional. Install it from the Apps tab of your site (or `bench get-app` and `bench install-app` on your own
-bench), then open Booking Settings, choose the business time zone and switch Public booking on. Nothing is public
-while that switch is off. "Create demo data" in Booking Settings (a button for a System Manager or a Booking Manager)
-makes a small sample business (it sends no mail); "Remove demo data" deletes it again, and refuses while a real
-booking uses a demo service or resource. On a live site the demo overwrites the public settings (business name, brand
-colour, consent text, footer, contact e-mail, default language) and publishes three bookable services until removed.
-With ERPNext and Webshop both installed the demo also adds three rental products (mobile cranes of 25, 50 and 100 t, each an
-Item with a published Website Item, specifications and an hourly Item Price in a "Demo rental" price list, with their
-machines, a working-hours template for the 25 t only, and three rental services); without them the rentals are skipped
-and the message says so. Removing the demo deletes all of it, and is refused while a real booking, order or quotation uses a
-demo rental service or Item.
+Frappe v15 and ERPNext v15. ERPNext is required (the Item of an Offer is an ERPNext Item); installing the app installs
+ERPNext on the site when it is available on the bench. Webshop is optional: it switches the rental through the shop on.
+Website Kit is optional and the two apps do not need each other.
 
-While public booking is on, the booking pages appear in the site menu as "Online booking" (a standard Top Bar Item of Website Settings), and they take the header, footer and colours of the website (and of Website Kit when it is installed). Neither app needs the other. With ERPNext installed, "Create a Lead for a confirmed booker" is on by default on a new install (not changed on existing sites). A confirmed booker is linked to an existing Customer through a Contact with the same e-mail address; a Customer that only has the e-mail on the Customer record itself is not matched and gets a Lead (when switched on).
+Install it from the Apps tab of your site (or `bench get-app` and `bench install-app` on your own bench), then open
+Booking Settings, choose the business time zone and switch Public booking on. Nothing is public while that switch is off.
+While it is on, the booking pages appear in the site menu as "Online booking" (a standard Top Bar Item of Website
+Settings). With ERPNext, "Create a Lead for a confirmed booker" is on by default on a new install (not changed on existing
+sites). A confirmed booker is linked to an existing Customer through a Contact with the same e-mail address; a Customer
+that only has the e-mail on the Customer record itself is not matched and gets a Lead (when switched on). The app makes
+no Customer and no Sales Order of its own (the Customer of a shop request is made by Webshop for a first-time shop user).
+
+## Demo data
+
+"Create demo data" in Booking Settings (a button for a System Manager or a Booking Manager) makes a small sample business
+with pictures: three services, three resources and sample bookings, in the language of the user who clicks (else the
+site language). It sends no mail. It writes no business name, colour, footer, contact, language or time zone; it only
+publishes three bookable services until removed, and fills the setting "Price list of rentals" when that is empty. With
+Webshop installed it also adds three rental products (mobile cranes of 25, 50 and 100 t, each an Item with a published
+Website Item, specifications, a picture, an hourly Item Price and a day, a week and a month price in a price list named
+in the demo language: "Demo rental", "Демо оренда" or "Демо аренда"), their machines, a working-hours schedule for the
+25 t only, and three rental offers; without Webshop the rentals are skipped and the message says so. "Remove demo data" deletes everything the demo made, and refuses while a real
+booking, order or quotation uses a demo service, resource or rental Item.
+
+## Not included
+
+Online payment (this version has no payment code; the Payments section of Booking Settings has nothing behind it),
+Google and Microsoft calendar connections (only a read-only ICS busy-time feed and the calendar file in the mails exist),
+and SMS.
 
 The code is written from scratch for this app; no code of another scheduler or of Webshop is copied.
-User documentation is published with the release (the address is set where the app is listed).
-
-## Not included yet
-
-Payments (a later release), Google and Microsoft calendar connections (only a read-only ICS busy-time feed and the
-calendar file in the mails exist), and SMS. Nothing here claims them.
 
 ## Tests
 
 Unit tests (no Frappe, no site):
 
 ```
-pip install pytest pytest-cov tomli tzdata
+pip install pytest pytest-cov tomli tzdata jinja2
 pytest --cov
 ```
 
