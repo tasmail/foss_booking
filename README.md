@@ -47,9 +47,11 @@ For staff:
   the cart's button is "Send rental request": the whole cart becomes one submitted Quotation that waits for the owner,
   who approves with "Create > Sales Order" and declines with "Set as Lost"; the customer can cancel a waiting request
   from the link of the "request received" mail; Webshop's direct checkout of a cart with a rental is refused;
-  online payment is only possible after approval, on the Webshop order page, and only when Webshop checkout is on with
-  a Payment Gateway Account (checkout on without one breaks the login of every user); otherwise the owner sends a
-  standard Payment Request or invoice;
+  online payment is only possible after approval: on the Webshop order page only when Webshop checkout is on with a
+  Payment Gateway Account (checkout on without one breaks the login of every user) and the "Pay" of an order is allowed
+  to portal users (stock ERPNext refuses it; `fossdoc_shop` overrides it); otherwise the owner sends a standard Payment
+  Request or an invoice; install this app after Webshop (its cart templates win only then; a migrate logs an Error Log
+  row otherwise);
 - a double booking is closed in the database, not only in the page;
 - e-mails as standard Email Templates ("Booking: <kind> (<language>)", edited in the Desk by a System Manager, sent in the standard
   Frappe mail wrapper with the logo and footer of the Email Account), a Workspace with number cards and charts (the charts use the default brand colour), script reports (bookings, load, upcoming day, lead

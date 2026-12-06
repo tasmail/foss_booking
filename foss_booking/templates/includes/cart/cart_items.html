@@ -1,56 +1,11 @@
-{#- Online Booking (shop.py): the lines of the Webshop cart. A rental line shows its period and no quantity buttons (its
-    quantity is the billable hours of the period); every other line is rendered by Webshop's own template. The classes
-    are the ones Webshop's cart script reads (notes, remove; `.cart-qty` is kept hidden so that a notes change keeps the
-    quantity). -#}
-{% from "webshop/templates/includes/macros.html" import product_image %}
-{% set fb_show_price = cart_settings.enable_checkout or cart_settings.show_price_in_quotation %}
-{% for d in doc.items %}
-{% set fb = foss_booking_cart_line(d) %}
-{% if fb %}
-	<tr data-name="{{ d.name | e }}" data-fb-rental-line>
-		<td style="width: 60%;">
-			<div class="d-flex">
-				<div class="cart-item-image mr-4">
-					{% if d.thumbnail %}
-						{{ product_image(d.thumbnail, alt=d.web_item_name, no_border=True) }}
-					{% else %}
-						<div class="no-image-cart-item">{{ frappe.utils.get_abbr(d.web_item_name or d.item_name) or "NA" }}</div>
-					{% endif %}
-				</div>
-				<div class="d-flex w-100" style="flex-direction: column;">
-					<div class="item-title mb-1 mr-3">{{ (d.get("web_item_name") or d.item_name) | e }}</div>
-					<div class="item-subtitle mr-2" data-fb-period>{{ _("Rental period") }}: {{ fb.period | e }}</div>
-					{% if fb.lapsed %}
-						<div class="text-danger small mt-1" data-fb-lapsed>{{ _("This period is no longer held for you.") }}</div>
-					{% endif %}
-					<div class="mt-2 notes">
-						<textarea data-item-code="{{ d.item_code | e }}" class="form-control" rows="2"
-							placeholder="{{ _('Where the machine will work, and anything we should know.') }}">{{ (d.additional_notes or '') | e }}</textarea>
-					</div>
-				</div>
-			</div>
-		</td>
-		<td class="text-right" style="width: 25%;">
-			<div class="d-flex justify-content-end">
-				<div class="mt-1 mb-4 mr-3 text-muted">{{ d.get_formatted("qty") }} {{ (d.uom or "") | e }}</div>
-				<input type="hidden" class="cart-qty" value="{{ d.qty }}" data-item-code="{{ d.item_code | e }}">
-				<div class="remove-cart-item column-sm-view d-flex" data-item-code="{{ d.item_code | e }}" role="button">
-					<span class="remove-cart-item-logo" aria-hidden="true">&times;</span>
-				</div>
-			</div>
-			{% if fb_show_price %}
-				<div class="text-right sm-item-subtotal">{{ d.get_formatted("amount") }}</div>
-			{% endif %}
-		</td>
-		{% if fb_show_price %}
-			<td class="text-right item-subtotal column-sm-view w-100">{{ d.get_formatted("amount") }}</td>
-		{% endif %}
-	</tr>
-{% endif %}
-{% endfor %}
-{% set fb_plain = foss_booking_plain_lines(doc) %}
-{% if fb_plain %}
-	{% with doc = fb_plain %}
-		{% include "webshop/templates/includes/cart/cart_items.html" %}
-	{% endwith %}
-{% endif %}
+{#- Online Booking (shop.py): the lines of the Webshop cart are Webshop's own template; a rental line gets one more row
+    with its period, and its quantity buttons are hidden (the quantity is the billable hours of the period; the hidden
+    `.cart-qty` field keeps it for Webshop's notes script). The data attribute marks this template for checks. -#}
+{% include "webshop/templates/includes/cart/cart_items.html" %}
+{% for d in doc.items %}{% set fb = foss_booking_cart_line(d) %}{% if fb %}
+<tr data-fb-rental-line data-fb-cart-template>
+	<td colspan="3" class="small text-muted" data-fb-period>{{ (d.get("web_item_name") or d.item_name) | e }}: {{ _("Rental period") }}: {{ fb.period | e }}
+		{%- if fb.lapsed %} <span class="text-danger" data-fb-lapsed>{{ _("This period is no longer held for you.") }}</span>{% endif %}</td>
+</tr>
+<style>tr[data-name="{{ d.name | e }}"] .number-spinner{visibility:hidden}</style>
+{% endif %}{% endfor %}

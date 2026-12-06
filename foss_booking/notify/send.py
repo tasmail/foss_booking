@@ -297,7 +297,8 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 		summary,
 		rental=rental,
 		policy=wording.policy_line(lang, event.cancel_cutoff_hours, event.reschedule_cutoff_hours),
-		desk_link=f"{frappe.utils.get_url().rstrip('/')}/app/booking/{doc.name}",
+		desk_link=frappe.utils.get_url().rstrip("/")
+		+ (f"/app/quotation/{doc.quotation}" if doc.get("quotation") else f"/app/booking/{doc.name}"),
 	)
 	subject, html = render(kind, lang, context, doc.name)
 	plain = templates.plain_summary(subject, summary)

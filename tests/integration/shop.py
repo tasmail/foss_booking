@@ -13,7 +13,8 @@ kh an emptied cart is deleted and releases its hold; a removed line releases its
 ki the direct POST of Webshop's place_order is refused (403) with checkout off and on, no Sales Order, the cart intact;
 	request_for_quotation over HTTP; a plain cart reaches Webshop's own methods; a taken period is HTTP 409;
 kj two customers race for the same period: one wins, the other gets 409;
-kk a hold that ran out in the cart: the cart says so; the request holds it again, or refuses when it is taken.
+kk a hold that ran out in the cart: the cart says so; the request holds it again, or refuses when it is taken;
+kl the cart page (GET /cart and Webshop's update_cart with_items) of a plain-only, a rental-only and a mixed cart.
 Everything is named `ZZ ...`, the settings are put back and the data removed at the end. Needs ERPNext and Webshop.
 """
 
@@ -540,6 +541,34 @@ def scenario_kb():
 	)
 	get = m4.http_call("GET", "/api/method/foss_booking.shop.quote?item_code=" + CRANE)
 	R.check("kb the quote answers POST only", get.status in (403, 405), get.status)
+	rule = frappe.get_doc(
+		{
+			"doctype": "Pricing Rule",
+			"title": "ZZ Shop 10 percent",
+			"apply_on": "Item Code",
+			"items": [{"item_code": CRANE}],
+			"selling": 1,
+			"rate_or_discount": "Discount Percentage",
+			"discount_percentage": 10,
+			"company": frappe.defaults.get_global_default("company"),
+		}
+	).insert(ignore_permissions=True)
+	frappe.db.commit()
+	try:
+		quoted = as_user(USERS[0], app.quote, CRANE, **period(start, end))
+		add(USERS[0], CRANE, start, end)
+		cart = cart_of(USERS[0])
+		row = line(cart, CRANE)
+		billed = next(text for text in quoted["lines"] if text.startswith("Billed"))
+		R.check(
+			"kb with a Pricing Rule the quote shows the price the cart line gets (one price)",
+			frappe.utils.fmt_money(row.amount, currency=cart.currency) in billed
+			and frappe.utils.fmt_money(row.rate, currency=cart.currency) in billed,
+			(billed, row.rate, row.amount),
+		)
+	finally:
+		frappe.delete_doc("Pricing Rule", rule.name, force=True, ignore_permissions=True)
+		frappe.db.commit()
 
 
 # --- kc: add to cart ---------------------------------------------------------------------------------------------
@@ -726,6 +755,11 @@ def scenario_ke():
 		(to_customer, to_owner),
 	)
 	R.check("ke the cart is empty after the request (a new cart starts)", cart_of(USERS[0]) is None)
+	R.check(
+		"ke the owner's mail opens the Quotation (where the decision is made)",
+		f"/app/quotation/{request.name}" in mail_text(OWNER, names[0]),
+		mail_text(OWNER, names[0])[-300:],
+	)
 
 	# a Desk quotation of the same Items mails nobody
 	from foss_booking import orders
@@ -809,6 +843,23 @@ def scenario_kf():
 		mails(USERS[0], [name]),
 	)
 
+	# after approval the manage link of the mail may not cancel or move the rental (it is the order's now)
+	from foss_booking.booking_core import service as core
+
+	for label, call in (
+		("cancel", lambda: core.cancel_booking(name, by="Booker")),
+		("move", lambda: core.reschedule_booking(name, local_slot(77, 13).isoformat(), by="Booker")),
+	):
+		refused = refusal(call)
+		R.check(
+			f"kf after approval the customer may not {label} the rental online (contact the business)",
+			refused
+			and "contact the business" in refused[2]
+			and booking(name).status == "Confirmed"
+			and cells(name) > 0,
+			refused,
+		)
+
 	# the owner did not decide in time
 	from foss_booking.booking_core import jobs
 
@@ -862,6 +913,15 @@ def scenario_kg():
 	add(USERS[1], HALL, local_slot(80, 9), local_slot(80, 12))
 	pending = send_request(USERS[1])
 	first, other = (row.booking for row in pending.items if row.booking)
+	from foss_booking.booking_core import service as core
+
+	before = booking(first).start_utc
+	moved = refusal(lambda: core.reschedule_booking(first, local_slot(80, 13).isoformat(), by="Booker"))
+	R.check(
+		"kg the customer may not move a waiting request's period from the manage link (the request keeps it)",
+		moved and "contact the business" in moved[2] and booking(first).start_utc == before,
+		moved,
+	)
 	text = mail_text(USERS[1], first)
 	found = re.search(r"#id=([\w-]+)&t=([\w-]+)", text)
 	R.check("kg the request-received mail carries a working manage link", bool(found), text[-300:])
@@ -994,6 +1054,14 @@ def scenario_ki():
 		"ki request_for_quotation over HTTP sends the rental request (submitted, the guard is whitelisted)",
 		sent.status == 200 and frappe.db.get_value("Quotation", sent.json(), "docstatus") == 1,
 		(sent.status, sent.text[:160]),
+	)
+	request_page = m4.http_call("GET", f"/quotations/{sent.json()}", headers={"Cookie": session[0]})
+	R.check(
+		"ki with checkout on a waiting rental request shows no Pay button on /quotations/<name>",
+		request_page.status == 200
+		and "pay-for-order" not in request_page.text
+		and sent.json() in request_page.text,
+		request_page.status,
 	)
 	shop(enable_checkout=0, payment_gateway_account="")
 	plain = _session(USERS[1])
@@ -1141,4 +1209,85 @@ def scenario_kk():
 		and "no longer available" in refused[2]
 		and cart_of(USERS[1]).docstatus == 0,
 		refused,
+	)
+
+
+# --- kl: the cart page renders for plain, rental and mixed carts --------------------------------------------------
+
+TEMPLATE_WARNING = "Booking: Webshop cart templates win over the rental cart"
+
+
+@guarded
+def scenario_kl():
+	import m4
+
+	from foss_booking import install
+
+	fixtures()
+	m4.start_server()
+	errors = frappe.db.count("Error Log", {"method": TEMPLATE_WARNING})
+	install.check_cart_templates()
+	R.check(
+		"kl our cart templates win over Webshop's on this site (no warning logged)",
+		frappe.db.count("Error Log", {"method": TEMPLATE_WARNING}) == errors,
+	)
+	plain, mixed = _session(USERS[0]), _session(USERS[1])
+	_post(plain, "webshop.webshop.shopping_cart.cart.update_cart", {"item_code": NUT, "qty": 2})
+	page = m4.http_call("GET", "/cart", headers={"Cookie": plain[0]})
+	R.check(
+		"kl a plain-only cart page renders with Webshop's own rows and button",
+		page.status == 200
+		and "number-spinner" in page.text
+		and "data-fb-period" not in page.text
+		and "Send rental request" not in page.text,
+		page.status,
+	)
+	edited = _post(
+		plain, "webshop.webshop.shopping_cart.cart.update_cart", {"item_code": NUT, "qty": 3, "with_items": 1}
+	)
+	R.check(
+		"kl the cart page's +/- on a plain cart answers (with_items)", edited.status == 200, edited.text[:200]
+	)
+	start, end = local_slot(96, 9), local_slot(96, 12)
+	added = _post(mixed, "foss_booking.shop.add_to_cart", {"item_code": CRANE, **period(start, end)})
+	page = m4.http_call("GET", "/cart", headers={"Cookie": mixed[0]})
+	R.check(
+		"kl a rental-only cart page shows the period, hides +/- of the line and offers the rental request",
+		added.status == 200
+		and page.status == 200
+		and "data-fb-period" in page.text
+		and ".number-spinner{visibility:hidden}" in page.text
+		and "Send rental request" in page.text,
+		(added.status, page.status),
+	)
+	_post(mixed, "webshop.webshop.shopping_cart.cart.update_cart", {"item_code": NUT, "qty": 2})
+	page = m4.http_call("GET", "/cart", headers={"Cookie": mixed[0]})
+	R.check(
+		"kl a mixed cart page renders both lines, the period once and the rental request",
+		page.status == 200
+		and page.text.count("data-fb-period") == 1
+		and NUT in page.text
+		and "Send rental request" in page.text,
+		page.status,
+	)
+	edited = _post(
+		mixed, "webshop.webshop.shopping_cart.cart.update_cart", {"item_code": NUT, "qty": 3, "with_items": 1}
+	)
+	R.check(
+		"kl the cart page's +/- on a mixed cart answers (with_items)", edited.status == 200, edited.text[:200]
+	)
+	frappe.db.rollback()
+	held = line(cart_of(USERS[1]), CRANE).booking
+	removed = _post(
+		mixed,
+		"webshop.webshop.shopping_cart.cart.update_cart",
+		{"item_code": CRANE, "qty": 0, "with_items": 1},
+	)
+	frappe.db.rollback()
+	R.check(
+		"kl removing the rental line of a mixed cart from the cart page answers and releases the hold",
+		removed.status == 200
+		and booking(held).status == "Cancelled"
+		and [row.item_code for row in cart_of(USERS[1]).items] == [NUT],
+		(removed.status, booking(held).status),
 	)

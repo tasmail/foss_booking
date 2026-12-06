@@ -26,7 +26,7 @@ HIDE_ADD_TO_CART = "<style>.item-cart .btn-add-to-cart{display:none !important}<
 
 
 def _options(times):
-	return '<option value=""></option>' + "".join(
+	return '<option value="">--:--</option>' + "".join(
 		f'<option value="{escape(t)}">{escape(t)}</option>' for t in times
 	)
 

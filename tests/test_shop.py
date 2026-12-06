@@ -140,7 +140,8 @@ def test_the_checkout_methods_of_webshop_are_guarded_by_whitelisted_functions():
 def test_the_shop_hooks_replace_the_old_widget():
 	from foss_booking import hooks
 
-	assert hooks.update_website_context == ["foss_booking.shop.product_page"]
+	assert hooks.update_website_context == ["foss_booking.shop.product_page", "foss_booking.shop.order_page"]
+	assert "foss_booking.install.check_cart_templates" in hooks.after_migrate
 	assert "foss_booking.shop.clear_product_pages" in hooks.doc_events["Booking Offer"]["on_update"]
 	quotation = hooks.doc_events["Quotation"]
 	assert quotation["before_validate"][-1] == "foss_booking.shop.before_validate"
@@ -161,16 +162,24 @@ def test_the_shop_hooks_replace_the_old_widget():
 		assert not (PACKAGE / path).exists()
 
 
-def test_the_cart_templates_show_the_period_and_keep_webshops_own_markup_for_other_lines():
+def test_the_cart_templates_add_only_the_period_and_keep_webshops_own_markup():
 	items = read("templates/includes/cart/cart_items.html")
-	assert "foss_booking_cart_line(d)" in items and "data-fb-period" in items
 	assert (
-		'type="hidden" class="cart-qty"' in items and "number-spinner" not in items
-	)  # no +/- on a rental line
-	assert '{% include "webshop/templates/includes/cart/cart_items.html" %}' in items
+		items.count("{% include") == 1
+		and '{% include "webshop/templates/includes/cart/cart_items.html" %}' in items
+	)
+	assert (
+		"foss_booking_cart_line(d)" in items
+		and "data-fb-period" in items
+		and "data-fb-cart-template" in items
+	)
+	assert (
+		".number-spinner{visibility:hidden}" in items
+	)  # no +/- on a rental line; Webshop's hidden-by-style qty stays
+	assert "<td style=" not in items and "cart-item-image" not in items  # no copy of Webshop's row markup
 	order = read("templates/includes/cart/place_order.html")
 	assert "foss_booking_cart_has_rental(doc)" in order and "btn-request-for-quotation" in order
-	assert '_("Send rental request")' in order and "btn-place-order" not in order
+	assert '_("Send rental request")' in order and "btn-place-order" not in order and "card-body" not in order
 	assert '{% include "webshop/templates/includes/cart/place_order.html" %}' in order
 
 

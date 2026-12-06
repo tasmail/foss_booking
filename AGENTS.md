@@ -44,17 +44,27 @@ Hourly rental: `foss_booking/rental/` (pricing, rates), the public rental page o
 also serves the embed) and `demo_rentals.py`. An approved request makes no Sales Order of its own any more (PR5).
 
 Shop rental (PR6): `shop.py` (rules in `shop_logic.py`), `public/js/rental_picker.js` and the Webshop template overrides
-`templates/includes/cart/cart_items.html` and `place_order.html` (they render a rental line or the rental button themselves and include
-Webshop's own template for everything else). The product page of a published rental Item gets the period picker through
-`update_website_context` (root `data-fb-rental-picker`, the quote only inside its `data-fb-quote`, empty as served, no price of its own:
-the contract `qa_verify` `booking_shell.product` of `tasmail/erpnext-infra` checks). The cart is the Webshop Quotation (`order_type`
-"Shopping Cart", which `orders.py` leaves to `shop.py`); its rental line holds the period as an "Order line" Booking ("Pending
-confirmation", `hold_minutes_unpaid`); "Send rental request" always submits it (also with `save_quotations_as_draft`), the holds then
-wait for `owner_decision_hours` (0: no deadline) and the "request received" and owner mails go out; the Sales Order submit of `orders.py`
-confirms; "Set as Lost" or the customer's cancel from the mail's manage link releases. Payment (K3): online only after approval, on the
-Webshop order page, which shows "Pay" only while Webshop checkout is on; checkout may be switched on ONLY with a Payment Gateway Account
-of an enabled gateway (without one Webshop's `get_party` fails and every login breaks; `qa_verify` `kit.shop.checkout` FAILs it).
-Without checkout the owner sends a standard Payment Request or a Sales Invoice. The app has no payment code.
+`templates/includes/cart/cart_items.html` and `place_order.html`: they include Webshop's own template and add only the period row of a
+rental line (its +/- hidden) or the rental button; no Webshop markup is copied (Webshop is GPL-3, this app MIT). Webshop's templates are
+overridden only while this app is installed AFTER Webshop (Frappe's loader takes the last installed app unless `template_apps` is set):
+`install.check_cart_templates` (after install and migrate) writes an Error Log row when Webshop's templates win; our templates carry
+`data-fb-cart-template`. The product page of a published rental Item gets the period picker through `update_website_context` (root
+`data-fb-rental-picker`, the quote only inside its `data-fb-quote`, empty as served, no price of its own: the contract `qa_verify`
+`booking_shell.product` of `tasmail/erpnext-infra` checks). The quote's rate is ERPNext's `get_item_details` for a cart Quotation, the
+function that prices the cart line, so pricing rules apply to both alike. The cart is the Webshop Quotation (`order_type` "Shopping
+Cart", which `orders.py` leaves to `shop.py`); its rental line holds the period as an "Order line" Booking ("Pending confirmation",
+`hold_minutes_unpaid`); "Send rental request" always submits it (also with `save_quotations_as_draft`), the holds then wait for
+`owner_decision_hours` (0: no deadline) and the "request received" (per rental line) and owner mails (opening the Quotation) go out; the
+Sales Order submit of `orders.py` confirms; "Set as Lost" or the customer's cancel from the mail's manage link releases. The customer may
+not move a request's Booking, and may not cancel or move one that a Sales Order took (contact the business). After the decision deadline
+the customer is told the request expired, but `/quotations/<name>` shows it open until ERPNext's job marks it Expired after `valid_till`.
+
+Payment (K3): online only after approval. Webshop shows "Pay" only while its checkout is on; on a waiting request (a Quotation) it is
+hidden (`shop.order_page`). Checkout may be switched on ONLY with a Payment Gateway Account of an enabled gateway (without one
+Webshop's `get_party` fails and every login breaks; `qa_verify` `kit.shop.checkout` FAILs it). Even then stock ERPNext refuses the
+"Pay" of `/orders/<Sales Order>` to a portal user ("Not permitted"): online payment needs an override like `fossdoc_shop`'s
+`make_payment_request` (`fossdoc_shop/overrides.py`), otherwise the customer pays by invoice or a Payment Request the owner sends from the
+Desk. The app has no payment code.
 
 Backend orders (PR5): `orders.py` (`doc_events` of Quotation and Sales Order, rules in `orders_logic.py`) and `booking_core/hold.py`
 (`hold_in_tx`/`release_in_tx`: a hold inside the caller's transaction under a savepoint, never a commit; `book()` cannot run in a document

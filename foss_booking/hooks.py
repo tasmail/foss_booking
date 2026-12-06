@@ -12,9 +12,17 @@ required_apps = ["frappe", "erpnext"]
 # The kit (`website_kit`) reads this to put "Online booking" in its menu; see `integration.py`.
 website_kit_partners = "foss_booking.integration.kit_contribution"
 
-after_install = ["foss_booking.install.after_install", "foss_booking.item_rental.ensure_setup"]
+after_install = [
+	"foss_booking.install.after_install",
+	"foss_booking.item_rental.ensure_setup",
+	"foss_booking.install.check_cart_templates",
+]
 before_uninstall = "foss_booking.install.before_uninstall"
-after_migrate = ["foss_booking.install.after_migrate", "foss_booking.item_rental.ensure_setup"]
+after_migrate = [
+	"foss_booking.install.after_migrate",
+	"foss_booking.item_rental.ensure_setup",
+	"foss_booking.install.check_cart_templates",
+]
 
 permission_query_conditions = {
 	"Booking": "foss_booking.permissions.booking_query_conditions",
@@ -69,7 +77,7 @@ doc_events = {
 		"on_update_after_submit": "foss_booking.orders.after_submit_change",
 	},
 }
-update_website_context = ["foss_booking.shop.product_page"]
+update_website_context = ["foss_booking.shop.product_page", "foss_booking.shop.order_page"]
 
 # Webshop's checkout must not order a rental cart directly (it would confirm the period with no owner approval): both
 # targets are guards in `shop.py`, themselves `@frappe.whitelist()`, that call the original for every other cart
@@ -119,7 +127,6 @@ jinja = {
 		"foss_booking.reports.printing.foss_booking_slip",
 		"foss_booking.reports.printing.foss_booking_day_list",
 		"foss_booking.shop.foss_booking_cart_line",
-		"foss_booking.shop.foss_booking_plain_lines",
 		"foss_booking.shop.foss_booking_cart_has_rental",
 	]
 }

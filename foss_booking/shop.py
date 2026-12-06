@@ -25,7 +25,7 @@ from datetime import datetime, timedelta
 
 import frappe
 from frappe import _
-from frappe.utils import add_days, fmt_money, formatdate, nowdate, strip_html
+from frappe.utils import add_days, flt, fmt_money, formatdate, nowdate, strip_html
 
 from foss_booking import orders
 from foss_booking import shop_logic as rules
@@ -220,8 +220,9 @@ def product_page(context):
 	from foss_booking.pages import logic as page_logic
 
 	words = {
-		"help": _("Times are in {0}. Choose the start and the end.").format(
-			wording.zone_label(_business_zone(), datetime.now(UTC))
+		# the offset only: the zone's city is an English word (`wording.zone_label` gives "Kyiv, UTC+2")
+		"help": _("Times are local ({0}). Choose the start and the end.").format(
+			wording.zone_label(_business_zone(), datetime.now(UTC)).rsplit(", ", 1)[-1]
 		),
 		"start": _("Start"),
 		"end": _("End"),
@@ -234,6 +235,21 @@ def product_page(context):
 	doc.web_long_description = picker + (own if strip_html(own).strip() else (doc.get("description") or ""))
 
 
+def order_page(context):
+	"""`update_website_context` of the portal page of a Quotation (`/quotations/<name>`): a shop rental request shows no
+	"Pay" button (Webshop shows it while checkout is on, and ERPNext refuses a payment against a Quotation; payment
+	comes after approval, on the Sales Order)."""
+	doc = context.get("doc")
+	if (
+		doc is not None
+		and getattr(doc, "doctype", None) == "Quotation"
+		and context.get("enabled_checkout")
+		and _is_cart(doc)
+		and has_rental(doc)
+	):
+		context.enabled_checkout = False
+
+
 def clear_product_pages(doc=None, method=None):
 	"""A Booking Offer was saved or deleted: the cached product pages are made again (they hold the picker)."""
 	from frappe.website.utils import clear_website_cache
@@ -242,23 +258,44 @@ def clear_product_pages(doc=None, method=None):
 
 
 def _shop_price(item_code, hours):
-	"""`(rate, currency)` of one unit of the Item at `hours` units for this visitor, the price the shop shows (its
-	price list and pricing rules, `erpnext.utilities.product.get_price`), or None when the shop shows no price."""
+	"""`(rate, currency)` of one unit of the Item at `hours` units for this visitor, or None when the shop shows no
+	price. The rate is what the cart line will get: ERPNext's `get_item_details` for a cart Quotation (the visitor's
+	price list, the pricing rules of a Quotation), the same function that prices the line when the cart is saved."""
 	shop = frappe.get_cached_doc("Webshop Settings")
 	guest = frappe.session.user == "Guest"
 	if not shop.show_price or (guest and shop.hide_price_for_guest):
 		return None
-	from erpnext.utilities.product import get_price
+	from erpnext.stock.get_item_details import get_item_details
 
 	cart = _webshop_cart()
 	party = None if guest else cart.get_party()
 	price_list = shop.price_list if guest else cart._set_price_list(shop, None)
-	found = get_price(
-		item_code, price_list, shop.default_customer_group, shop.company, qty=hours, party=party
-	)
-	if not found or not found.get("price_list_rate"):
+	currency = frappe.db.get_value("Price List", price_list, "currency") if price_list else None
+	if not currency:
 		return None
-	return found["price_list_rate"], found.get("currency")
+	args = {
+		"item_code": item_code,
+		"qty": hours,
+		"doctype": "Quotation",
+		"order_type": CART,
+		"company": shop.company,
+		"selling_price_list": price_list,
+		"price_list_currency": currency,
+		"currency": currency,
+		"conversion_rate": 1,
+		"plc_conversion_rate": 1,
+		"transaction_date": nowdate(),
+		"customer": party.name if party and party.doctype == "Customer" else None,
+		"customer_group": shop.default_customer_group if guest else None,
+		"quotation_to": "Customer",
+		"party_name": party.name if party else None,
+	}
+	with _as_system(cart):
+		found = get_item_details(args)
+	rate = found.get("rate") or flt(found.get("price_list_rate")) * (
+		1 - flt(found.get("discount_percentage")) / 100
+	) - flt(found.get("discount_amount"))
+	return (rate, currency) if rate and rate > 0 else None
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -608,12 +645,6 @@ def foss_booking_cart_line(row):
 		)
 		lapsed = rules.hold_lapsed(status, expires, logic.to_db(datetime.now(UTC)), logic.ACTIVE)
 	return {"period": _period(row), "lapsed": lapsed}
-
-
-def foss_booking_plain_lines(doc):
-	"""For `cart_items.html` (Jinja): the cart without its rental lines, for Webshop's own template, or None."""
-	rows = [row for row in (doc.get("items") if doc else []) if not row.get("rental_start")]
-	return frappe._dict(items=rows) if rows else None
 
 
 def foss_booking_cart_has_rental(doc):

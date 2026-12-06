@@ -1,14 +1,10 @@
-{#- Online Booking (shop.py): a cart with a rental line is sent as a rental request (Webshop's "Request for Quote"
-    button class, answered by the guard `foss_booking.shop.request_for_quotation`), with checkout on or off; any other
-    cart gets Webshop's own button. -#}
+{#- Online Booking (shop.py): a cart with a rental line is sent as a rental request (the class `btn-request-for-quotation`
+    is what Webshop's cart script binds; the guard `foss_booking.shop.request_for_quotation` answers), with checkout on or
+    off; any other cart gets Webshop's own button. -#}
 {% if foss_booking_cart_has_rental(doc) %}
-<div class="card h-100">
-	<div class="card-body p-0">
-		<button class="btn btn-primary btn-request-for-quotation font-md w-100" type="button" data-fb-rental-request>
-			{{ _("Send rental request") }}
-		</button>
-		<p class="text-muted small mt-2 mb-0">{{ _("This is a request, not a confirmed booking: the business decides on it and will write to you.") }}</p>
-	</div>
+<div data-fb-cart-template>
+	<button type="button" class="btn btn-primary btn-request-for-quotation w-100" data-fb-rental-request>{{ _("Send rental request") }}</button>
+	<p class="text-muted small mt-2 mb-0">{{ _("This is a request, not a confirmed booking: the business decides on it and will write to you.") }}</p>
 </div>
 {% else %}
 {% include "webshop/templates/includes/cart/place_order.html" %}

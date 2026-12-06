@@ -670,7 +670,7 @@ Send request,Отправить запрос
 Start,Начало
 The machine is free at this time.,Машина свободна в это время.
 The machine is not free at this time. Please choose another time.,Машина занята в это время. Выберите другое время.
-"This is a request, not a confirmed booking: the business decides on it and will write to you.","Это запрос, а не подтверждённая запись: бизнес решит и напишет вам."
+"This is a request, not a confirmed booking: the business decides on it and will write to you.","Это запрос, а не подтверждённая запись: мы рассмотрим его и напишем вам."
 This machine has too many open requests at the moment. Please try again later.,Для этой машины сейчас слишком много открытых запросов. Попробуйте позже.
 Times are in {0}. Choose the start and the end.,Время — по {0}. Выберите начало и конец.
 Until,До
@@ -681,7 +681,7 @@ from {0} h,от {0} ч
 Check availability,Проверить наличие
 The start must be in the future.,Начало должно быть в будущем.
 The start is too far ahead to be booked.,"Начало слишком далеко вперёд, чтобы его можно было забронировать."
-A machine is free at this time.,Какая-то машина свободна в это время.
+A machine is free at this time.,В это время есть свободная машина.
 No machine is free at this time. Please choose another time.,Ни одна машина не свободна в это время. Выберите другое время.
 A rental service takes no more open requests than this at once; 0 means no limit. A soft cap: requests that arrive at the same moment may pass together. The limit per e-mail address is the one above.,"Услуга аренды принимает не больше стольких открытых запросов одновременно; 0 — без ограничения. Мягкое ограничение: запросы, пришедшие одновременно, могут пройти вместе. Ограничение на один адрес эл. почты — то, что выше."
 owner_rental_new,Новый запрос на аренду (владельцу)
@@ -755,3 +755,4 @@ Add the period to the cart,Добавить период в корзину
 Request expired,Срок запроса истёк
 Send rental request,Отправить запрос на аренду
 This period is no longer held for you.,Этот период больше не удерживается для вас.
+Times are local ({0}). Choose the start and the end.,Время местное ({0}). Выберите начало и конец.
