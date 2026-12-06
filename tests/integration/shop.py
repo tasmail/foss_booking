@@ -714,7 +714,9 @@ def scenario_kc():
 		and "remove-cart-item" in items_html,
 		items_html[:300],
 	)
-	shop(show_price_in_quotation=0)  # Webshop then draws no price cell; the rental row still says the amount
+	# Webshop draws its price cell when checkout is on or the price is shown in the quotation
+	checkout = bool(frappe.db.get_single_value("Webshop Settings", "enable_checkout"))
+	shop(show_price_in_quotation=0)
 	try:
 		hidden = frappe.render_template(
 			"templates/includes/cart/cart_items.html", as_user(USERS[0], get_cart_quotation)
@@ -724,9 +726,9 @@ def scenario_kc():
 	R.check(
 		"kc the rental row says the amount of the line, without VAT, also when Webshop shows no price in the quotation",
 		"data-fb-amount" in hidden
-		and has_money(hidden, row.amount, cart.currency)
+		and has_money(hidden, row.net_amount, cart.currency)
 		and "without VAT" in hidden
-		and "item-subtotal" not in hidden,
+		and ("item-subtotal" in hidden) == checkout,  # Webshop's own cell follows its settings, ours does not
 		hidden[-400:],
 	)
 	R.check(
@@ -942,11 +944,11 @@ def scenario_kf():
 	R.check(
 		"kf the request mail shows the amount of the Quotation line and the confirmation that of the Sales Order line, "
 		"without VAT",
-		has_money(mail_text(USERS[0], name, first=True), request.items[0].amount, request.currency)
-		and has_money(text, so.items[0].amount, so.currency)
-		and so.items[0].amount == request.items[0].amount
+		has_money(mail_text(USERS[0], name, first=True), request.items[0].net_amount, request.currency)
+		and has_money(text, so.items[0].net_amount, so.currency)
+		and so.items[0].net_amount == request.items[0].net_amount
 		and "without VAT" in text,
-		(request.items[0].amount, so.items[0].amount, text[-400:]),
+		(request.items[0].net_amount, so.items[0].net_amount, text[-400:]),
 	)
 	found = re.search(r"#id=([\w-]+)&t=([\w-]+)", text)
 	R.check(
@@ -1018,7 +1020,7 @@ def scenario_kg():
 	)
 	R.check(
 		"kg the declined mail shows the period, so also the amount of the Quotation line, without VAT",
-		has_money(mail_text(USERS[0], name), request.items[0].amount, request.currency),
+		has_money(mail_text(USERS[0], name), request.items[0].net_amount, request.currency),
 		mail_text(USERS[0], name)[-400:],
 	)
 

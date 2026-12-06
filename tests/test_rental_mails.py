@@ -1,11 +1,11 @@
 """Mails and papers of a rental (no site): the stages and kinds, From and Until, the owner's notice with hours and
 total, no promise to the customer, no reschedule button, the calendar file of a multi-day interval."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
-from mail_sample import mail
+from mail_sample import TOTAL, mail
 from strings import PACKAGE
 
 from foss_booking.notify import content, templates
@@ -54,13 +54,13 @@ def test_a_rental_summary_says_from_and_until_and_a_request_promises_nothing(lan
 		assert words["when"] not in built.rows  # not a single date and time
 		assert STRINGS[language]["days"].format(n=3) in built.rows[words["duration"]]  # the length in days
 		assert words["billed"] not in built.rows  # no hours to the customer
-		assert built.rows[words["total"]] == "539 000 UAH"  # the total, and the label says it is without VAT
+		assert built.rows[words["total"]] == TOTAL  # the total, and the label says it is without VAT
 		assert "VAT" in words["total"] or "ПДВ" in words["total"] or "НДС" in words["total"]
 
 
 def test_the_owner_gets_the_hours_and_a_desk_button_and_the_customer_does_not():
 	owner = mail("owner_rental_new")
-	assert owner.rows["Billed hours"] == "77" and owner.rows["Total (without VAT)"] == "539 000 UAH"
+	assert owner.rows["Billed hours"] == "77" and owner.rows["Total (without VAT)"] == TOTAL
 	assert owner.buttons == {"Open in the Desk": "https://example.com/app/booking/SAMPLE"}
 	assert "Until" in owner.rows and "From" in owner.rows
 	assert "Desk" not in mail("rental_received").text
@@ -235,7 +235,7 @@ def test_the_declined_mail_shows_the_period_so_it_shows_the_amount_and_the_other
 		for kind in ("rental_received", "confirmation", "rental_declined"):
 			rows = mail(kind, language, rental=True).rows
 			assert words["from"] in rows and words["until"] in rows  # the period is there ...
-			assert rows[words["total"]] == "539 000 UAH"  # ... so is the amount
+			assert rows[words["total"]] == TOTAL  # ... so is the amount
 		for kind in ("cancelled", "rental_expired", "reminder", "rescheduled", "manage_link"):
 			assert words["total"] not in mail(kind, language, rental=True).rows
 		assert words["total"] not in mail("confirmation", language).rows  # an appointment has no amount
@@ -251,7 +251,11 @@ class Fields:
 			"utils",
 			SimpleNamespace(
 				flt=float,
-				fmt_money=lambda amount, currency=None: f"{amount:,.2f} {currency}".replace(",", " "),
+				get_datetime=lambda value: value,
+				# the symbol first (the Currency record's, else the code), the default number format of a site
+				fmt_money=lambda amount, currency=None: (
+					f"{ {'UAH': chr(0x20B4)}.get(currency, currency) } {amount:,.2f}"
+				),
 			),
 			raising=False,
 		)
@@ -261,34 +265,46 @@ class Fields:
 			self.frappe.values[(doctype, name, field)] = value
 
 
-def test_the_amount_of_a_rental_mail_is_the_amount_of_its_order_line(frappe, monkeypatch):
-	"""The Quotation line (cart, request, decline) and, once there is one, the Sales Order line: the numbers the shop
-	shows, pricing rules and tiers included; the Booking's own snapshot is never taken when a line exists."""
+def booking(**links):
+	"""A Booking as the sender reads it: its links to an order line by name."""
+	return SimpleNamespace(get=lambda name: links.get(name))
+
+
+def test_the_amount_of_a_rental_mail_is_the_net_amount_of_its_order_line(frappe, monkeypatch):
+	"""The Quotation line (cart, request, decline) and, once there is a submitted one, the Sales Order line: the numbers
+	the shop shows, pricing rules and tiers included, without the VAT of a tax row included in the rate (`net_amount`,
+	not the gross `amount`); the Booking's own snapshot is never taken when a line exists."""
 	from foss_booking.notify import send
 
 	fields = Fields(frappe, monkeypatch)
-	fields.put("Quotation Item", "QI-1", amount=1200.5)
-	fields.put("Quotation", "QTN-1", currency="UAH")
-	fields.put("Sales Order Item", "SI-1", amount=1000)
-	fields.put("Sales Order", "SO-1", currency="UAH")
+	fields.put("Quotation Item", "QI-1", net_amount=1200.5, amount=1440.6)
+	fields.put("Quotation", "QTN-1", currency="UAH", docstatus=0)
+	fields.put("Sales Order Item", "SI-1", net_amount=1000, amount=1200)
+	fields.put("Sales Order", "SO-1", currency="UAH", docstatus=1)
 	event = SimpleNamespace()
-	request = SimpleNamespace(
-		get=lambda name: {"quotation": "QTN-1", "quotation_item": "QI-1"}.get(name),
-		rental_billable_hours=5,
-		rate_snapshot=99,
-	)
-	assert send._amount_text(request, event) == "1 200.50 UAH"
-	approved = SimpleNamespace(
-		get=lambda name: {
-			"quotation": "QTN-1",
-			"quotation_item": "QI-1",
-			"sales_order": "SO-1",
-			"sales_order_item": "SI-1",
-		}.get(name)
-	)
-	assert send._amount_text(approved, event) == "1 000.00 UAH"  # the order's line wins over the request's
-	fields.put("Sales Order Item", "SI-1", amount=0)
+	request = booking(quotation="QTN-1", quotation_item="QI-1")
+	assert send._amount_text(request, event) == "\u20b4 1,200.50"
+	approved = booking(quotation="QTN-1", quotation_item="QI-1", sales_order="SO-1", sales_order_item="SI-1")
+	assert send._amount_text(approved, event) == "\u20b4 1,000.00"  # the order's line wins over the request's
+	fields.put("Sales Order Item", "SI-1", net_amount=0)
 	assert send._amount_text(approved, event) == ""  # nothing to pay: no row of zero
+
+
+def test_a_sales_order_that_is_not_submitted_is_not_the_order_yet(frappe, monkeypatch):
+	"""A draft Sales Order can still be edited (here: a rate), a cancelled one is no order: the Quotation line is the
+	amount then, also for a Quotation that was Set as Lost (the decline mail)."""
+	from foss_booking.notify import send
+
+	fields = Fields(frappe, monkeypatch)
+	fields.put("Quotation Item", "QI-1", net_amount=1200.5)
+	fields.put("Quotation", "QTN-1", currency="UAH", docstatus=1, status="Lost")
+	fields.put("Sales Order Item", "SI-1", net_amount=777)
+	declined = booking(quotation="QTN-1", quotation_item="QI-1", sales_order="SO-1", sales_order_item="SI-1")
+	for docstatus in (0, 2):
+		fields.put("Sales Order", "SO-1", currency="UAH", docstatus=docstatus)
+		assert send._amount_text(declined, SimpleNamespace()) == "\u20b4 1,200.50", docstatus
+	fields.put("Sales Order", "SO-1", currency="UAH", docstatus=1)
+	assert send._amount_text(declined, SimpleNamespace()) == "\u20b4 777.00"
 
 
 def test_a_rental_without_an_order_line_shows_the_price_it_stored_at_the_request(frappe, monkeypatch):
@@ -301,13 +317,63 @@ def test_a_rental_without_an_order_line_shows_the_price_it_stored_at_the_request
 		"stored_price",
 		lambda booking, event: SimpleNamespace(quote=SimpleNamespace(net=450), currency="EUR"),
 	)
-	staff = SimpleNamespace(get=lambda name: None)
-	assert send._amount_text(staff, SimpleNamespace()) == "450.00 EUR"
+	staff = booking()
+	assert send._amount_text(staff, SimpleNamespace()) == "EUR 450.00"
 	monkeypatch.setattr(rates, "stored_price", lambda booking, event: None)
 	assert send._amount_text(staff, SimpleNamespace()) == ""
 
 
-def test_the_summary_asks_for_the_amount_of_a_rental_mail_only():
-	source = read("notify/send.py")
-	body = source[source.index("def _summary") : source.index("# --- one text kind")]
-	assert "_amount_text(doc, event) if rental and kind in content.AMOUNT_KINDS" in body
+def summary_rows(frappe, monkeypatch, kind, language, mode="Rental", net_amount=1200.5):
+	"""The rows (label -> value) of `send._summary` for a made-up Booking on a Quotation line, read through the fake."""
+	from foss_booking.notify import send
+
+	fields = Fields(frappe, monkeypatch)
+	fields.put("Quotation Item", "QI-1", net_amount=net_amount)
+	fields.put("Quotation", "QTN-1", currency="UAH", docstatus=0)
+	docs = {
+		("Booking Offer", "OFF-1"): SimpleNamespace(
+			booking_mode=mode,
+			location_type="",
+			rental_min_hours=1,
+			get=lambda name, default=None: {"title": "Crane"}.get(name, default),
+		),
+		("Booking Resource", "RES-1"): SimpleNamespace(get=lambda name, default=None: "Machine 1"),
+	}
+	monkeypatch.setattr(frappe, "get_cached_doc", lambda doctype, name=None: docs[(doctype, name)])
+	start = datetime(2027, 3, 1, 8, 0)
+	values = {
+		"offer": "OFF-1",
+		"quotation": "QTN-1",
+		"quotation_item": "QI-1",
+		"location_snapshot": "",
+		"start_utc": start,
+		"end_utc": start + timedelta(hours=5),
+		"duration_minutes": 300,
+		"public_id": "x7k2m9qa4wzd",
+		"rental_billable_hours": 5,
+		"owner_pending_since": None,
+		"hold_expires_at": None,
+	}
+	doc = SimpleNamespace(**values, get=lambda name: values.get(name))
+	rows = send._summary(doc, kind, language, ["Machine 1"], ("Europe/Kyiv", "Europe/Kyiv"))
+	return {label: value for label, value, _href in rows}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_summary_of_a_rental_mail_has_the_total_row_with_the_amount_of_the_order_line(
+	frappe, monkeypatch, language
+):
+	total = STRINGS[language]["label"]["total"]
+	for kind in sorted(content.AMOUNT_KINDS):
+		assert summary_rows(frappe, monkeypatch, kind, language)[total] == "\u20b4 1,200.50", kind
+	for kind in ("cancelled", "rental_expired", "reminder", "rescheduled", "manage_link"):
+		assert total not in summary_rows(frappe, monkeypatch, kind, language), kind
+	assert total not in summary_rows(frappe, monkeypatch, "rental_received", language, net_amount=0)
+	for kind in ("confirmation", "owner_new"):  # an appointment has no amount
+		assert total not in summary_rows(frappe, monkeypatch, kind, language, mode="Appointment"), kind
+
+
+def test_the_summary_shows_the_billed_hours_to_the_owner_only(frappe, monkeypatch):
+	billed = STRINGS["en"]["label"]["billed"]
+	assert summary_rows(frappe, monkeypatch, "owner_rental_new", "en")[billed] == "5"
+	assert billed not in summary_rows(frappe, monkeypatch, "rental_received", "en")

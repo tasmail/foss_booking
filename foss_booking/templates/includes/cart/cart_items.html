@@ -1,12 +1,13 @@
 {#- Online Booking (shop.py): the lines of the Webshop cart are Webshop's own template; a rental line gets one more row
     with its period, and its quantity buttons are hidden (the quantity is the billable hours of the period; the hidden
-    `.cart-qty` field keeps it for Webshop's notes script). The row also says the amount of the line (the same number
-    the quote and the Quotation line have, without VAT) whatever "Show Price in Quotation" of Webshop says: Webshop's
-    own price cell is hidden by that setting. The data attribute marks this template for checks. -#}
+    `.cart-qty` field keeps it for Webshop's notes script). The row also says the amount of the line without VAT (`net_amount`: a
+    tax included in the rate is taken out; for a line without such a tax it is the number the quote and the line have) when it is
+    not zero, whatever "Show Price in Quotation" of Webshop says: Webshop's own price cell is hidden by that setting.
+    The money text is written as Webshop writes its own cell (`get_formatted`, no escaping: a number and the currency symbol). The data attribute marks this template for checks. -#}
 {% include "webshop/templates/includes/cart/cart_items.html" %}
 {% for d in doc.items %}{% set fb = foss_booking_cart_line(d) %}{% if fb %}
 <tr data-fb-rental-line data-fb-cart-template>
-	<td colspan="3" class="small text-muted" style="overflow-wrap:anywhere;max-width:1px" data-fb-period>{{ (d.get("web_item_name") or d.item_name) | e }}: {{ _("Rental period") }}: {{ fb.period | e }} ({{ d.get_formatted("qty") }} {{ (d.uom or "") | e }}): <span data-fb-amount>{{ d.get_formatted("amount") }}</span> {{ _("without VAT") }}
+	<td colspan="3" class="small text-muted" style="overflow-wrap:anywhere;max-width:1px" data-fb-period>{{ (d.get("web_item_name") or d.item_name) | e }}: {{ _("Rental period") }}: {{ fb.period | e }} ({{ d.get_formatted("qty") }} {{ (d.uom or "") | e }}){% if d.net_amount %}: <span data-fb-amount>{{ d.get_formatted("net_amount") }}</span> {{ _("without VAT") }}{% endif %}
 		{%- if fb.lapsed %} <span class="text-danger" data-fb-lapsed>{{ _("This period is no longer held for you.") }}</span>{% endif %}</td>
 </tr>
 <style>tr[data-name="{{ d.name | e }}"] .number-spinner{visibility:hidden}</style>

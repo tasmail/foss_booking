@@ -110,11 +110,20 @@ Price tiers (FB-5, owner decision of 05.12: hour, day, week, month; prices witho
   counts. `tests/erpnext_fake.py` transcribes the order of work of Webshop and ERPNext the unit tests run against; the integration
   scenario `km` runs the same on a site (cart, request, Sales Order, Desk Quotation).
 - The amount (owner decision, prices without VAT, the shop's money format): the rental row of the cart page says the amount of the
-  line whatever "Show Price in Quotation" of Webshop says (`templates/includes/cart/cart_items.html`); the mails "request received",
-  "confirmation" and "declined" of a rental and the notice to the owner show it as the summary row "Total (without VAT)"
-  (`content.AMOUNT_KINDS`, `send._amount_text`): the amount of the Sales Order line of the Booking once there is one, else of its
-  Quotation line (so it is the quote's, the cart's, the Quotation's and the Sales Order's number, rules and tiers included), else
-  the stored snapshot of a Booking without an order. Mails of appointments are unchanged.
+  line, when it is not zero, whatever "Show Price in Quotation" of Webshop says (`templates/includes/cart/cart_items.html`); the mails
+  "request received", "confirmation" and "declined" of a rental and the notice to the owner show it as the summary row "Total
+  (without VAT)" (`content.AMOUNT_KINDS`, `send._amount_text`): the amount of the submitted Sales Order line of the Booking once
+  there is one (a draft one may still be edited, a cancelled one is no order), else of its Quotation line (so it is the quote's, the
+  cart's, the Quotation's and the Sales Order's number, rules and tiers included), else the stored snapshot of a Booking without an
+  order. The cart row and the mails read `net_amount`, not `amount`: when a tax row is included in the print rate `amount` is the gross line, while
+  `net_amount` is the line without that tax; without such a row they are equal. `net_amount` also holds the share of a document
+  discount that ERPNext distributes into the lines (discount on the net total); the quote and the snapshot know no document
+  discount, so with one the mails and the cart row show the discounted number, as the Quotation and the Sales Order do. Mails of
+  appointments are unchanged.
+- The confirmation mail after an approval has no plain token at hand (only its hash is stored), so it issues a new one for its manage
+  link (`send._booker_token`); the hash replaces the stored one only after the mail is queued, so a send that queues nothing leaves
+  the old link alive. The old link, that of the cancel button of the "request received" mail, stops working at the approval: the
+  confirmation carries the new one. Reminders keep the id-only link on purpose.
 - The quote (`shop.quote`, the existing endpoint) writes `Billed: 1 week + 2 days + 3 h = total` when the tiers make the period
   cheaper (units spelled in English, short in uk and ru), else the old `N h at R per hour` line; the picker script shows lines as
   text and is unchanged.

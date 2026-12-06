@@ -184,16 +184,21 @@ def _queue(recipient, kind, subject, html, reference, reply_to, ics, live_link):
 
 
 def _order_line(doc):
-	"""`(amount, currency)` of the order line the Booking sits on: that of the Sales Order once there is one, else the
-	Quotation's (the line of the cart, the request and the order, so the amount of the mail is theirs); None without one."""
+	"""`(amount, currency)` of the order line the Booking sits on, without VAT: that of the Sales Order once there is a
+	submitted one (a draft one may still be edited, a cancelled one is no order), else the Quotation's (the line of the
+	cart, the request and the order, so the amount of the mail is theirs); None without one. `net_amount` is the line
+	without the VAT that a tax row included in the rate holds, and with the share of a discount on the net total."""
 	for parent, item, link in (
 		("Sales Order", "Sales Order Item", "sales_order"),
 		("Quotation", "Quotation Item", "quotation"),
 	):
 		order, row = doc.get(link), doc.get(link + "_item")
-		amount = frappe.db.get_value(item, row, "amount") if order and row else None
+		head = frappe.db.get_value(parent, order, ["currency", "docstatus"]) if order and row else None
+		if not head or (parent == "Sales Order" and head[1] != 1):
+			continue
+		amount = frappe.db.get_value(item, row, "net_amount")
 		if amount is not None:
-			return amount, frappe.db.get_value(parent, order, "currency")
+			return amount, head[0]
 	return None
 
 
@@ -267,13 +272,13 @@ def send_for(name, kind, token=None, left=None):
 
 
 def _booker_token(doc, kind, audience, token):
-	"""The token of the links of a mail: the one the caller holds, or for a confirmation without one a new token
-	(its hash replaces the stored one, the mail that carried the old one is superseded)."""
+	"""`(token, hash)` of the links of a mail: the one the caller holds (no hash), or for a confirmation without one a
+	new token and its hash. The caller stores the hash once the mail is queued (`_send_audience`): the mail that carried
+	the old token is superseded then, and a send that queues nothing leaves the old link alive."""
 	if not content.needs_new_token(kind, audience, token):
-		return token
+		return token, None
 	issued = issue_token()
-	frappe.db.set_value("Booking", doc.name, "token_hash", issued.token_hash, update_modified=False)
-	return issued.token
+	return issued.token, issued.token_hash
 
 
 def _send_audience(doc, settings, kind, audience, token, left=None):
@@ -298,7 +303,7 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 		return []
 	if audience == content.BOOKER and not _within_rate_limit(doc, settings):
 		return []
-	token = _booker_token(doc, kind, audience, token)
+	token, new_hash = _booker_token(doc, kind, audience, token)
 	lang = language[0]
 	business_zone = settings.business_time_zone or doc.schedule_zone
 	zone = (
@@ -350,6 +355,8 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 		row = _queue(recipient, kind, subject, html, ("Booking", doc.name), reply_to, ics, live)
 		if row:
 			queued.append(row.name)
+	if new_hash and queued:  # the new link is in a queued mail: only now the old one dies
+		frappe.db.set_value("Booking", doc.name, "token_hash", new_hash, update_modified=False)
 	return queued
 
 

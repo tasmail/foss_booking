@@ -323,33 +323,95 @@ def test_the_manage_button_of_every_mail_with_a_token_opens_the_booking(kind, la
 	assert "&t=tok-1" in built.html.replace("&amp;", "&")
 
 
-def test_a_confirmation_without_a_token_gets_a_new_one_and_no_other_mail_does(frappe, monkeypatch):
+def test_a_confirmation_without_a_token_gets_a_new_one_and_no_other_mail_does():
 	from foss_booking.engine.tokens import verify_token
 	from foss_booking.notify import content, send
 
-	writes = []
+	doc = SimpleNamespace(name="BKG-1")
+	fresh, token_hash = send._booker_token(doc, "confirmation", content.BOOKER, None)
+	assert verify_token(fresh, token_hash)
+	for kind in ("reminder", "cancelled", "rental_declined", "owner_new"):  # no new token for these
+		assert send._booker_token(doc, kind, content.BOOKER, None) == (None, None)
+	assert send._booker_token(doc, "confirmation", content.STAFF, None) == (
+		None,
+		None,
+	)  # no link in a staff mail
+	assert send._booker_token(doc, "confirmation", content.BOOKER, "held") == (
+		"held",
+		None,
+	)  # a held one is kept
+
+
+def sent_confirmation(frappe, monkeypatch, queued):
+	"""Runs `_send_audience` of a confirmation to the booker without a token, the queue answering `queued` (a row or
+	None); returns the result, the `set_value` calls, the tokens of the links and the `live_link` flags of the queued mails."""
+	from foss_booking.notify import content, send
+
+	writes, links, live = [], [], []
 	monkeypatch.setattr(
 		frappe.db, "set_value", lambda *args, **kwargs: writes.append((args, kwargs)), raising=False
 	)
-	doc = SimpleNamespace(name="BKG-1")
-	fresh = send._booker_token(doc, "confirmation", content.BOOKER, None)
-	((args, kwargs),) = writes
-	assert args[:3] == ("Booking", "BKG-1", "token_hash") and verify_token(fresh, args[3])
-	assert kwargs == {"update_modified": False}
-	for kind in ("reminder", "cancelled", "rental_declined", "owner_new"):  # no new token for these
-		assert send._booker_token(doc, kind, content.BOOKER, None) is None
-	assert send._booker_token(doc, "confirmation", content.STAFF, None) is None  # the staff mail has no link
-	assert send._booker_token(doc, "confirmation", content.BOOKER, "held") == "held"  # a held token is kept
-	assert len(writes) == 1
-
-
-def test_the_sender_renews_the_token_before_it_builds_the_links():
-	source = (Path(__file__).parent.parent / "foss_booking/notify/send.py").read_text(encoding="utf-8")
-	body = source[source.index("def _send_audience") : source.index("def _calendar_file")]
-	assert body.index("token = _booker_token(doc, kind, audience, token)") < body.index(
-		"content.build_links("
+	monkeypatch.setattr(
+		frappe,
+		"utils",
+		SimpleNamespace(get_url=lambda: "https://example.com", get_datetime=lambda value: value),
+		raising=False,
 	)
-	assert (
-		"live = audience == content.BOOKER and bool(token)" in body
-	)  # a renewed token marks the mail as live
-	assert body.index("token = _booker_token(") < body.index("live = audience")
+	offer = SimpleNamespace(
+		booking_mode="Appointment", cancel_cutoff_hours=24, reschedule_cutoff_hours=24, contact_email=None
+	)
+	monkeypatch.setattr(frappe, "get_cached_doc", lambda doctype, name=None: offer, raising=False)
+	monkeypatch.setattr(send, "_participants", lambda name, only=None: [])
+	monkeypatch.setattr(send, "_within_rate_limit", lambda doc, settings: True)
+	monkeypatch.setattr(send, "_translated", lambda doctype, name, field, language: "Title")
+	monkeypatch.setattr(send, "business_name", lambda settings: "Acme")
+	monkeypatch.setattr(send, "_summary", lambda *args: [])
+	monkeypatch.setattr(send, "_calendar_file", lambda *args: None)
+	monkeypatch.setattr(send, "render", lambda kind, lang, context, reference="": ("Subject", "<p>x</p>"))
+	monkeypatch.setattr(send, "_queue", lambda *args: live.append(args[-1]) or queued)
+	real = content.build_links
+	monkeypatch.setattr(content, "build_links", lambda *args: links.append(args[-1]) or real(*args))
+	start = datetime(2027, 3, 1, 8, 0)
+	doc = SimpleNamespace(
+		name="BKG-1",
+		offer="OFF-1",
+		public_id="x7k2m9qa4wzd",
+		erasure_status=None,
+		booker_email="anna@example.com",
+		booker_name="Anna",
+		booker_language="en",
+		booker_time_zone="UTC",
+		booker_email_hash=None,
+		schedule_zone="UTC",
+		status="Confirmed",
+		hold_expires_at=None,
+		owner_pending_since=None,
+		start_utc=start,
+		end_utc=start + timedelta(minutes=30),
+		location_snapshot="",
+		get=lambda name: None,
+	)
+	settings = SimpleNamespace(
+		languages_offered=[],
+		default_language="en",
+		business_time_zone="UTC",
+		public_route="book",
+		contact_email="",
+	)
+	result = send._send_audience(doc, settings, "confirmation", content.BOOKER, None)
+	return result, writes, links, live
+
+
+def test_the_new_token_of_a_confirmation_is_stored_once_the_mail_is_queued(frappe, monkeypatch):
+	from foss_booking.engine.tokens import verify_token
+
+	result, writes, links, live = sent_confirmation(frappe, monkeypatch, SimpleNamespace(name="EQ-1"))
+	assert result == ["EQ-1"] and live == [True]  # a mail with a live link is redacted after it is sent
+	((args, kwargs),) = writes
+	assert args[:3] == ("Booking", "BKG-1", "token_hash") and kwargs == {"update_modified": False}
+	assert links[0] and verify_token(links[0], args[3])  # the mail carries the token whose hash is stored
+
+
+def test_a_confirmation_that_queues_nothing_leaves_the_old_link_alive(frappe, monkeypatch):
+	result, writes, _links, _live = sent_confirmation(frappe, monkeypatch, None)
+	assert result == [] and writes == []

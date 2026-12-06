@@ -17,6 +17,7 @@ SAMPLE = {
 	"ru": ("Анна Пример", "Консультация", "Елена Коваль"),
 	"en": ("Anna Example", "Consultation", "Sam Carter"),
 }
+TOTAL = "₴ 539,000.00"  # `frappe.utils.fmt_money` of a UAH amount on a default site: the symbol, a space, "#,###.##"
 RENTAL_KINDS = ("rental_received", "rental_declined", "owner_rental_new", "rental_expired")
 
 
@@ -64,7 +65,7 @@ def sample_context(kind, language, *, rental=False, booker=None, token="preview"
 			number=content.display_id("x7k2m9qa4wzd"),
 			rental=rental,
 			billed_hours=minutes // 60 if kind == "owner_rental_new" else 0,
-			total_text="539 000 UAH" if rental and kind in content.AMOUNT_KINDS else "",
+			total_text=TOTAL if rental and kind in content.AMOUNT_KINDS else "",
 			decide_by=start - timedelta(hours=12) if kind == "owner_rental_new" else None,
 		)
 	)

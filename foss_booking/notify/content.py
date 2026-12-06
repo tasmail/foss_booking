@@ -82,14 +82,14 @@ def book_stage(status, hold_expires_at, owner_pending_since):
 
 
 # The booker mails whose manage link must open the booking and that can be sent where no plain token is at hand (an
-# approval by the owner, a Sales Order submit, a payment). A reminder is left out: its link is meant to hold the id only.
+# approval by the owner, a Sales Order submit). A reminder is left out: its link is meant to hold the id only.
 NEW_TOKEN_KINDS = frozenset({"confirmation"})
 
 
 def needs_new_token(kind, audience, token):
 	"""Whether the mail of `kind` to `audience` must get a new token: a confirmation to the booker without one. Only the
-	hash is stored, so the plain token of an earlier mail cannot be repeated; the new one replaces it (that mail was
-	superseded by this one, as with a reschedule)."""
+	hash is stored, so the plain token of an earlier mail cannot be repeated; the new one replaces it once the mail is
+	queued (that mail was superseded by this one, as with a reschedule)."""
 	return audience == BOOKER and not token and kind in NEW_TOKEN_KINDS
 
 
