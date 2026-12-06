@@ -46,10 +46,20 @@ def quotation_hold_end(valid_till, to_utc):
 	return to_utc(datetime.combine(day + timedelta(days=1), time()))
 
 
-def list_priced(rate, price_list_rate, from_quotation):
+def has_rules(pricing_rules):
+	"""Whether the `pricing_rules` of a line (ERPNext keeps a JSON list or comma separated names) names a rule."""
+	return bool((pricing_rules or "").strip().strip("[]").strip())
+
+
+def list_priced(rate, price_list_rate, from_quotation, ruled_rate=None, places=2):
 	"""Whether the price list may price a rental line by the tiers: it was not taken over from a quotation line (that
-	price was quoted and stays), and its rate is empty or the list rate itself. A rate typed by hand, or made by a
-	pricing rule (then it differs from the list rate), is the seller's price and is never changed."""
+	price was quoted and stays), and its rate is empty, the list rate itself, or what the pricing rules the line carries
+	made of the list rate (`ruled_rate`, only for a line a rule was applied to; ERPNext rounds the rate to `places`
+	decimals). A rate typed by hand is the seller's price and is never changed."""
 	if from_quotation:
 		return False
-	return not rate or abs(float(rate) - float(price_list_rate or 0)) < 1e-9
+	if not rate:
+		return True
+	if abs(float(rate) - float(price_list_rate or 0)) < 1e-9:
+		return True
+	return ruled_rate is not None and abs(float(rate) - float(ruled_rate)) <= 0.5 * 10**-places + 1e-9

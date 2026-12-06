@@ -12,6 +12,7 @@ hours x rate is the tier total. Without such rows nothing changes. Needs a site;
 (pure)."""
 
 from dataclasses import dataclass
+from datetime import timedelta
 from decimal import Decimal
 
 import frappe
@@ -177,3 +178,37 @@ def stored_price(booking, event):
 	if not (booking.rental_billable_hours and booking.rate_snapshot):
 		return None
 	return price(event, booking.duration_minutes or 1, rate=booking.rate_snapshot, currency=booking.currency)
+
+
+def hourly_first(doc, method=None):
+	"""`on_update` of an Item Price: Webshop's price block (product page, list, wishlist, variant selector) shows the
+	FIRST Item Price of the Item and list, and ERPNext reads them by `modified` ascending, that is the row edited longest
+	ago. When the hourly row of a rental Item is saved, the day, week and month rows of the same list that are not newer
+	than it are moved to just after it (`modified` only, no event), so the hourly price stays the one the page shows."""
+	if not doc.item_code or not frappe.db.exists("Booking Offer", {"item": doc.item_code}):
+		return
+	stock_uom = frappe.db.get_value("Item", doc.item_code, "stock_uom")
+	table = {
+		row.uom: row.conversion_factor
+		for row in frappe.get_all(
+			"UOM Conversion Detail",
+			filters={"parent": doc.item_code, "parenttype": "Item"},
+			fields=["uom", "conversion_factor"],
+		)
+	}
+
+	def tier(uom):
+		return pricing.tier_of(pricing.unit_hours(uom, stock_uom, table))
+
+	if tier(doc.uom):
+		return  # a tier row was saved: the hourly row is older than it
+	saved = frappe.utils.get_datetime(doc.modified)
+	for row in frappe.get_all(
+		"Item Price",
+		filters={"item_code": doc.item_code, "price_list": doc.price_list, "name": ["!=", doc.name]},
+		fields=["name", "uom", "modified"],
+	):
+		if tier(row.uom) and frappe.utils.get_datetime(row.modified) <= saved:
+			frappe.db.set_value(
+				"Item Price", row.name, "modified", saved + timedelta(microseconds=1), update_modified=False
+			)

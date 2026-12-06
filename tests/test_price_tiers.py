@@ -7,11 +7,12 @@ import importlib
 import os
 import random
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal as D
 from types import ModuleType, SimpleNamespace
 from zoneinfo import ZoneInfo
 
+import erpnext_fake as erp
 import pytest
 from engine.conftest import needs_tzdata
 from strings import PACKAGE
@@ -191,6 +192,11 @@ def test_a_tier_of_zero_is_not_a_price_and_an_unknown_unit_is_ignored():
 # --- the line: the effective rate and the amount to the cent ----------------------------------------------------------
 
 
+def line_amount(hours, rate, places):
+	"""The amount of a line as ERPNext makes it: `hours x rate` rounded half up to the currency's `places`."""
+	return (rate * hours).quantize(D(1).scaleb(-places), rounding="ROUND_HALF_UP")
+
+
 @pytest.mark.parametrize("places", [2, 3, 4, 6])
 def test_the_effective_rate_is_the_total_per_hour_rounded_to_the_places_of_the_rate_field(places):
 	rate = pricing.effective_rate(D(800), 24, places)
@@ -199,12 +205,6 @@ def test_the_effective_rate_is_the_total_per_hour_rounded_to_the_places_of_the_r
 	)
 	assert pricing.effective_rate(D(225), 168, 2) == D("1.34")  # 1.3392857...
 	assert pricing.effective_rate(D("2.5"), 4, 2) == D("0.63")  # 0.625: half up, never to even
-
-
-def test_the_amount_is_hours_times_rate_rounded_half_up_to_the_currency():
-	assert pricing.line_amount(168, D("1.34"), 2) == D("225.12")
-	assert pricing.line_amount(3, D("0.335"), 2) == D("1.01")  # 1.005 rounds up
-	assert pricing.line_amount(24, D("33.33"), 2) == D("799.92")
 
 
 def test_the_deviation_from_the_tier_total_is_at_most_hours_times_half_the_last_decimal():
@@ -219,7 +219,7 @@ def test_the_deviation_from_the_tier_total_is_at_most_hours_times_half_the_last_
 			hours = random.randint(1, 744)
 			total = pricing.tier_quote(hours, prices).total
 			rate = pricing.effective_rate(total, hours, places)
-			deviation = abs(pricing.line_amount(hours, rate, 2) - total.quantize(D("0.01")))
+			deviation = abs(line_amount(hours, rate, 2) - total.quantize(D("0.01")))
 			bound = D(hours) * D(1).scaleb(-places) / 2 + D("0.005")  # the half cent of the final rounding
 			assert deviation <= bound, (places, hours, total, rate)
 			worst[places] = max(worst.get(places, D(0)), deviation)
@@ -231,7 +231,7 @@ def test_with_six_decimals_the_line_amount_is_the_tier_total_to_the_cent_for_eve
 	for hours in range(1, 745):
 		total = pricing.tier_quote(hours, FULL).total
 		rate = pricing.effective_rate(total, hours, 6)
-		assert pricing.line_amount(hours, rate, 2) == total, hours
+		assert line_amount(hours, rate, 2) == total, hours
 
 
 def test_the_demo_prices_are_exact_for_whole_units_and_the_deviation_of_a_mix_is_shown():
@@ -239,10 +239,10 @@ def test_the_demo_prices_are_exact_for_whole_units_and_the_deviation_of_a_mix_is
 	prices = {"hour": D(crane["rate"]), **{unit: D(rate) for unit, rate in crane["tiers"].items()}}
 	for hours in (24, 168, 720):
 		total = pricing.tier_quote(hours, prices).total
-		assert pricing.line_amount(hours, pricing.effective_rate(total, hours, 2), 2) - total <= D("0.12") * 3
+		assert line_amount(hours, pricing.effective_rate(total, hours, 2), 2) - total <= D("0.12") * 3
 	mixed = pricing.tier_quote(219, prices)
 	rate = pricing.effective_rate(mixed.total, 219, 2)
-	assert abs(pricing.line_amount(219, rate, 2) - mixed.total) <= D("1.10")
+	assert abs(line_amount(219, rate, 2) - mixed.total) <= D("1.10")
 
 
 # --- the price rows of an Item ---------------------------------------------------------------------------------------
@@ -518,9 +518,24 @@ def test_the_shop_rate_applies_margin_and_discount_as_the_cart_line_does():
 def test_a_line_priced_by_the_list_may_get_the_tier_rate_and_a_manual_or_quoted_one_never():
 	assert orders_logic.list_priced(None, None, None) and orders_logic.list_priced(0, 0, None)
 	assert orders_logic.list_priced(100.0, 100, None)  # the list rate itself
-	assert not orders_logic.list_priced(90, 100, None)  # a rate typed by hand, or made by a pricing rule
+	assert not orders_logic.list_priced(90, 100, None)  # a rate typed by hand
+	assert not orders_logic.list_priced(
+		90, 100, None, ruled_rate=None
+	)  # no rule on the line: the seller's price
+	assert orders_logic.list_priced(
+		90, 100, None, ruled_rate=90.004, places=2
+	)  # made by a pricing rule of the line
+	assert not orders_logic.list_priced(
+		90, 100, None, ruled_rate=90.006, places=2
+	)  # more than a rounding away
+	assert not orders_logic.list_priced(90, 100, "SAL-QTN-2026-00001-1", ruled_rate=90)
 	assert not orders_logic.list_priced(100, 100, "SAL-QTN-2026-00001-1")  # taken over from a quotation line
 	assert not orders_logic.list_priced(None, None, "row")
+
+
+def test_a_line_names_a_pricing_rule_when_erpnext_has_kept_one():
+	assert orders_logic.has_rules('["PRLE-0001"]') and orders_logic.has_rules("PRLE-0001,PRLE-0002")
+	assert not any(orders_logic.has_rules(value) for value in (None, "", "[]", " [ ] "))
 
 
 # --- the quote, the cart line and the order on a stub of Frappe ---------------------------------------------------------
@@ -558,6 +573,7 @@ def site(monkeypatch, frappe):
 	shop = importlib.import_module("foss_booking.shop")
 	orders = importlib.import_module("foss_booking.orders")
 	frappe.session.user = "Guest"
+	monkeypatch.setattr(frappe, "get_cached_value", lambda doctype, name, field: "UAH", raising=False)
 	monkeypatch.setattr(
 		shop,
 		"frappe",
@@ -745,6 +761,224 @@ def test_a_line_that_the_tiers_do_not_cheapen_or_that_is_not_list_priced_is_left
 	assert row.rate == pytest.approx(33.333333, abs=1e-6)
 	row = run_line(site, monkeypatch, 5, rate=33.333333, price_list_rate=33.333333)  # the period got shorter
 	assert (row.rate, row.price_list_rate) == (None, None)
+
+
+# --- a Pricing Rule on the cart line (F5): the transcription of Webshop and ERPNext is `tests/erpnext_fake.py` --------
+
+RULES = {
+	"10 percent": {"discount_percentage": 10},
+	"5 per hour": {"discount_amount": 5},
+	"20 percent margin": {"margin_type": "Percentage", "margin_rate_or_amount": 20},
+	"margin and discount": {
+		"margin_type": "Percentage",
+		"margin_rate_or_amount": 20,
+		"discount_percentage": 10,
+	},
+}
+
+
+def cart_doc(**values):
+	return SimpleNamespace(
+		get=lambda name, default=None: {"selling_price_list": "Web", "currency": "UAH", **values}.get(
+			name, default
+		)
+	)
+
+
+def saved_line(site, monkeypatch, hours, rule, tiers=True, places=6):
+	"""The cart line as `add_to_cart` makes it: Webshop clears and refetches it, `before_validate` of the app runs
+	`tier_line`, ERPNext validates it. without `tiers` the app does not touch the line (the hourly price)."""
+	with_rows(monkeypatch)
+	monkeypatch.setattr(rates, "field_places", lambda field, currency=None: places)
+	row = erp.line()
+	row.get = erp.get(row)
+	erp.webshop_cart_save(row, 100, rule, hours, places)
+	doc = cart_doc()
+	if tiers:
+		site.orders.tier_line(doc, row, hours)
+	erp.validate(row, 100, rule, hours, places)
+	return row
+
+
+@pytest.mark.parametrize("hours", [24, 168, 219, 744])
+@pytest.mark.parametrize("name", list(RULES))
+def test_a_pricing_rule_on_the_line_works_on_the_tier_rate_and_the_quote_says_what_the_line_holds(
+	site, monkeypatch, name, hours
+):
+	rule = RULES[name]
+	row = saved_line(site, monkeypatch, hours, rule)
+	item_details(site, monkeypatch, 100, **erp.rule_details(100, rule))
+	billed = site.shop._billed_line("CRANE", hours, "en", *site.shop._shop_price("CRANE", hours))
+	quoted = float(billed.rsplit("= ", 1)[1].split()[0])
+	assert row.amount == pytest.approx(quoted, abs=0.01)  # the quote and the line agree
+	hourly = saved_line(site, monkeypatch, hours, rule, tiers=False)
+	assert (
+		row.amount < hourly.amount
+	)  # the tier is cheaper than the rule on the hourly price: it was not dropped
+	kept = (row.price_list_rate, row.rate, row.amount)
+	site.orders.tier_line(cart_doc(), row, hours)  # the cart is saved again
+	erp.validate(row, 100, rule, hours, 6)
+	assert (row.price_list_rate, row.rate, row.amount) == kept  # and nothing is discounted twice
+
+
+@pytest.mark.parametrize("name", list(RULES))
+def test_a_ruled_line_of_a_period_the_tiers_do_not_cheapen_is_priced_as_before(site, monkeypatch, name):
+	rule = RULES[name]
+	row = saved_line(site, monkeypatch, 5, rule)
+	plain = saved_line(site, monkeypatch, 5, rule, tiers=False)
+	assert (row.price_list_rate, row.rate, row.amount) == (plain.price_list_rate, plain.rate, plain.amount)
+	long = saved_line(
+		site, monkeypatch, 219, rule
+	)  # the period gets shorter: the tier rate of the line before goes
+	site.orders.tier_line(cart_doc(), long, 5)
+	erp.validate(long, 100, rule, 5, 6)
+	assert (long.price_list_rate, long.rate, long.amount) == (plain.price_list_rate, plain.rate, plain.amount)
+
+
+def test_the_rate_of_a_ruled_line_is_what_the_rule_makes_of_the_tier_rate_before_erpnext_validates(
+	site, monkeypatch
+):
+	with_rows(monkeypatch)
+	monkeypatch.setattr(rates, "field_places", lambda field, currency=None: 6)
+	row = erp.line()
+	row.get = erp.get(row)
+	erp.webshop_cart_save(row, 100, RULES["10 percent"], 219, 6)
+	assert (row.price_list_rate, row.rate) == (100, 90)  # the hourly price with the rule: what the hook meets
+	site.orders.tier_line(cart_doc(), row, 219)
+	tier_rate = 5900 / 219
+	assert row.price_list_rate == pytest.approx(tier_rate, abs=1e-6)
+	assert row.rate == pytest.approx(tier_rate * 0.9, abs=1e-6)
+
+
+def test_a_rate_the_seller_typed_stays_also_when_erpnext_has_made_it_a_margin_or_a_rule_is_on_the_line(
+	site, monkeypatch
+):
+	with_rows(monkeypatch)
+	monkeypatch.setattr(rates, "field_places", lambda field, currency=None: 6)
+	row = erp.line(price_list_rate=100, rate=180)  # typed above the list rate
+	row.get = erp.get(row)
+	erp.validate(row, 100, None, 24, 6)
+	assert (row.margin_type, row.margin_rate_or_amount) == (
+		"Amount",
+		80,
+	)  # ERPNext reads it as a margin of 80
+	site.orders.tier_line(cart_doc(), row, 24)  # the document is saved again
+	assert (row.rate, row.price_list_rate) == (180, 100)
+	typed = erp.line(price_list_rate=100, rate=77, pricing_rules='["PRLE-0001"]', discount_percentage=10)
+	typed.get = erp.get(typed)  # a rule is on the line but the seller typed another rate over it
+	site.orders.tier_line(cart_doc(), typed, 24)
+	assert (typed.rate, typed.price_list_rate) == (77, 100)
+
+
+def test_a_document_in_another_currency_than_its_price_list_is_left_to_erpnext(site, monkeypatch):
+	with_rows(monkeypatch)
+	monkeypatch.setattr(rates, "field_places", lambda field, currency=None: 6)
+	row = erp.line()
+	row.get = erp.get(row)
+	site.orders.tier_line(
+		cart_doc(currency="USD"), row, 24
+	)  # the tier prices are in UAH, the list's currency
+	assert (row.rate, row.price_list_rate) == (None, None)
+	site.orders.tier_line(cart_doc(currency="UAH"), row, 24)
+	assert row.rate == pytest.approx(33.333333, abs=1e-6)
+	fresh = erp.line()
+	fresh.get = erp.get(fresh)
+	site.orders.tier_line(cart_doc(currency=None), fresh, 24)  # no currency yet: ERPNext sets it later
+	assert fresh.rate == pytest.approx(33.333333, abs=1e-6)
+
+
+# --- the hourly row stays the first of the list (F6) ----------------------------------------------------------------
+
+
+class PriceTable:
+	"""The Item Prices of one Item and list as the database holds them, and what Webshop's price block takes from them
+	(`erpnext.utilities.product.get_price`: `frappe.get_all` with no order, so Item Price's `modified` ascending, the
+	first row). `save` does what a save of the document does: the new `modified` (a string, as Frappe's `now()`), then
+	the `on_update` hook of the app."""
+
+	def __init__(self, monkeypatch, offer=True):
+		self.rows, self.clock = [], datetime(2026, 12, 6, 10, 0, 0)
+		fake = SimpleNamespace(
+			db=SimpleNamespace(
+				exists=lambda *a, **k: offer, get_value=lambda *a, **k: "Година", set_value=self.set_value
+			),
+			get_all=self.get_all,
+			utils=SimpleNamespace(
+				get_datetime=lambda value: (
+					value if isinstance(value, datetime) else datetime.fromisoformat(value)
+				)
+			),
+		)
+		monkeypatch.setattr(rates, "frappe", fake)
+
+	def get_all(self, doctype, filters=None, fields=None):
+		if doctype == "UOM Conversion Detail":
+			return [Row(uom=uom, conversion_factor=factor) for uom, factor in TABLE.items()]
+		return [Row(row) for row in self.rows if row["name"] != filters["name"][1]]
+
+	def set_value(self, doctype, name, field, value, update_modified=True):
+		assert (doctype, field, update_modified) == (
+			"Item Price",
+			"modified",
+			False,
+		)  # no event, no new stamp
+		next(row for row in self.rows if row["name"] == name)[field] = value
+
+	def save(self, uom, rate):
+		self.clock += timedelta(minutes=1)
+		row = next((r for r in self.rows if r["uom"] == uom), None)
+		if not row:
+			row = {
+				"name": f"ITEM-PRICE-{len(self.rows) + 1}",
+				"item_code": "CRANE",
+				"price_list": "Web",
+				"uom": uom,
+			}
+			self.rows.append(row)
+		row.update(rate=rate, modified=f"{self.clock:%Y-%m-%d %H:%M:%S.%f}")
+		rates.hourly_first(Row(row, doctype="Item Price"))
+
+	def price(self):
+		"""The rate Webshop shows: the first row by `modified` ascending."""
+		order = sorted(self.rows, key=lambda row: rates.frappe.utils.get_datetime(row["modified"]))
+		return order[0]["rate"]
+
+
+def test_editing_the_hourly_price_keeps_it_the_price_webshop_shows(monkeypatch):
+	table = PriceTable(monkeypatch)
+	for uom, rate in (("Година", 100), ("День", 800), ("Тиждень", 4000), ("Місяць", 12000)):
+		table.save(uom, rate)
+	assert table.price() == 100  # made in this order, as the demo does
+	table.save("Година", 120)  # the owner edits the hourly price in the Desk
+	assert table.price() == 120  # not the day price, which is now the row edited longest ago
+	others = {row["uom"]: row["modified"] for row in table.rows if row["uom"] != "День"}
+	table.save(
+		"День", 900
+	)  # a tier price is edited: the hourly row is still older than it, nothing else is written
+	assert {row["uom"]: row["modified"] for row in table.rows if row["uom"] != "День"} == others
+	table.save("Година", 130)
+	table.save("Тиждень", 4100)
+	assert table.price() == 130
+	assert all(
+		rates.frappe.utils.get_datetime(row["modified"])
+		>= rates.frappe.utils.get_datetime(table.rows[0]["modified"])
+		for row in table.rows
+	)
+
+
+def test_an_item_without_a_rental_offer_is_not_touched_by_the_hourly_price_hook(monkeypatch):
+	table = PriceTable(monkeypatch, offer=False)
+	for uom, rate in (("Година", 100), ("День", 800)):
+		table.save(uom, rate)
+	table.save("Година", 120)
+	assert table.price() == 800  # ERPNext's own order stays for every other Item
+
+
+def test_the_hook_of_the_hourly_price_is_registered_on_the_item_price():
+	from foss_booking import hooks
+
+	assert hooks.doc_events["Item Price"]["on_update"] == "foss_booking.rental.rates.hourly_first"
+	assert callable(rates.hourly_first)
 
 
 def test_an_item_without_tier_prices_is_not_touched_at_all(site, monkeypatch):
