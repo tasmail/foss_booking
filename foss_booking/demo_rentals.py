@@ -127,15 +127,19 @@ def make(reg, rplan, prefix, zone, currency):
 		web.insert(ignore_permissions=True)
 		demo._remember(reg, "Website Item", web.name)
 		people = []
-		for number, title in enumerate(crane["units"], start=1):
+		for number, machine in enumerate(crane["units"], start=1):
 			unit = demo._insert(
 				reg,
 				"Booking Resource",
-				title=title,
+				title=machine["title"],
 				slug=f"{prefix}{crane['key']}-{number}",
 				kind="Resource",
 				capacity=1,
 				active=1,
+				translations=[
+					{"language": lang, "field": "title", "text": text}
+					for lang, text in machine["translations"].items()
+				],
 			)
 			people.append(unit.name)
 		event = demo._insert(

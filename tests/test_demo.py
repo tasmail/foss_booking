@@ -1,6 +1,7 @@
 """M5: the pure part of the demo data: a believable plan, the same for the same week, with no overlaps, no test strings
 and nothing outside the working hours of the people it names."""
 
+import re
 from datetime import date, timedelta
 
 import pytest
@@ -602,3 +603,189 @@ def test_the_demo_bookers_live_in_the_business_zone_not_a_fixed_one():
 
 	source = inspect.getsource(demo._bookings)
 	assert '"time_zone": zone,' in source and "Europe/" not in inspect.getsource(demo)
+
+
+# --- the demo in the language of the user who makes it ----------------------------------------------------------------
+
+WRONG = {  # the letters a text of the language never has
+	"en": re.compile("[А-Яа-яЁёІіЇїЄєҐґ]"),
+	"uk": re.compile("[A-Za-zЫыЭэЪъЁё]"),  # no Latin and none of the letters only Russian has
+	"ru": re.compile("[A-Za-zІіЇїЄєҐґ]"),  # no Latin and none of the letters only Ukrainian has
+}
+
+
+def strings_of(value):
+	"""Every string inside a plan part (dicts, lists, tuples)."""
+	if isinstance(value, str):
+		yield value
+	elif isinstance(value, dict):
+		for item in value.values():
+			yield from strings_of(item)
+	elif isinstance(value, (list, tuple)):
+		for item in value:
+			yield from strings_of(item)
+
+
+def texts_of(language):
+	"""`[(language, text)]`: every text the demo shows for the language `language`, as the plan holds it: the texts, the
+	titles, the names of the specialists, machines and bookers, the rental texts, and the translations (each held to its
+	own language)."""
+	data, rental = plan(language), demo.rental_plan(language)
+	found = [(language, text) for text in strings_of([data["texts"], rental["texts"]])]
+	found += [(language, s["title"]) for s in data["schedules"].values()]
+	found += [(language, row["booker"]) for row in data["bookings"]]
+	for code, texts in data["translations"].items():
+		found += [(code, text) for text in strings_of(texts)]
+	for person in data["resources"]:
+		found += [(language, person["title"])] + list(person["translations"].items())
+	for crane in rental["cranes"]:
+		found += [
+			(language, text) for text in strings_of([crane["title"], crane["description"], crane["specs"]])
+		]
+		for code, pair in crane["translations"].items():
+			found += [(code, text) for text in pair]
+		for machine in crane["units"]:
+			found += [(language, machine["title"])] + list(machine["translations"].items())
+	return found
+
+
+@pytest.mark.parametrize("language", demo.LANGUAGES)
+def test_no_text_of_a_plan_is_in_the_wrong_script(language):
+	"""A Ukrainian or Russian plan has no English word and no letter of the other language; an English plan no Cyrillic."""
+	found = texts_of(language)
+	assert len(found) > 200 and {code for code, _text in found} == set(demo.LANGUAGES)
+	for code, text in found:
+		assert not WRONG[code].search(text), (language, code, text)
+
+
+def test_the_script_check_catches_a_foreign_word():
+	assert (
+		WRONG["uk"].search("Стрижка Haircut") and WRONG["uk"].search("Мыло") and WRONG["ru"].search("Їдальня")
+	)
+	assert WRONG["en"].search("Crane Кран") and WRONG["ru"].search("Haircut")
+	assert not WRONG["ru"].search("Грузоподъёмность") and not WRONG["en"].search("Mobile crane 25 t")
+	assert not WRONG["uk"].search("Консультація, п'яти людей")
+
+
+def test_the_specialists_are_named_in_each_language_and_the_other_two_are_translations():
+	names = {code: [p["title"] for p in plan(code)["resources"]] for code in demo.LANGUAGES}
+	assert names["uk"] == ["Олена Коваленко", "Андрій Шевченко", "Марія Бондар"]
+	assert names["ru"] == ["Елена Коваленко", "Андрей Шевченко", "Мария Бондарь"]
+	assert names["en"] == ["Olena Kovalenko", "Andriy Shevchenko", "Maria Bondar"]
+	for code in demo.LANGUAGES:
+		for person in plan(code)["resources"]:
+			expected = {c: n for c, n in dict(demo.RESOURCES)[person["slug"]].items() if c != code}
+			assert set(person["translations"]) == set(demo.LANGUAGES) - {code}
+			assert person["translations"] == expected
+
+
+def test_the_bookers_are_named_in_the_language_but_their_addresses_do_not_change():
+	rows = {code: plan(code)["bookings"] for code in demo.LANGUAGES}
+	assert len({len(r) for r in rows.values()}) == 1
+	assert (
+		[r["email"] for r in rows["uk"]]
+		== [r["email"] for r in rows["en"]]
+		== [r["email"] for r in rows["ru"]]
+	)
+	assert {r["booker"] for r in rows["uk"]} >= {"Ірина Мельник", "Олександр Ткаченко"}
+	assert {r["booker"] for r in rows["ru"]} >= {"Ирина Мельник", "Александр Ткаченко"}
+	assert all(r["email"].isascii() and r["phone"].isascii() for r in rows["uk"])
+	assert all(len(names) == 3 for names in demo.BOOKERS)
+	assert len({names[0] for names in demo.BOOKERS}) == len(demo.BOOKERS)
+
+
+def test_the_machines_are_named_in_each_language_with_the_other_two_as_translations():
+	machines = demo.rental_plan("uk")["cranes"][1]["units"]
+	assert [m["title"] for m in machines] == ["Автокран 50 т, машина 1", "Автокран 50 т, машина 2"]
+	assert machines[0]["translations"] == {
+		"ru": "Автокран 50 т, машина 1",
+		"en": "Mobile crane 50 t, machine 1",
+	}
+	assert demo.rental_plan("en")["cranes"][1]["units"][1]["title"] == "Mobile crane 50 t, machine 2"
+	assert demo.rental_plan("ru")["cranes"][0]["units"][0]["translations"]["uk"] == "Автокран 25 т, машина 1"
+
+
+def test_every_service_and_crane_carries_the_other_two_languages():
+	for language in demo.LANGUAGES:
+		data = plan(language)
+		for key in demo.SERVICES:
+			assert set(data["translations"]) == set(demo.LANGUAGES) - {language}
+			assert all(t[key][0] and t[key][1] for t in data["translations"].values())
+		for crane in demo.rental_plan(language)["cranes"]:
+			assert set(crane["translations"]) == set(demo.LANGUAGES) - {language}
+			assert all(title and description for title, description in crane["translations"].values())
+
+
+def _translate(monkeypatch, language):
+	import sys
+	import types
+
+	monkeypatch.setitem(
+		sys.modules, "frappe.translate", types.SimpleNamespace(get_user_lang=lambda: language)
+	)
+
+
+def test_the_language_of_the_demo_is_the_one_of_the_user_who_makes_it(monkeypatch):
+	for given, expected in (
+		("uk", "uk"),
+		("ru", "ru"),
+		("en", "en"),
+		("uk-UA", "uk"),
+		("de", "en"),
+		(None, "en"),
+	):
+		_translate(monkeypatch, given)
+		assert demo.creator_language() == expected
+
+
+def test_a_demo_made_without_a_language_follows_the_user_and_a_given_language_wins(frappe, monkeypatch):
+	"""The language is not read from System Settings: the plan is made in the language of the user who runs it."""
+	frappe.roles.append("Booking Manager")
+	frappe.values[("Booking Settings", "Booking Settings", "business_time_zone")] = "Europe/Kyiv"
+	frappe.values[("System Settings", "System Settings", "language")] = "en"
+	monkeypatch.setattr(demo, "registry", lambda: None)
+	monkeypatch.setattr(demo, "real_bookings", lambda: 0)
+
+	class Stop(Exception):
+		pass
+
+	seen = []
+
+	def stop(language, today):
+		seen.append(language)
+		raise Stop
+
+	monkeypatch.setattr(demo, "demo_plan", stop)
+	_translate(monkeypatch, "ru")
+	for given in (None, "uk", "de"):
+		with pytest.raises(Stop):
+			demo.create_demo(language=given, today=TODAY)
+	assert seen == ["ru", "uk", "en"]
+
+
+def test_the_status_names_the_language_a_demo_made_now_would_have(frappe, monkeypatch):
+	frappe.roles.append("Booking Manager")
+	monkeypatch.setattr(demo, "registry", lambda: None)
+	monkeypatch.setattr(demo, "real_bookings", lambda: 2)
+	for code, name in (("uk", "Українська"), ("ru", "Русский"), ("en", "English")):
+		_translate(monkeypatch, code)
+		assert demo.status() == {"demo": False, "bookings": 2, "language": code, "language_name": name}
+
+
+def test_the_removal_does_not_depend_on_a_language_or_a_plan():
+	"""A demo made by an older version, in any language, is removed by its registry and the marker alone."""
+	import inspect
+
+	for function in (demo.remove_demo, demo._remove, demo._in_use):
+		source = inspect.getsource(function)
+		assert "language" not in source and "demo_plan" not in source and "rental_plan" not in source
+
+
+def test_the_confirmation_of_the_desk_action_names_the_language_of_the_user():
+	from pathlib import Path
+
+	folder = Path(demo.__file__).parent / "online_booking/doctype/booking_settings"
+	script = (folder / "booking_settings.js").read_text(encoding="utf-8")
+	assert '"foss_booking.demo.demo_status"' in script and "language_name" in script
+	assert "The demo will be created in this language, the language of your user: {0}." in script
+	assert "frappe.confirm(ask + where," in script
