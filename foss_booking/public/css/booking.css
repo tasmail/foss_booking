@@ -1,7 +1,9 @@
 /* Online Booking: the stylesheet of the booking pages. Every rule is scoped under `.fb-shell`, the root of a booking
    page, so the header, footer, fonts and colours of the site stay as they are. The colours come from the site:
    the `--wk-*` tokens of the Website Kit when it is installed, else the variables of Frappe's website stylesheet, else
-   the values written here (the embed for other sites has neither, so it uses these). Nothing is loaded from outside. */
+   the values written here (the embed for other sites has neither, so it uses these). The components (cards, buttons, headings,
+   fields, the focus ring) take the component tokens of the kit, so a change of the kit preset reaches them; the value after
+   each comma is what the page has without the kit. Nothing is loaded from outside. */
 .fb-shell {
 	--fb-brand: var(--wk-color-primary, var(--primary, #4a3fb0));
 	--fb-on-brand: var(--wk-color-primary-contrast, #ffffff);
@@ -23,6 +25,11 @@
 	--fb-space-4: 16px;
 	--fb-space-5: 24px;
 	--fb-space-6: 32px;
+	--fb-radius-btn: var(--wk-button-radius, var(--fb-radius-md));
+	--fb-border-w: var(--wk-border-width, 1px);
+	--fb-focus: var(--wk-color-accent, var(--fb-brand-text));
+	--fb-scale: var(--wk-heading-scale, 1.1447);  /* 1.1447 cubed is 1.5: today's h1 without the kit */
+	--fb-unit: var(--wk-space-unit, 5.3334px);  /* three units are today's 16px card padding */
 	--fb-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 	color: var(--fb-text);
 }
@@ -44,7 +51,7 @@
 }
 
 .fb-shell :focus-visible {
-	outline: 3px solid var(--fb-brand-text);
+	outline: max(2px, var(--wk-border-width, 3px)) solid var(--fb-focus);
 	outline-offset: 2px;
 }
 
@@ -84,7 +91,7 @@
 }
 
 .fb-shell h1 {
-	font-size: 1.5rem;
+	font-size: calc(1rem * var(--fb-scale) * var(--fb-scale) * var(--fb-scale));
 	line-height: 1.25;
 	margin: 0 0 var(--fb-space-3);
 }
@@ -149,25 +156,36 @@
 }
 
 .fb-shell .fb-card {
-	background: var(--fb-surface-alt);
-	border: 1px solid var(--fb-border);
+	background: var(--wk-card-bg, var(--fb-surface-alt));
+	border: var(--wk-card-border, 1px solid var(--fb-border));
 	border-radius: var(--fb-radius-md);
-	padding: var(--fb-space-4);
+	box-shadow: var(--wk-card-shadow, none);
+	padding: calc(var(--fb-unit) * 3);
 }
 
 .fb-shell .fb-card h2 {
 	margin: 0 0 var(--fb-space-2);
 }
 
+.fb-shell .fb-card h2 a {
+	color: var(--fb-text);
+	text-decoration: none;
+}
+
+.fb-shell .fb-card h2 a:hover {
+	color: var(--fb-brand-text);
+	text-decoration: underline;
+}
+
 /* buttons */
 .fb-shell .fb-btn {
 	display: inline-block;
 	min-height: 2.75rem;
-	padding: 0.6rem var(--fb-space-4);
-	border: 1px solid var(--fb-border);
-	border-radius: var(--fb-radius-md);
+	padding: 0.6rem calc(var(--fb-unit) * 3);
+	border: var(--fb-border-w) solid var(--wk-color-primary, var(--fb-border));
+	border-radius: var(--fb-radius-btn);
 	background: var(--fb-surface);
-	color: var(--fb-text);
+	color: var(--wk-color-primary, var(--fb-text));
 	font: inherit;
 	font-weight: 600;
 	text-align: center;
@@ -177,6 +195,7 @@
 
 .fb-shell .fb-btn:hover {
 	border-color: var(--fb-brand-text);
+	filter: brightness(0.92);
 }
 
 .fb-shell .fb-primary {
@@ -237,8 +256,8 @@
 	width: 100%;
 	min-height: 2.75rem;
 	padding: 0.5rem var(--fb-space-3);
-	border: 1px solid var(--fb-muted);
-	border-radius: var(--fb-radius-md);
+	border: var(--fb-border-w) solid var(--wk-color-border, var(--fb-muted));
+	border-radius: var(--wk-radius-sm, var(--fb-radius-md));
 	background: var(--fb-surface);
 	color: var(--fb-text);
 	font: inherit;
@@ -609,6 +628,7 @@
 }
 
 .fb-js .fb-shell .fb-nojs,
+.fb-js .fb-shell [data-fb-zone-note]:not(.is-different),
 html:not(.fb-js) .fb-shell .fb-print {
 	display: none;
 }
@@ -644,6 +664,26 @@ html:not(.fb-js) .fb-shell .fb-print {
 
 .fb-shell button {
 	line-height: 1.5;
+}
+
+/* The period picker on the Webshop product page is not under `.fb-shell` (it sits in the shop's own markup). The shop's
+   `.form-control` has no border and, with the kit, the page colour as ground, so its date and time fields were
+   invisible: they get a border, a ground, a focus ring and the native arrow here, whatever the kit stylesheet says. */
+.fb-rental-picker .form-control {
+	min-height: 2.75rem;
+	border: var(--wk-border-width, 1px) solid var(--wk-color-border, var(--border-color, #d8dce0));
+	background-color: var(--wk-color-bg, var(--bg-color, #ffffff));
+}
+
+.fb-rental-picker select.form-control {
+	appearance: auto;
+}
+
+.fb-rental-picker .form-control:focus {
+	border-color: var(--wk-color-accent, var(--primary, #4a3fb0));
+	outline: max(2px, var(--wk-border-width, 2px)) solid var(--wk-color-accent, var(--primary, #4a3fb0));
+	outline-offset: 1px;
+	box-shadow: none;
 }
 
 @media (max-width: 40rem) {

@@ -1687,6 +1687,24 @@ def scenario_pf():
 		"New York" in body["html"] and "Kyiv" in body["html"] and body["zone"] == "America/New_York",
 		body["zone"],
 	)
+	for lang, wanted in (
+		("uk", ("Нью-Йорком", "Київ")),
+		("ru", ("Нью-Йорку", "Киев")),
+		("en", ("New York", "Kyiv")),
+	):
+		line = http_call(
+			"GET",
+			f"/api/method/foss_booking.pages.api.slots?slug={slug}&lang={lang}&resource={N['anna']}&tz=America/New_York&month=2027-03",
+		).json()["html"]
+		line = re.search(r'<p class="fb-zone">([^<]*)</p>', line)
+		R.check(
+			f"pf the zone line of the picker in {lang}: both zones in the page language, no offset",
+			bool(line)
+			and all(word in line.group(1) for word in wanted)
+			and "UTC" not in line.group(1)
+			and (lang == "en" or "Kyiv" not in line.group(1) and "New York" not in line.group(1)),
+			line and line.group(1),
+		)
 	same = http_call(
 		"GET",
 		f"/api/method/foss_booking.pages.api.slots?slug={slug}&lang=en&resource={N['anna']}&tz=Europe/Kiev&month=2027-03",

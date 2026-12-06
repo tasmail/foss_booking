@@ -416,7 +416,8 @@ def picker(event, resource, month, day, zone_name, lang, query=None, form="fb-bo
 		),
 		"zone": zone_name,
 		"zone_label": wording.zone_label(zone, now),
-		"business_zone_label": "" if same_zone else wording.zone_label(load_zone(business), now),
+		"zone_after": "" if same_zone else wording.zone_place(zone, now, lang, after=True),
+		"business_zone_name": "" if same_zone else wording.zone_place(load_zone(business), now, lang),
 	}
 
 

@@ -22,6 +22,7 @@ MSG_REQUEST_EXPIRED = (
 
 ASSET = "/assets/foss_booking/js/rental_picker.js"
 # Webshop's own "Add to Cart" button of this product page: the picker takes its place (no script needed for that)
+STYLE = "/assets/foss_booking/css/booking.css"
 HIDE_ADD_TO_CART = "<style>.item-cart .btn-add-to-cart{display:none !important}</style>"
 
 
@@ -49,6 +50,7 @@ def picker_html(item_code, times, words):
 	its own). Every value is escaped."""
 	return (
 		f"{HIDE_ADD_TO_CART}"
+		f'<link rel="stylesheet" href="{STYLE}">'
 		f'<form class="fb-rental-picker mt-4 mb-4" data-fb-rental-picker data-item-code="{escape(item_code)}" '
 		f'data-fb-failed="{escape(words["failed"])}" novalidate>'
 		f'<p class="text-muted">{escape(words["help"])}</p>'

@@ -537,7 +537,7 @@ This link is not valid or is no longer valid.,Эта ссылка недейст
 This page does not exist.,Этой страницы не существует.
 This page is not available,Эта страница недоступна
 Time in our time zone,Время по нашему поясу
-Times are shown in {0}.,Время показано в поясе {0}.
+Times are shown in {0}.,Время показано по {0}.
 Waiting for confirmation,Ожидает подтверждения
 Waiting for payment,Ожидает оплаты
 We also sent this link to your e-mail.,Мы также отправили эту ссылку на вашу почту.
@@ -749,3 +749,5 @@ Send rental request,Отправить запрос на аренду
 This period is no longer held for you.,Этот период больше не удерживается для вас.
 Times are local ({0}). Choose the start and the end.,Время местное ({0}). Выберите начало и конец.
 "The demo will be created in this language, the language of your user: {0}.","Демо будет создано на этом языке, языке вашего пользователя: {0}."
+Choose the start and the end.,Выберите начало и конец.
+Time in {0},Время по {0}

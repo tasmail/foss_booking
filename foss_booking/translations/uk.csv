@@ -537,7 +537,7 @@ This link is not valid or is no longer valid.,Це посилання недій
 This page does not exist.,Цієї сторінки не існує.
 This page is not available,Ця сторінка недоступна
 Time in our time zone,Час за нашим поясом
-Times are shown in {0}.,Час показано в поясі {0}.
+Times are shown in {0}.,Час показано за {0}.
 Waiting for confirmation,Очікує підтвердження
 Waiting for payment,Очікує оплати
 We also sent this link to your e-mail.,Ми також надіслали це посилання на вашу пошту.
@@ -749,3 +749,5 @@ Send rental request,Надіслати запит на оренду
 This period is no longer held for you.,Цей період більше не утримується для вас.
 Times are local ({0}). Choose the start and the end.,Час місцевий ({0}). Оберіть початок і кінець.
 "The demo will be created in this language, the language of your user: {0}.","Демо буде створено цією мовою, мовою вашого користувача: {0}."
+Choose the start and the end.,Оберіть початок і кінець.
+Time in {0},Час за {0}

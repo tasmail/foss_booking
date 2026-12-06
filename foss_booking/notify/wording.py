@@ -187,19 +187,92 @@ def duration_phrase(minutes, text):
 	return " ".join(parts)
 
 
-def zone_label(zone, instant):
-	"""A friendly name of a zone at an instant, never the raw IANA id: the city and the UTC offset, `London, UTC+0`,
-	`Kyiv, UTC+2`, `Kolkata, UTC+5:30`; `UTC` for UTC; the offset alone (`UTC-5`) for an `Etc/` zone."""
+# The cities of the zones in Ukrainian and Russian: `(uk, uk after "за", ru, ru after "по")`. A city that is not here
+# is named by its offset in uk and ru (never by an English word on a Ukrainian or Russian page).
+CITIES = {
+	"Kyiv": ("Київ", "Києвом", "Киев", "Киеву"),
+	"Kiev": ("Київ", "Києвом", "Киев", "Киеву"),
+	"Warsaw": ("Варшава", "Варшавою", "Варшава", "Варшаве"),
+	"Berlin": ("Берлін", "Берліном", "Берлин", "Берлину"),
+	"London": ("Лондон", "Лондоном", "Лондон", "Лондону"),
+	"Paris": ("Париж", "Парижем", "Париж", "Парижу"),
+	"Madrid": ("Мадрид", "Мадридом", "Мадрид", "Мадриду"),
+	"Rome": ("Рим", "Римом", "Рим", "Риму"),
+	"Vienna": ("Відень", "Віднем", "Вена", "Вене"),
+	"Prague": ("Прага", "Прагою", "Прага", "Праге"),
+	"Budapest": ("Будапешт", "Будапештом", "Будапешт", "Будапешту"),
+	"Bucharest": ("Бухарест", "Бухарестом", "Бухарест", "Бухаресту"),
+	"Sofia": ("Софія", "Софією", "София", "Софии"),
+	"Athens": ("Афіни", "Афінами", "Афины", "Афинам"),
+	"Helsinki": ("Гельсінкі", "Гельсінкі", "Хельсинки", "Хельсинки"),
+	"Vilnius": ("Вільнюс", "Вільнюсом", "Вильнюс", "Вильнюсу"),
+	"Riga": ("Рига", "Ригою", "Рига", "Риге"),
+	"Tallinn": ("Таллінн", "Таллінном", "Таллин", "Таллину"),
+	"Chisinau": ("Кишинів", "Кишиневом", "Кишинёв", "Кишинёву"),
+	"Minsk": ("Мінськ", "Мінськом", "Минск", "Минску"),
+	"Moscow": ("Москва", "Москвою", "Москва", "Москве"),
+	"Istanbul": ("Стамбул", "Стамбулом", "Стамбул", "Стамбулу"),
+	"Lisbon": ("Лісабон", "Лісабоном", "Лиссабон", "Лиссабону"),
+	"Amsterdam": ("Амстердам", "Амстердамом", "Амстердам", "Амстердаму"),
+	"Brussels": ("Брюссель", "Брюсселем", "Брюссель", "Брюсселю"),
+	"Zurich": ("Цюрих", "Цюрихом", "Цюрих", "Цюриху"),
+	"Stockholm": ("Стокгольм", "Стокгольмом", "Стокгольм", "Стокгольму"),
+	"Copenhagen": ("Копенгаген", "Копенгагеном", "Копенгаген", "Копенгагену"),
+	"Dublin": ("Дублін", "Дубліном", "Дублин", "Дублину"),
+	"New York": ("Нью-Йорк", "Нью-Йорком", "Нью-Йорк", "Нью-Йорку"),
+	"Los Angeles": ("Лос-Анджелес", "Лос-Анджелесом", "Лос-Анджелес", "Лос-Анджелесу"),
+	"Toronto": ("Торонто", "Торонто", "Торонто", "Торонто"),
+	"Dubai": ("Дубай", "Дубаєм", "Дубай", "Дубаю"),
+	"Tbilisi": ("Тбілісі", "Тбілісі", "Тбилиси", "Тбилиси"),
+	"Yerevan": ("Єреван", "Єреваном", "Ереван", "Еревану"),
+	"Baku": ("Баку", "Баку", "Баку", "Баку"),
+	"Tashkent": ("Ташкент", "Ташкентом", "Ташкент", "Ташкенту"),
+	"Chicago": ("Чикаго", "Чикаго", "Чикаго", "Чикаго"),
+	"Sao Paulo": ("Сан-Паулу", "Сан-Паулу", "Сан-Паулу", "Сан-Паулу"),
+	"Cairo": ("Каїр", "Каїром", "Каир", "Каиру"),
+	"Tokyo": ("Токіо", "Токіо", "Токио", "Токио"),
+	"Singapore": ("Сінгапур", "Сінгапуром", "Сингапур", "Сингапуру"),
+	"Bangkok": ("Бангкок", "Бангкоком", "Бангкок", "Бангкоку"),
+	"Shanghai": ("Шанхай", "Шанхаєм", "Шанхай", "Шанхаю"),
+	"Hong Kong": ("Гонконг", "Гонконгом", "Гонконг", "Гонконгу"),
+	"Kolkata": ("Колката", "Колкатою", "Калькутта", "Калькутте"),
+	"Sydney": ("Сідней", "Сіднеєм", "Сидней", "Сиднею"),
+	"Jerusalem": ("Єрусалим", "Єрусалимом", "Иерусалим", "Иерусалиму"),
+}
+
+
+def _offset(zone, instant):
+	"""`UTC+2`, `UTC+5:30`, `UTC-5`; `UTC` for UTC and for a fixed `Etc/` zone with no offset."""
 	if zone.key == "UTC":
 		return "UTC"
 	minutes = int(instant.astimezone(zone).utcoffset().total_seconds() // 60)
 	sign, minutes = ("+" if minutes >= 0 else "-"), abs(minutes)
-	offset = f"UTC{sign}{minutes // 60}" + (f":{minutes % 60:02d}" if minutes % 60 else "")
-	if zone.key.startswith(
-		"Etc/"
-	):  # `Etc/GMT+5` is a fixed offset, not a place: the offset alone is the label
-		return offset if minutes else "UTC"
-	return f"{zone.key.rsplit('/', 1)[-1].replace('_', ' ')}, {offset}"
+	if zone.key.startswith("Etc/") and not minutes:
+		return "UTC"
+	return f"UTC{sign}{minutes // 60}" + (f":{minutes % 60:02d}" if minutes % 60 else "")
+
+
+def zone_place(zone, instant, language="en", after=False):
+	"""The place of a zone in words of the language, without the offset: `Kyiv`, `Київ`, `Киев`; with `after` the form
+	that follows "за" (uk) or "по" (ru): `Києвом`, `Киеву` (English: unchanged). A zone that is not a city (`UTC`, `Etc/`),
+	and a city that uk and ru have no word for, is named by its offset."""
+	if zone.key == "UTC" or zone.key.startswith("Etc/"):
+		return _offset(zone, instant)
+	city = zone.key.rsplit("/", 1)[-1].replace("_", " ")
+	if language not in ("uk", "ru"):
+		return city
+	names = CITIES.get(city)
+	if not names:
+		return _offset(zone, instant)
+	return names[(0 if language == "uk" else 2) + bool(after)]
+
+
+def zone_label(zone, instant, language="en"):
+	"""A friendly name of a zone at an instant, never the raw IANA id: the city and the UTC offset, `London, UTC+0`,
+	`Kyiv, UTC+2`, `Kolkata, UTC+5:30` (`Київ, UTC+2` in Ukrainian); `UTC` for UTC; the offset alone (`UTC-5`) for an
+	`Etc/` zone and, in Ukrainian and Russian, for a city that has no word there."""
+	name, offset = zone_place(zone, instant, language), _offset(zone, instant)
+	return offset if name == offset else f"{name}, {offset}"
 
 
 def format_day(day, language):
@@ -209,11 +282,11 @@ def format_day(day, language):
 
 
 def format_when(instant, zone_name, fallback, language):
-	"""`Monday, 1 March 2027, 14:00 (Kyiv, UTC+2)` in the language: the ONE date format of a mail, a slip and a list;
-	the fallback zone when the name is unknown."""
+	"""`Monday, 1 March 2027, 14:00 (Kyiv, UTC+2)` in the language (`Київ, UTC+2` in Ukrainian): the ONE date format of
+	a mail, a slip and a list; the fallback zone when the name is unknown."""
 	zone = resolve_zone(zone_name, fallback)
 	local = instant.astimezone(zone)
-	return f"{format_day(local.date(), language)}, {local:%H:%M} ({zone_label(zone, instant)})"
+	return f"{format_day(local.date(), language)}, {local:%H:%M} ({zone_label(zone, instant, language)})"
 
 
 def _wall(instant, zone_name, fallback):

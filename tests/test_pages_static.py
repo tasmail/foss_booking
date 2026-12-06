@@ -151,7 +151,8 @@ def _fallbacks(css):
 
 
 def _resolve(value, palette):
-	found = re.fullmatch(r"var\(--fb-([a-z-]+)\)", value.strip())
+	# `var(--fb-x)`, or `var(--wk-y, var(--fb-x))`: a kit token with the own colour as the fallback (no kit: the own colour)
+	found = re.fullmatch(r"var\((?:--wk-[a-z-]+,\s*var\()?--fb-([a-z-]+)\)+", value.strip())
 	return palette[found.group(1).replace("-", "_")] if found else None
 
 
@@ -411,7 +412,9 @@ def test_every_rule_of_the_booking_stylesheet_is_scoped_under_the_booking_root()
 	outside = [
 		sel
 		for sel in _selectors(css)
-		if not sel.startswith((".fb-shell", ".fb-js .fb-shell ", "html:not(.fb-js) .fb-shell "))
+		if not sel.startswith(
+			(".fb-shell", ".fb-js .fb-shell ", "html:not(.fb-js) .fb-shell ", ".fb-rental-picker ")
+		)
 	]
 	assert not outside, outside  # an unscoped rule restyles the whole site page (prototype P2)
 	assert "prefers-color-scheme" not in css and "data-theme" not in css  # the site decides light or dark
