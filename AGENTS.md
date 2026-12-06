@@ -1,14 +1,12 @@
 # AGENTS.md
 
 Rules for AI coding agents and humans working in this repository. The design and the milestones of the app are in
-`docs/booking/plan.md` of `tasmail/erpnext-infra` (to be added with the Press row); the rules of that repository's
-`AGENTS.md` apply here too.
+`docs/booking/plan.md` of `tasmail/erpnext-infra`; the rules of that repository's `AGENTS.md` apply here too.
 
-## Target architecture (owner-confirmed redo plan)
+## Architecture (as built on `main`)
 
-Target state, implemented by PR1-PR6 of the redo plan (PR7 demo, PR8 `qa_verify`); until a PR is merged the code of `main` differs, and
-the paragraphs of "Scope and status" below describe the code of `main` as it is today. Where the two conflict, the target rule governs new
-work and the PR that implements it removes the old paragraph. Nothing below may be read as already built.
+The owner-confirmed redo plan (PR1-PR7, the FB-1..FB-6 follow-ups and the price tiers) is merged. The rules below are the
+state of the code; "Scope and status" gives the details of each part. A new change keeps these rules.
 
 - **One product set.** Booking pages (list, offer, confirm, manage, my-bookings, my-data, error) are ordinary website pages on the
   site shell: the renderer builds on Frappe `BaseTemplatePage`, renders the page body as a fragment and places it into
@@ -23,9 +21,13 @@ work and the PR that implements it removes the old paragraph. Nothing below may 
   machine); the patch `foss_booking/patches/rename_to_offer_and_resource.py` renamed the earlier DocTypes, the role, the fields and the
   reports (PR1). One Item has at most one Offer. `{{ specialist }}` in an owner-edited mail text is still filled (alias of `{{ resource }}`).
 - **Requirements.** ERPNext is required; Webshop is optional and switches the shop rental on.
-- **One order entity.** The Sales Order. Backend orders are a Quotation or Sales Order with the rental period on the header; a desk draft
-  holds the period and the Sales Order submit confirms it. Rental through the shop is the standard Webshop cart sent as a submitted
-  Quotation request; the owner approves with "Create > Sales Order" and declines with "Set as Lost".
+- **One order entity.** The Sales Order. Backend orders are a Quotation or Sales Order with the rental period on the header and an
+  optional period and resource on a line; a desk draft holds the period and the Sales Order submit confirms it. Rental through the
+  shop is the standard Webshop cart sent as a submitted Quotation request; the owner approves with "Create > Sales Order" and
+  declines with "Set as Lost". The app creates no Customer and no Sales Order of its own.
+- **Rental has one entry: the Webshop product page.** A rental Offer has no public page, is not in the list or the embed, and is
+  requested only through the period picker of its product (cart, request, owner approval).
+- **No payment code.** The app takes no online payment and no text may promise it (see "Payment" below).
 - **Embed.** The embed for other sites stays the one standalone page (own small stylesheet, no header or footer, `frame-ancestors` from the
   allowed origins).
 
@@ -37,8 +39,8 @@ create content in the language of the creating user (else the site language), wi
 
 ## Scope and status
 
-Everything in the paragraphs below describes the code of `main` today, including its own design tokens, mail layout, headers and
-kit integration, which the target architecture above replaces.
+The paragraphs below describe the code of `main`. The earlier own design tokens, mail layout, header and kit bridge no longer
+exist; where a paragraph names a PR it only dates the change.
 
 Hourly rental: `foss_booking/rental/` (pricing, rates) and `demo_rentals.py`. An approved request makes no Sales Order of its own any more
 (PR5). The entry to a rental is always a PRODUCT (owner decision, FB-6): a rental is requested only on the Webshop product page (period
@@ -129,23 +131,35 @@ booking summary. Only a PUBLIC file (`/files/...`) is ever shown (`pages.logic.p
 Offer has no public page, so its image is for the Desk and the Item only. The demo attaches drawn illustrations (`public/images/demo`, SVG
 source and the PNG that is attached) as registered public Files; `_detach_real_files` also covers Booking Offer and Booking Resource.
 
-Payment (K3): online only after approval. Webshop shows "Pay" only while its checkout is on; on a waiting request (a Quotation) it is
-hidden (`shop.order_page`). Checkout may be switched on ONLY with a Payment Gateway Account of an enabled gateway (without one
-Webshop's `get_party` fails and every login breaks; `qa_verify` `kit.shop.checkout` FAILs it). Even then stock ERPNext refuses the
-"Pay" of `/orders/<Sales Order>` to a portal user ("Not permitted"): online payment needs an override like `fossdoc_shop`'s
-`make_payment_request` (`fossdoc_shop/overrides.py`), otherwise the customer pays by invoice or a Payment Request the owner sends from the
-Desk. The app has no payment code.
+Payment (K3): the app has no payment code and takes no online payment; no text (README, docs, pages, mails) may promise it. After an
+approval the order is a normal Sales Order that the owner invoices, or pays by a standard Payment Request sent from the Desk. Webshop
+shows "Pay" only while its checkout is on; on a waiting request (a Quotation) the app hides it (`shop.order_page`). Webshop checkout
+may be switched on ONLY with a Payment Gateway Account of an enabled gateway (without one Webshop's `get_party` fails and every login
+breaks; `qa_verify` `kit.shop.checkout` FAILs it). Whether a portal user may pay an order with Webshop's "Pay" is decided by ERPNext and
+the site's payment setup, not by this app: ERPNext refused it ("Not permitted") on the builds the redo was tested on, and a site that
+needs it uses an override like `fossdoc_shop`'s `make_payment_request` (`fossdoc_shop/overrides.py`). The Payments fields of Booking Settings
+(`payment_gateway_account`, `currency`, `refund_policy_text`, `create_invoice_for_paid`) and the Booking fields `payment_status` and
+`sales_invoice` have no writer in this code.
 
 Backend orders (PR5): `orders.py` (`doc_events` of Quotation and Sales Order, rules in `orders_logic.py`) and `booking_core/hold.py`
 (`hold_in_tx`/`release_in_tx`: a hold inside the caller's transaction under a savepoint, never a commit; `book()` cannot run in a document
 hook). The Custom Fields (`install.order_fields`) put the rental period on the document and an optional own period, unit and Booking on the
 line; a line's quantity (billable hours) and a Sales Order line's delivery date come from the period before the controller validates.
 A Sales Order submit confirms its Bookings without an Event mirror or contact link (the order and the standard Sales Order calendar are
-the record); the Booking desk does not approve an order line's hold.
+the record); the Booking desk does not approve an order line's hold. A line's own period and resource (`rental_start`, `rental_end`,
+`booking_resource`) win over the header's (`orders_logic.line_period`); a Quotation's hold ends with its `valid_till`, a draft Sales Order
+holds until it is deleted; an overlap refuses the save (HTTP 409, `PeriodTaken`); a submitted order cannot be moved ("Update Items" may
+not change a rental line): cancel and amend it. An appointment Offer on a line works the same with quantity 1.
+
+Desk visibility: `item_rental.py` adds the "Rental" tab to the Item (Custom Fields made by `after_migrate`: the link to the Item's Offer, or
+the "Make rentable" button, `make_rentable`, which makes one machine and an Offer with the defaults and turns a stock Item without stock
+transactions into a non-stock one); `visibility.py` adds the Connections group "Online booking" to Item, Employee, Customer, Booking
+Resource and Booking Offer (the Booking's real Link fields `item`, `employee`, `customer`, `resource`, `offer`) and serves the events of the
+Calendar view of Booking (`booking_calendar.js`, colours by status, UTC kept). `public/js/item.js` and `rental_order.js` are the Desk scripts.
 
 `foss_booking` ("Online Booking") is our own scheduler for Frappe and ERPNext v15, MIT licence. `required_apps = ["frappe", "erpnext"]`
-(since PR1; the Item of an Offer is a Link to ERPNext's Item); Webshop, `payments`, `wayforpay` and `frappe_guard` are optional and detected
-at run time. The booking
+(since PR1; the Item of an Offer is a Link to ERPNext's Item); Webshop is optional and detected at run time (`frappe_guard` only through the CAPTCHA hook;
+the app has no code for `payments` or `wayforpay`). The booking
 (`Booking`) is our DocType and the source of truth, stored as UTC instants; the ERPNext `Event` is a mirror.
 
 Built: the skeleton (milestone M0): hooks, the module, `Booking Settings` with `enabled`, the roles `Booking Manager` and
@@ -161,11 +175,11 @@ Links of the mails carry the token in the URL FRAGMENT (`/<route>/manage#id=..&t
 
 Headers (since PR2). Full pages (list, service, token and error pages) are on the site shell and send no `Content-Security-Policy` of their own (the site's fonts, theme and scripts must load), `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`; token pages, every error page (also the neutral 404 of a wrong token) and JSON `Cache-Control: no-store`, and every token and error page carries `<meta name="referrer" content="no-referrer">`, because the Press nginx replaces the `Referrer-Policy` header (`no-referrer-when-downgrade`, seen on kitdemo); every page except the list and the service pages (and those only when `Booking Settings.allow_indexing` is on) `X-Robots-Tag: noindex`. The embed pages keep a strict policy (`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'`) with `frame-ancestors 'self'` plus the origins of `embed_allowed_origins` (never `*`) and send NO `X-Frame-Options` (it cannot name several origins). The Press nginx adds `X-Frame-Options: SAMEORIGIN` to site responses; browsers ignore it when the response has `frame-ancestors` (HTML Standard; Chromium checked by the prototype, Firefox and Safari by the owner). The loader copes with a refused frame: when the frame does not report its height within eight seconds (a frame header, or an origin that is not in the list) it adds a plain link to the booking page and writes a hint to the console; the docs explain the same two causes.
 
-Anti-abuse of the form: a honeypot field (`company_url`), a timestamp signed with the site's encryption key (HMAC, bound to the service; at least 3 seconds and at most 4 hours old; it is not single use, so the per-address limits are what bound a replay), per client address counters in the cache (`service.LIMITS`: 20 bookings an hour, 300 picker requests and 60 token page requests per 10 minutes, 5 new-link requests an hour, 10 data requests an hour; the address is `frappe.local.request_ip`, so the reverse proxy MUST overwrite `X-Forwarded-For`, see the M3c note), the per-address limits of the core (`max_bookings_per_email_per_day`, `max_open_bookings_per_email`, `max_mails_per_recipient_per_day`, the data mail limit), e-mail confirmation by default (a guest booking is Pending confirmation until the link is POSTed) and the consent box (the moment is stored in `Booking.consent_at`). A guest POST has no session token, so Frappe's CSRF check does not apply to it; the signed stamp is what a blind cross-site form lacks. `send me a new link` counts, queues a job and answers the same text for every id and address; the job replaces the token (the old link dies) and mails the new one only when id and address match an open booking. CAPTCHA extension point: an app lists a function in the hook `foss_booking_form_checks`; it gets `(form, client address)` and returns False to refuse the form (403). `frappe_guard` is not integrated.
+Anti-abuse of the form: a honeypot field (`company_url`), a timestamp signed with the site's encryption key (HMAC, bound to the service; at least 3 seconds and at most 4 hours old; it is not single use, so the per-address limits are what bound a replay), per client address counters in the cache (`service.LIMITS`: 20 bookings an hour, 300 picker requests (`slots`, `days`), 120 rental quotes and 60 token page requests per 10 minutes, 5 new-link requests an hour, 10 data requests an hour; the address is `frappe.local.request_ip`, so the reverse proxy MUST overwrite `X-Forwarded-For`, see the M3c note), the per-address limits of the core (`max_bookings_per_email_per_day`, `max_open_bookings_per_email`, `max_mails_per_recipient_per_day`, the data mail limit), e-mail confirmation by default (a guest booking is Pending confirmation until the link is POSTed) and the consent box (the moment is stored in `Booking.consent_at`). A guest POST has no session token, so Frappe's CSRF check does not apply to it; the signed stamp is what a blind cross-site form lacks. `send me a new link` counts, queues a job and answers the same text for every id and address; the job replaces the token (the old link dies) and mails the new one only when id and address match an open booking. CAPTCHA extension point: an app lists a function in the hook `foss_booking_form_checks`; it gets `(form, client address)` and returns False to refuse the form (403). `frappe_guard` is not integrated.
 
-Who wins at the public address. The booking pages are a custom page renderer, and custom renderers run BEFORE the site's own (`www` pages, web pages, web forms, redirects), so while Online Booking is on its pages win and a page of the site at the same address cannot be reached. `shadow.site_resolves` asks the site's renderers (this app's is switched off for the question). Saving Booking Settings with a CHANGED address refuses a reserved name or an address the site already serves; with an unchanged address it only warns (an existing install keeps saving), and `shadow.warn_if_shadowed` writes an Error Log row once a day (after each migrate and from the daily job) while the booking pages hide a page. The default brand colour is a blue-violet (`#4a3fb0`, light) so that the red danger tone of a destructive button is far from it in hue (a unit test requires 25 degrees); an owner's own brand colour is still checked for contrast only.
+Who wins at the public address. The booking pages are a custom page renderer, and custom renderers run BEFORE the site's own (`www` pages, web pages, web forms, redirects), so while Online Booking is on its pages win and a page of the site at the same address cannot be reached. `shadow.site_resolves` asks the site's renderers (this app's is switched off for the question). Saving Booking Settings with a CHANGED address refuses a reserved name or an address the site already serves; with an unchanged address it only warns (an existing install keeps saving), and `shadow.warn_if_shadowed` writes an Error Log row once a day (after each migrate and from the daily job) while the booking pages hide a page. The fallback brand colour of the embed (and of the pages on a site with no theme colour) is a blue-violet (`#4a3fb0`, light) so that the red danger tone of a destructive button is far from it in hue (a unit test requires 25 degrees).
 
-Open facts for M5 (not verifiable on the dev bench): (1) read the response headers of an embed page and of a normal page on qa (`curl -sI`), see above; (2) the reverse proxy must OVERWRITE `X-Forwarded-For` with the real client address, or every per-address counter (`service.LIMITS`, the form, the picker, the token pages, new link, data rights) can be dodged by a changed header; (3) `/assets/foss_booking/` (the script and the stylesheet) stays reachable while `enabled` is off: only static files of the app, no data, but it is not a 404; (4) the customer docs must say that an embed needs the site to be listed in the allowed origins and that the page script needs JavaScript only for links from e-mails and for the picker without a reload.
+Facts to read on every deployed site (not verifiable on the dev bench): (1) read the response headers of an embed page and of a normal page on qa (`curl -sI`), see above; (2) the reverse proxy must OVERWRITE `X-Forwarded-For` with the real client address, or every per-address counter (`service.LIMITS`, the form, the picker, the token pages, new link, data rights) can be dodged by a changed header; (3) `/assets/foss_booking/` (the script and the stylesheet) stays reachable while `enabled` is off: only static files of the app, no data, but it is not a 404; (4) the customer docs must say that an embed needs the site to be listed in the allowed origins and that the page script needs JavaScript only for links from e-mails and for the picker without a reload.
 
 Cost of the slot picker: a month of slots is cached for 20 seconds per (service, resource, version, month range of the visitor's zone) and the version moves on any change of a Booking, so the cache is bounded by the zones and months a client can name and is dropped by a booking; the picker is also limited to 300 requests per client address in 10 minutes. Measured on the dev bench (50 resources, round robin, 90 days): the whole horizon 0.46 s, one month 0.4 to 0.6 s cold and 0.05 s from the cache.
 
