@@ -118,6 +118,29 @@ def test_a_month_outside_the_shown_range_has_no_days_and_a_product_without_units
 	assert days.answer(context([]), 2026, 12, NOW, NOW)["ends"] == {}
 
 
+def test_a_month_or_a_start_that_cannot_have_days_is_refused_before_anything_is_loaded():
+	start = datetime(2026, 12, 8, 6, tzinfo=UTC)
+
+	def ask(year, month, at=None):
+		return days.wanted(event(), ZONE, year, month, at, NOW)
+
+	assert ask(2026, 12) and ask(2028, 12) and not ask(2026, 11) and not ask(2029, 1) and not ask(2200, 12)
+	assert ask(2026, 12, start) and not ask(2027, 1, start)  # 48 h at most: 8 December does not reach January
+	assert not ask(2027, 3, start)
+	assert not ask(2200, 12, datetime(1970, 1, 1, tzinfo=UTC))  # the case that loaded 230 years
+	assert not ask(2026, 12, datetime(2026, 11, 30, 6, tzinfo=UTC))  # a start in the past
+	assert not ask(2026, 12, datetime(2027, 1, 5, 6, tzinfo=UTC))  # a start after the month
+	assert ask(2027, 1, datetime(2026, 12, 31, 6, tzinfo=UTC))
+	assert not ask(2027, 1, datetime(2026, 12, 29, 6, tzinfo=UTC))  # more than 48 h before January
+	shell = days.shell(event(), ZONE, 2200, 12, start, NOW)
+	assert (
+		shell["ends"] == {}
+		and "starts" not in shell
+		and shell["first"] == "2026-12"
+		and shell["max_hours"] == 48
+	)
+
+
 def test_a_schedule_with_closed_nights_and_weekends_shows_only_the_working_days():
 	week = Schedule(ZONE, weekly=tuple((d, time(8), time(20)) for d in range(5)))
 	reply = days.answer(context([Resource("a", week)], rental_min_hours=1), 2026, 12, None, NOW)
@@ -271,8 +294,15 @@ def test_the_function_is_off_when_booking_is_off_and_counted_per_client(monkeypa
 	assert pages.service.LIMITS["days"] == pages.service.LIMITS["slots"]  # as the slot picker
 
 
+class Frozen(datetime):
+	@classmethod
+	def now(cls, tz=None):
+		return NOW
+
+
 def test_the_answer_is_kept_a_few_seconds_per_product_version_month_and_start(monkeypatch, pages):
 	service = pages.service
+	monkeypatch.setattr(service, "datetime", Frozen)  # the months shown start at this month
 	loaded = []
 	context_ = context()
 	monkeypatch.setattr(service, "load_context", lambda *args: loaded.append(args) or context_)
@@ -293,6 +323,19 @@ def test_the_answer_is_kept_a_few_seconds_per_product_version_month_and_start(mo
 	assert len(loaded) == 4
 	service.rental_days(offer, 2026, 12, now=NOW)  # a fixed `now` is never cached
 	assert len(loaded) == 5 and len(pages.store) == 4
+
+
+def test_a_request_outside_the_shown_range_loads_and_keeps_nothing(monkeypatch, pages):
+	service = pages.service
+	monkeypatch.setattr(service, "datetime", Frozen)
+	loaded = []
+	monkeypatch.setattr(service, "load_context", lambda *args: loaded.append(args) or context())
+	offer = SimpleNamespace(name="OFFER", **vars(event()))
+	far = service.rental_days(offer, 2200, 12, datetime(1970, 1, 1, tzinfo=UTC))
+	assert far["ends"] == {} and far["zone"] == ZONE and far["month"] == "2200-12"
+	assert service.rental_days(offer, 2029, 1)["starts"] == {}
+	assert service.rental_days(offer, 2026, 12, datetime(2026, 11, 1, tzinfo=UTC))["ends"] == {}
+	assert loaded == [] and pages.store == {}  # no database read, nothing cached under a key of the guest
 
 
 def test_the_bookings_are_read_over_the_month_plus_the_longest_rental(monkeypatch, pages):

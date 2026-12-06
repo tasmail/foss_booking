@@ -313,10 +313,11 @@ _PUBLIC_FILE = re.compile(r"/files/[^\x00-\x1f\x7f<>\"'\\?#]{1,250}")
 
 def public_image(url):
 	"""The address of a PUBLIC file of the site (`/files/...`) made safe for an `src` attribute, else an empty string.
-	A private file (`/private/files/...`), an outside address, a script address and a path with `..` (also encoded) are
-	refused: a guest could not open a private file anyway, and a page must not point a visitor to another site."""
+	A private file (`/private/files/...`), an outside address, a script address and a path with a `..` segment (also
+	encoded) are refused, a name that only contains two dots (`photo..1.png`) is not: a guest could not open a private
+	file anyway, and a page must not point a visitor to another site."""
 	url = str(url or "").strip()
-	if not _PUBLIC_FILE.fullmatch(url) or ".." in url or "%2e" in url.lower() or "//" in url:
+	if not _PUBLIC_FILE.fullmatch(url) or ".." in url.split("/") or "%2e" in url.lower() or "//" in url:
 		return ""
 	return quote(url, safe="/%-_.~")
 

@@ -18,6 +18,7 @@ kl the cart page (GET /cart and Webshop's update_cart with_items) of a plain-onl
 Everything is named `ZZ ...`, the settings are put back and the data removed at the end. Needs ERPNext and Webshop.
 """
 
+import json
 import multiprocessing
 import re
 import secrets
@@ -505,6 +506,21 @@ def scenario_ka():
 		frappe.delete_doc("Translation", translation.name, force=True, ignore_permissions=True)
 		frappe.db.commit()
 		clear_website_cache()
+	# the calendar the picker opens: Frappe sends the reply of the function as {"message": ...}, which the script unwraps
+	month = local_slot(2, 9).astimezone(ZONE).strftime("%Y-%m")
+	days = m4.http_call(
+		"GET", f"/api/method/foss_booking.pages.api.rental_days?item_code={CRANE}&month={month}"
+	)
+	body = json.loads(days.text) if days.status == 200 else {}
+	reply = body.get("message") or {}
+	R.check(
+		"ka the calendar endpoint answers a guest as {message: {ok, zone, starts}} with free starts",
+		days.status == 200
+		and reply.get("ok") is True
+		and bool(reply.get("zone"))
+		and bool(reply.get("starts")),
+		(days.status, list(body), list(reply)),
+	)
 	plain = m4.http_call("GET", f"/{frappe.db.get_value('Website Item', {'item_code': NUT}, 'route')}")
 	R.check(
 		"ka a plain product keeps Webshop's own Add to Cart and gets no picker",
