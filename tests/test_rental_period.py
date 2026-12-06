@@ -1,7 +1,7 @@
-"""The public rental page (no site): the form fields, the quote words, the rules of the public path, the limits."""
+"""The rental period (no site): the fields of the Webshop period picker, the rules of the period and the limits, and the rule
+that a rental Offer has no public page (the entry to a rental is the product page of the shop)."""
 
 import json
-import re
 
 import pytest
 from strings import PACKAGE
@@ -57,36 +57,72 @@ def test_the_values_to_show_again_are_only_the_four_strings():
 	assert set(values) == set(logic.RENTAL_FIELDS) and values["end_time"] == "" and "name" not in values
 
 
-def test_a_rental_is_reachable_by_the_public_path_with_an_end_only_for_a_rental():
+def test_the_public_book_form_is_for_appointments_only():
 	body = read("pages/service.py")
 	book = body[body.index("def _book(") : body.index("# --- the booking of a link")]
-	assert 'if event.booking_mode == "Rental":' in book and "rental_interval(event, form)" in book
-	assert "end=end," in book
-	assert 'elif form.get("end") or any(form.get(name) for name in logic.RENTAL_FIELDS):' in book
+	assert 'booking_mode == "Rental"' not in book and "rental_interval" not in book and "end=end" not in book
+	assert 'if form.get("end") or any(form.get(name) for name in logic.RENTAL_FIELDS):' in book
 	assert "rental.MSG_END_FOR_APPOINTMENT" in book  # an end sent to an appointment: its own refusal
-	assert '"booking_mode": ["!=", "Rental"]' not in body  # a rental is listed now
 
 
-def test_the_quote_endpoint_is_limited_read_only_and_for_rentals_only():
+def test_a_rental_offer_has_no_public_page_list_embed_or_endpoint():
 	body = read("pages/service.py")
-	quote = body[body.index("def quote(") : body.index("def services(")]
-	assert 'event.booking_mode != "Rental"' in quote
-	check = body[body.index("def rental_check") : body.index("def quote(")]
+	found = body[body.index("def get_event") : body.index("def resources(")]
 	assert (
-		'limited("quote")' in check
-	)  # every computed quote counts: the endpoint, the Check page and a failed form
-	assert '"quote": (120, 600)' in body
-	api = read("pages/api.py")
-	assert 'methods=["GET"]' in api[api.index("def rental_quote") - 120 : api.index("def rental_quote")]
-	assert "service.quote(params)" in api
+		'event.booking_mode == "Rental" or not event.is_published' in found
+	)  # page, embed, slots, book: one 404
+	listing = body[body.index("def services(") : body.index("def get_event")]
+	assert '"booking_mode": ["!=", "Rental"]' in listing
+	assert "rental" not in body[body.index("def _service_row") : body.index("def rental_interval")]
+	for gone in ("def quote(", "def rental_check", "def rental_quote_text", "def rental_from_text"):
+		assert gone not in body, gone
+	assert "def rental_quote" not in read("pages/api.py") and "rental_quote" not in read(
+		"public/js/booking.js"
+	)
+	assert not (PACKAGE / "templates/booking/rental.html").exists()
+	for name in ("_rental_context", "rental.html", "rental_free", "send_request"):
+		assert name not in read("pages/render.py"), name
+	assert "rentalForm" not in read("public/js/booking.js") and "data-fb-rental" not in read(
+		"public/js/booking.js"
+	)
+	assert "item.rental" not in read("templates/booking/list.html")
 
 
-def test_the_quote_says_hours_rate_and_the_rule_in_plain_words_without_vat():
-	body = read("pages/service.py")
-	words = body[body.index("def rental_quote_text") : body.index("def rental_check")]
-	assert "A started hour is billed as a whole hour. The minimum is {0} h." in words
-	assert "Billed: {0} h at {1} per hour = {2}" in words
-	assert not re.search(r'_\("[^"]*VAT', words) and "rates.price(event, minutes)" in words
+def test_the_pages_of_an_existing_rental_booking_stay_and_offer_no_link_to_the_gone_page():
+	service = read("pages/service.py")
+	view = service[service.index("def booking_view") : service.index("def ics_file")]
+	assert (
+		'"rental": event.booking_mode == "Rental"' in view and "can_move = (\n\t\tevent.booking_mode" in view
+	)
+	token = read("templates/booking/token.html")
+	assert (
+		'view.status in ("Cancelled", "Expired") and not view.rental' in token
+	)  # "Book again" is for appointments
+	render = read("pages/render.py")
+	assert '"booking_mode") == "Rental"' in render and "a rental has no page: back to the list" in render
+
+
+def test_a_rental_offer_has_no_route(frappe, monkeypatch):
+	from test_controllers import offer
+
+	from foss_booking.online_booking.doctype.booking_offer.booking_offer import BookingOffer
+
+	# the Item lookups need a database; only the route is looked at here
+	monkeypatch.setattr(BookingOffer, "check_item_unique", lambda self: None)
+	monkeypatch.setattr(BookingOffer, "check_rental_item", lambda self: None)
+	rental = offer(
+		frappe,
+		booking_mode="Rental",
+		item="crane",
+		assignment="Customer chooses",
+		rental_min_hours=1,
+		rental_max_hours=24,
+	)
+	rental.validate()
+	assert rental.route == ""
+	plain = offer(frappe)
+	plain.validate()
+	assert plain.route == "book/consultation"
 
 
 def test_the_open_requests_cap_is_a_setting_with_a_safe_default():
@@ -99,25 +135,6 @@ def test_the_open_requests_cap_is_a_setting_with_a_safe_default():
 	core = read("booking_core/service.py")
 	assert "_check_product_requests(ctx.event, settings, db_now)" in core
 	assert "if not limit:" in core and "MSG_RENTAL_BUSY" in core
-
-
-def test_the_template_has_the_check_form_the_copies_and_the_request_wording():
-	html = read("templates/booking/rental.html")
-	assert 'method="get"' in html and "data-fb-rental-check" in html and "fb-nojs" in html
-	assert len(re.findall(r'data-fb-copy="(start_date|start_time|end_date|end_time)"', html)) == 4
-	assert 'name="start_date"' in html and 'type="date"' in html and "<select" in html
-	assert "Send request" in html and "This is a request, not a confirmed booking" in html
-	assert "VAT" not in html
-	result = read("templates/booking/_result.html")
-	assert "Nothing is confirmed yet" in result and "result.rental" in result
-
-
-def test_the_script_copies_the_fields_and_asks_for_the_quote():
-	js = read("public/js/booking.js")
-	block = js[js.index("function rentalForm") : js.index("/* --- the height of the embed")]
-	assert 'api + "rental_quote?"' in block and "data-fb-copy" in block and "textContent" in block
-	assert "innerHTML" not in block  # the quote is text, never markup
-	assert "rentalForm();" in js
 
 
 def test_a_total_is_shown_with_its_thousands_apart_and_release_1_prices_are_untouched():
@@ -147,7 +164,7 @@ def test_money_is_exact_decimal_and_never_a_non_finite_number(amount, expected):
 
 def test_the_cheap_limits_run_before_the_database_in_the_page_and_in_the_core():
 	page = read("pages/service.py")
-	interval = page[page.index("def rental_interval") : page.index("def rental_quote_text")]
+	interval = page[page.index("def rental_interval") : page.index("def services(")]
 	assert interval.index("rental.check_span(") < interval.index('return values, "", (start, end)')
 	core = read("booking_core/service.py")
 	quote = core[core.index("def rental_quote") : core.index("def _book_once")]
@@ -172,16 +189,6 @@ def test_the_open_requests_cap_skips_holds_that_ran_out_and_says_it_is_soft():
 	assert "soft cap" in field["description"].lower()
 
 
-def test_the_list_rental_button_theme_machine_wording_and_the_script_guard():
-	assert "item.rental" in read("templates/booking/list.html")
-	html = read("templates/booking/rental.html")
-	assert "filter_state|urlencode" in html  # another request keeps the theme and the language
-	assert "A machine is free at this time." in html and "No machine is free at this time." in html
-	js = read("public/js/booking.js")
-	block = js[js.index("function rentalForm") : js.index("/* --- the height of the embed")]
-	assert "++latest" in block and block.count("mine === latest") == 2  # the answer and the failure
-
-
 def test_a_staff_override_keeps_the_structural_limits_only_and_the_horizon_is_the_loosest():
 	core = read("booking_core/service.py")
 	once = core[core.index("def _book_once") : core.index("def _recount_daily")]
@@ -189,14 +196,5 @@ def test_a_staff_override_keeps_the_structural_limits_only_and_the_horizon_is_th
 	check = core[core.index("def _check_span") : core.index("def _check_product_requests")]
 	assert "structural=override" in check and "rental.loosest_horizon(fields.horizon_days, rows)" in check
 	page = read("pages/service.py")
-	interval = page[page.index("def rental_interval") : page.index("def rental_quote_text")]
+	interval = page[page.index("def rental_interval") : page.index("def services(")]
 	assert "rental.loosest_horizon(" in interval and 'row.get("horizon_days")' in interval
-
-
-def test_a_billed_line_is_never_half_a_sentence_and_a_stale_answer_cannot_render():
-	page = read("pages/service.py")
-	words = page[page.index("def rental_quote_text") : page.index("def rental_check")]
-	assert "if rate and total:" in words
-	js = read("public/js/booking.js")
-	block = js[js.index("function rentalForm") : js.index("/* --- the height of the embed")]
-	assert "if (!complete) {\n\t\t\t\tlatest++;" in block

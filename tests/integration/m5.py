@@ -294,6 +294,8 @@ def scenario_da():
 def _rental_checks(R, demo, service):
 	"""The rental part of the demo: products, prices, machines, the schedule of the 25 t, the settings, a real booking on a
 	demo rental service blocks the removal."""
+	from foss_booking.pages import service as pages
+
 	names = demo.registry()["names"]
 	events = frappe.get_all(
 		"Booking Offer",
@@ -322,6 +324,11 @@ def _rental_checks(R, demo, service):
 		]
 		and sorted(e.item for e in events) == ["D-DEMO-CRANE-100", "D-DEMO-CRANE-25", "D-DEMO-CRANE-50"],
 		events,
+	)
+	R.check(
+		"da the rental services are the rules behind the products: no public page (their route is empty) and not in the public list",
+		all(not frappe.db.get_value("Booking Offer", e.name, "route") for e in events)
+		and not [s for s in pages.services("en") if s["slug"].startswith("d-crane-")],
 	)
 	web = frappe.get_all(
 		"Website Item",
@@ -1864,7 +1871,6 @@ def scenario_rp():
 	from common import insert, local_slot, read_mails, set_settings
 
 	from foss_booking.booking_core import cells, service
-	from foss_booking.pages import service as pages
 	from foss_booking.rental import rates
 
 	if "erpnext" not in frappe.get_installed_apps():
@@ -1953,7 +1959,7 @@ def scenario_rp():
 		frappe.db.set_value("Item Price", price_row.name, "price_list_rate", 9000)
 		frappe.db.commit()
 		frappe.clear_cache()
-		lines = " ".join(pages.rental_quote_text(event, 150, "en")).replace(" ", " ")
+		quoted = rates.price(event, 150).quote.net
 		from foss_booking.notify import send
 
 		send.send_for(booking.name, "owner_rental_new")  # the notice again, after the price changed
@@ -1962,8 +1968,8 @@ def scenario_rp():
 		plain = (owner[-1]["plain"] if owner else "").replace(" ", " ")
 		R.check(
 			"rp a new quote follows the new Item Price, the notice of the request keeps the price of the request",
-			"27 000" in lines and "21 000" in plain and "27 000" not in plain,
-			(lines, plain[-300:]),
+			quoted == 27000 and "21 000" in plain and "27 000" not in plain,
+			(quoted, plain[-300:]),
 		)
 		bare = product("ZZ Rate Bare")
 		priced = rates.price(bare, 90)
@@ -2500,21 +2506,16 @@ def scenario_ww():
 				and "btn-add-to-cart{display:none" not in ordinary.text,
 				ordinary.status,
 			)
-			seen = {}
-			for label, path in (
-				("page", f"/book/{event.name}?lang=en"),
-				("embed", f"/book/embed/{event.name}?lang=en"),
-				("list", "/book?lang=en"),
-				("embed list", "/book/embed?lang=en"),
-			):
-				seen[label] = m4.http_call("GET", path).text.replace("\u00a0", " ")
+			gone = [
+				m4.http_call("GET", f"/book/{event.name}?lang=en"),
+				m4.http_call("GET", f"/book/embed/{event.name}?lang=en"),
+			]
+			listed = [m4.http_call("GET", "/book?lang=en"), m4.http_call("GET", "/book/embed?lang=en")]
 			R.check(
-				"ww every renderer (page, embed page, list, embed list) names the Item Price, 7 000 USD per hour, never the price field",
-				all("7 000 USD per hour" in text and "1 USD per hour" not in text for text in seen.values()),
-				{
-					k: [line.strip() for line in v.splitlines() if "per hour" in line][:2]
-					for k, v in seen.items()
-				},
+				"ww a rental product has no public booking page: its page and embed page are a 404, the list and the embed list do not offer it",
+				all(r.status == 404 and "ZZ Shop Rental" not in r.text for r in gone)
+				and all(r.status == 200 and "ZZ Shop Rental" not in r.text for r in listed),
+				[r.status for r in gone + listed],
 			)
 			frappe.db.set_value("Booking Offer", event.name, "is_published", 0)
 			frappe.db.commit()
