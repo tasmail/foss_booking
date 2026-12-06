@@ -701,8 +701,8 @@ class BookingPageRenderer(BaseTemplatePage):
 		return self._respond(*_error_page(lang, *failure, embed=self._is_embed()))
 
 	def _is_embed(self):
-		found = logic.match_route(self.path[len(service.route()) :].strip("/"))
-		return bool(found) and found[0] in ("embed", "embed_list")
+		"""Any path under `/<route>/embed` (also one no route matches) is answered inside the embed document."""
+		return self.path[len(service.route()) :].strip("/").split("/")[0] == "embed"
 
 	def _respond(self, result, chrome):
 		if isinstance(result, Response):

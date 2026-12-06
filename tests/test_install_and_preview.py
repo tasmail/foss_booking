@@ -129,11 +129,34 @@ def test_the_menu_entry_never_touches_a_row_the_owner_made(frappe):
 	assert website.menu() == [("Our booking", "/reserve")]  # the app's row would be a duplicate: removed
 
 
-def test_uninstall_removes_only_the_apps_row(frappe):
+def test_uninstall_removes_only_the_apps_row_and_its_defaults(frappe):
 	website = WebsiteSettings(frappe, [{"label": "Our link", "url": "/book", "name": "mine"}])
 	install.sync_menu_entry(1, "reserve")
-	install.before_uninstall()
+	deleted = []
+	frappe.db.delete = lambda doctype, filters: deleted.append((doctype, filters))
+	try:
+		install.before_uninstall()
+	finally:
+		del frappe.db.delete
 	assert website.menu() == [("Our link", "/book")] and not frappe.defaults[install.MENU_ROW]
+	assert deleted == [("DefaultValue", {"defkey": ("in", (install.MENU_ROW, install.MENU_ROUTE))})]
+
+
+def test_a_menu_error_never_stops_the_uninstall(frappe):
+	website = WebsiteSettings(frappe)
+	install.sync_menu_entry(1, "book")
+
+	def refuse(ignore_permissions=False):
+		raise frappe.ValidationError("Enable Google API in Google Settings.")
+
+	website.save = refuse
+	logged = []
+	frappe.log_error = lambda title=None, **kwargs: logged.append(title)
+	try:
+		install.before_uninstall()
+	finally:
+		del frappe.log_error
+	assert logged == ["Booking: menu entry not removed"]
 
 
 def test_a_menu_error_is_logged_and_never_stops_a_migrate(frappe):
