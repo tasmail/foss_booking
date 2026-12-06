@@ -345,17 +345,20 @@ def rental_days(offer, year, month, start=None, now=None):
 	visitor can pick, as UTC instants. Read from the same engine that checks the period (`rental.free_units`); the final
 	word stays with `shop.quote` and `shop.add_to_cart`. Kept for a few seconds like the slots and dropped by any change
 	of a Booking of the product (`bump_slots`)."""
+	live, now = now is None, now or datetime.now(UTC)
+	zone = settings().business_time_zone
+	# a month or a start that cannot have days is answered before any cache or database work
+	if not rental_days_logic.wanted(offer, zone, year, month, start, now):
+		return rental_days_logic.shell(offer, zone, year, month, start, now)
 	cache = frappe.cache()
 	key = (
 		f"foss_booking:days:{offer.name}:{_slot_version(offer.name)}:{year:04d}-{month:02d}:"
 		f"{rental_days_logic.stamp(start) if start else ''}"
 	)
-	if now is None:  # a fixed `now` (a test) is never cached
+	if live:  # a fixed `now` (a test) is never cached
 		cached = cache.get_value(key)
 		if cached is not None:
 			return cached
-	live, now = now is None, now or datetime.now(UTC)
-	zone = settings().business_time_zone
 	low, high = rental_days_logic.load_range(offer, zone, year, month, start)
 	context = load_context(
 		offer.name, booking_logic.to_db(low), booking_logic.to_db(high), booking_logic.to_db(now)

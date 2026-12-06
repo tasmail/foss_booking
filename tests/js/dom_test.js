@@ -72,7 +72,8 @@ function endsOf(month, start) {
 
 async function main() {
 	var log = [];
-	var down = scenario === "down";
+	/* the failures the server can answer with, as Frappe sends them: the reply of the function in "message" */
+	var failure = { down: [500, { ok: false }], limited: [429, { ok: false, code: "rate_limited" }], missing: [404, { ok: false, code: "not_found" }] }[scenario];
 	var query = scenario === "restore" ? "?start_date=2026-12-07&start_time=10:00&end_date=2026-12-09&end_time=10:00" : "";
 	if (scenario === "gone") {
 		query = "?start_date=2026-12-05&start_time=10:00&end_date=2026-12-09&end_time=10:00";
@@ -86,17 +87,17 @@ async function main() {
 	window.frappe = { session: { user: "buyer@example.com" }, csrf_token: "token" };
 	window.fetch = function (url, options) {
 		log.push({ url: url, options: options || {} });
-		function answer(status, body) {
+		function answer(status, message) {
 			return Promise.resolve({
 				ok: status < 400,
 				status: status,
 				json: function () {
-					return Promise.resolve(body);
+					return Promise.resolve({ message: message });
 				},
 			});
 		}
-		if (down) {
-			return answer(500, { ok: false });
+		if (failure) {
+			return answer(failure[0], failure[1]);
 		}
 		var at = new URL(url, "https://shop.test");
 		if (at.pathname.endsWith("rental_days")) {
@@ -109,7 +110,7 @@ async function main() {
 			}
 			return answer(200, reply);
 		}
-		return answer(200, { message: { lines: ["Rental time: 1 d", "Billed: 24 h at $10 = $240"], free: true } });
+		return answer(200, { lines: ["Rental time: 1 d", "Billed: 24 h at $10 = $240"], free: true });
 	};
 	window.eval(fs.readFileSync(source, "utf8"));
 	await settle();
@@ -346,7 +347,7 @@ async function main() {
 		assert.strictEqual(root.querySelector("[data-fb-error]").textContent, words.gone);
 		assert.deepStrictEqual([field("start_date"), field("end_date")], ["", ""]);
 		assert.ok(start.text.classList.contains("is-empty"));
-	} else if (scenario === "down") {
+	} else if (failure) {
 		start.button.click();
 		await settle();
 		assert.strictEqual(root.querySelector("[data-fb-error]").textContent, root.getAttribute("data-fb-failed"));

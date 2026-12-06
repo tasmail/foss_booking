@@ -413,6 +413,8 @@
 		})
 			.then(function (response) {
 				return response.json().then(function (body) {
+					/* Frappe sends the return value of a whitelisted function as {"message": value} */
+					body = (body && body.message) || body;
 					if (!response.ok || !body || body.ok === false) {
 						throw new Error("rental_days");
 					}
