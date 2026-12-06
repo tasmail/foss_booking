@@ -398,6 +398,17 @@ def scenario_pa():
 		"/book/manage/x",
 	):
 		R.check(f"pa unknown path {path} is 404", http_call("GET", path).status == 404, path)
+	for path in ("/book/embed/nope?lang=en", "/book/embed/zz-single/extra?lang=en"):
+		nope = http_call("GET", path)
+		R.check(
+			f"pa an error inside the embed ({path}) is the embed document: frame rule, no X-Frame-Options, never stored",
+			nope.status == 404
+			and "frame-ancestors 'self'" in nope.headers.get("content-security-policy", "")
+			and "x-frame-options" not in nope.headers
+			and nope.headers.get("cache-control") == "no-store"
+			and "<header" not in nope.text,
+			(nope.status, nope.headers),
+		)
 	unpublished = frappe.db.get_value("Booking Offer", N["night"], "slug")
 	frappe.db.set_value("Booking Offer", N["night"], "is_published", 0)
 	frappe.db.commit()
@@ -2737,7 +2748,6 @@ def scenario_ps():
 	from foss_booking import install
 	from foss_booking.pages import render
 
-	keep_default = frappe.db.get_default(install.MENU_ROW)
 	before = {row.name for row in menu_rows()}
 	save_settings(enabled=1)  # through the form, as an owner does: the menu entry is made
 	kit = "website_kit" in frappe.get_installed_apps()
@@ -2863,9 +2873,13 @@ def scenario_ps():
 			if row.label == "ZZ owner reserve" or (row.name not in before and row.url == "/book"):
 				owner.remove(row)
 		owner.save(ignore_permissions=True)
-		frappe.db.set_default(install.MENU_ROW, keep_default or "")
+		# a clean start for the menu entry: the rows the app owned were removed above
+		frappe.db.set_default(install.MENU_ROW, "")
+		frappe.db.set_default(install.MENU_ROUTE, "")
 		frappe.db.commit()
 		set_settings(enabled=1, public_route="book")
+		install.sync_menu_from_settings()
+		frappe.db.commit()
 	# a signed-in desk user (the session keeps a token once the desk was opened): Frappe refuses every POST without
 	# the token, the page carries it and the page script sends it (header on fetch, field in every POST form)
 	password = frappe.generate_hash(length=20)
@@ -2924,7 +2938,6 @@ def scenario_ps():
 def scenario_pm():
 	from foss_booking import install
 
-	keep_default = (frappe.db.get_default(install.MENU_ROW), frappe.db.get_default(install.MENU_ROUTE))
 	before = {row.name for row in menu_rows()}
 	google = frappe.db.get_single_value("Website Settings", "enable_google_indexing")
 
@@ -2986,7 +2999,10 @@ def scenario_pm():
 		owner = frappe.get_single("Website Settings")
 		owner.top_bar_items = [row for row in owner.top_bar_items if row.name in before]
 		owner.save(ignore_permissions=True)
-		frappe.db.set_default(install.MENU_ROW, keep_default[0] or "")
-		frappe.db.set_default(install.MENU_ROUTE, keep_default[1] or "")
+		# a clean start for the menu entry: the rows the app owned were removed above
+		frappe.db.set_default(install.MENU_ROW, "")
+		frappe.db.set_default(install.MENU_ROUTE, "")
 		frappe.db.commit()
 		set_settings(enabled=1, public_route="book")
+		install.sync_menu_from_settings()
+		frappe.db.commit()

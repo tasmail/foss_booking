@@ -401,7 +401,7 @@ def free_slots(event, resource, low, high, now=None):
 
 def picker(event, resource, month, day, zone_name, lang, query=None, form="fb-book", now=None):
 	"""What the picker shows: a month grid of the visitor's zone with the days that have free slots, and the slots of
-	one day. `query` is what every link of the picker keeps (language, theme), `form` the id of the form the radio buttons
+	one day. `query` is what every link of the picker keeps (the language), `form` the id of the form the radio buttons
 	belong to. Returns a dict for the template and for the JSON endpoint. `month` is `YYYY-MM` (default: the month of
 	the first free slot, looked up a few months ahead), `day` `YYYY-MM-DD` (default: the first free day)."""
 	s = settings()

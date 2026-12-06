@@ -117,8 +117,13 @@ def sync_menu_from_settings():
 
 
 def before_uninstall():
-	"""Remove the menu row this app made (never one the owner made)."""
-	sync_menu_entry(False, "")
+	"""Remove the menu row this app made (never one the owner made) and the two site defaults that name it. Like the
+	sync of a migrate it is only a link: an error is logged and never stops the uninstall."""
+	try:
+		sync_menu_entry(False, "")
+		frappe.db.delete("DefaultValue", {"defkey": ("in", (MENU_ROW, MENU_ROUTE))})
+	except Exception:  # noqa: BLE001 - the menu entry must never stop an uninstall
+		frappe.log_error(title="Booking: menu entry not removed")
 
 
 RENTAL_LINES = "eval:(doc.items||[]).some(r => r.is_bookable)"
