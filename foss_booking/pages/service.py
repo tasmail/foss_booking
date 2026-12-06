@@ -28,7 +28,7 @@ from foss_booking.booking_core.errors import (
 	BookingError,
 	SlotTaken,
 )
-from foss_booking.booking_core.loader import active_rows
+from foss_booking.booking_core.loader import active_rows, load_context
 from foss_booking.engine import rental
 from foss_booking.engine.tokens import issue_token
 from foss_booking.engine.tz import UTC, load_zone
@@ -36,6 +36,7 @@ from foss_booking.notify import content, send, wording
 from foss_booking.pages import logic
 from foss_booking.privacy import logic as privacy_logic
 from foss_booking.privacy import service as privacy
+from foss_booking.rental import days as rental_days_logic
 from foss_booking.rules import RuleError
 
 MSG_PICK = "Choose the start and the end: a date and a time for each."
@@ -48,6 +49,7 @@ LIMITS = {  # kind: (requests, seconds) per client address
 	"book": (20, 3600),
 	"quote": (120, 600),
 	"slots": (300, 600),
+	"days": (300, 600),
 	"token": (60, 600),
 	"link": (5, 3600),
 	"data": (10, 3600),
@@ -323,6 +325,32 @@ def free_slots(event, resource, low, high, now=None):
 	if now is None:
 		cache.set_value(f"foss_booking:slots:{key}", slots, expires_in_sec=SLOT_TTL)
 	return slots
+
+
+def rental_days(offer, year, month, start=None, now=None):
+	"""The starts of a month of a rental product, or the ends a `start` can have in it (`rental/days.py`): the days a
+	visitor can pick, as UTC instants. Read from the same engine that checks the period (`rental.free_units`); the final
+	word stays with `shop.quote` and `shop.add_to_cart`. Kept for a few seconds like the slots and dropped by any change
+	of a Booking of the product (`bump_slots`)."""
+	cache = frappe.cache()
+	key = (
+		f"foss_booking:days:{offer.name}:{_slot_version(offer.name)}:{year:04d}-{month:02d}:"
+		f"{rental_days_logic.stamp(start) if start else ''}"
+	)
+	if now is None:  # a fixed `now` (a test) is never cached
+		cached = cache.get_value(key)
+		if cached is not None:
+			return cached
+	live, now = now is None, now or datetime.now(UTC)
+	zone = settings().business_time_zone
+	low, high = rental_days_logic.load_range(offer, zone, year, month, start)
+	context = load_context(
+		offer.name, booking_logic.to_db(low), booking_logic.to_db(high), booking_logic.to_db(now)
+	)
+	reply = rental_days_logic.answer(context, year, month, start, now)
+	if live:
+		cache.set_value(key, reply, expires_in_sec=SLOT_TTL)
+	return reply
 
 
 def picker(event, resource, month, day, zone_name, lang, query=None, form="fb-book", now=None):

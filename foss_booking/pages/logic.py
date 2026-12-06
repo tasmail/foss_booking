@@ -512,12 +512,6 @@ def parse_rental_times(params):
 	return found[0], found[1]
 
 
-def time_options(step_minutes):
-	"""The times of a day on the step grid (`HH:MM`), for the time selects: a start or an end can only be on the grid."""
-	step = max(5, int(step_minutes or 60))
-	return [f"{minute // 60:02d}:{minute % 60:02d}" for minute in range(0, 1440, step)]
-
-
 def rental_values(params):
 	"""The four fields of the form as they are to be shown again (nothing else is kept)."""
 	return {name: params.get(name) if isinstance(params.get(name), str) else "" for name in RENTAL_FIELDS}

@@ -184,19 +184,24 @@ def test_every_kit_variable_has_a_fallback_so_the_embed_looks_as_before():
 
 
 def test_the_fields_of_the_shop_picker_have_a_border_a_ground_a_focus_and_the_native_arrow():
-	fields = rule(".fb-rental-picker .form-control")
-	assert re.search(r"border: var\(--wk-border-width, 1px\) solid var\(--wk-color-border", fields)
-	assert "background-color: var(--wk-color-bg" in fields and "min-height: 2.75rem" in fields
-	assert "appearance: auto" in rule(".fb-rental-picker select.form-control")
-	assert "outline:" in rule(".fb-rental-picker .form-control:focus")
+	for selector in (".fb-shell .fb-datebtn", ".fb-shell .fb-timesel"):
+		fields = rule(selector)
+		assert re.search(r"border: var\(--fb-border-w\) solid var\(--wk-color-border", fields), selector
+		assert "background-color: var(--fb-surface)" in fields and "min-height: 2.75rem" in fields
+	assert "appearance: auto" in rule(".fb-shell .fb-timesel")
+	assert "border-color: var(--fb-accent)" in rule(".fb-shell .fb-datebtn:hover:not(:disabled)")
+	assert ".form-control" not in re.sub(
+		r"/\*.*?\*/", "", CSS, flags=re.DOTALL
+	)  # the shop's fields have no border
+	assert "var(--fb-focus)" in rule(".fb-shell :focus-visible")  # the keyboard ring of every control
 
 
 def test_the_picker_of_the_product_page_loads_the_stylesheet_before_its_form():
+	from test_shop import CONFIG, WORDS
+
 	from foss_booking import shop_logic
 
-	html = shop_logic.picker_html(
-		"CRANE", ["08:00"], dict.fromkeys(("help", "start", "end", "date", "time", "button", "failed"), "x")
-	)
+	html = shop_logic.picker_html("CRANE", CONFIG, WORDS)
 	link = '<link rel="stylesheet" href="/assets/foss_booking/css/booking.css">'
 	assert html.index(link) < html.index("data-fb-rental-picker")
 

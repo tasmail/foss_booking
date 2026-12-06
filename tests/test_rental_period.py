@@ -41,17 +41,6 @@ def test_a_missing_or_malformed_field_is_none_never_a_guess(change):
 	assert logic.parse_rental_times({**GOOD, **change}) is None
 
 
-def test_the_time_selects_follow_the_step_grid():
-	hourly = logic.time_options(60)
-	assert hourly[0] == "00:00" and hourly[-1] == "23:00" and len(hourly) == 24
-	assert logic.time_options(30)[:3] == ["00:00", "00:30", "01:00"] and len(logic.time_options(30)) == 48
-	assert len(logic.time_options(5)) == 288
-	assert (
-		len(logic.time_options(0)) == 24 and len(logic.time_options(None)) == 24
-	)  # a bad step is the default
-	assert logic.time_options(1)[1] == "00:05"  # never finer than the cell
-
-
 def test_the_values_to_show_again_are_only_the_four_strings():
 	values = logic.rental_values({**GOOD, "name": "secret", "end_time": 5})
 	assert set(values) == set(logic.RENTAL_FIELDS) and values["end_time"] == "" and "name" not in values

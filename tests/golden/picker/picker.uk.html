@@ -1,0 +1,57 @@
+<style>.item-cart .btn-add-to-cart{display:none !important}</style>
+<link rel="stylesheet" href="/assets/foss_booking/css/booking.css">
+<form class="fb-shell fb-rental-picker fb-rent" data-fb-rental-picker data-item-code="CRANE-25" data-lang="uk" data-zone="Europe/Kyiv" data-max-hours="744" data-days-url="/api/method/foss_booking.pages.api.rental_days" data-fb-failed="Щось пішло не так. Спробуйте ще раз." data-fb-words="{&quot;date&quot;: &quot;Оберіть дату&quot;, &quot;prev&quot;: &quot;Попередній місяць&quot;, &quot;next&quot;: &quot;Наступний місяць&quot;, &quot;free&quot;: &quot;{0}, доступно&quot;, &quot;busy&quot;: &quot;{0}, недоступно&quot;, &quot;close&quot;: &quot;Закрити&quot;, &quot;choose&quot;: &quot;Оберіть початок і кінець: дату й час для кожного.&quot;, &quot;gone&quot;: &quot;Цей період недоступний. Оберіть інший період.&quot;, &quot;zone_note&quot;: &quot;Час за Києвом&quot;, &quot;zone_business&quot;: &quot;Час компанії&quot;, &quot;zone_mine&quot;: &quot;Мій час&quot;, &quot;zone_show&quot;: &quot;Показувати час&quot;}" novalidate>
+<h2 class="fb-rent-title">Орендувати</h2>
+<p class="fb-rent-limits">Мінімальна оренда: 8 год. Максимальна оренда: 31 дн.</p>
+<div class="fb-zone-line" data-fb-zone hidden>
+</div>
+<fieldset class="fb-when" data-fb-when="start">
+<legend>Оренда з</legend>
+<div class="fb-when-row">
+<button type="button" class="fb-datebtn" id="fb-start-date" data-fb-date aria-haspopup="dialog" aria-expanded="false" aria-controls="fb-start-pop">
+<svg class="fb-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/>
+<path d="M3.5 10h17M8 3v4M16 3v4"/>
+</svg>
+<span class="fb-datetext is-empty" data-fb-date-text>Оберіть дату</span>
+</button>
+<label class="fb-sr" for="fb-start-time">Час початку</label>
+<select id="fb-start-time" class="fb-timesel" data-fb-time disabled>
+<option value="">--:--</option>
+</select>
+</div>
+<div class="fb-pop" id="fb-start-pop" role="dialog" aria-label="Дата початку" data-fb-pop hidden>
+</div>
+</fieldset>
+<fieldset class="fb-when" data-fb-when="end">
+<legend>Оренда до</legend>
+<div class="fb-when-row">
+<button type="button" class="fb-datebtn" id="fb-end-date" data-fb-date aria-haspopup="dialog" aria-expanded="false" aria-controls="fb-end-pop" disabled>
+<svg class="fb-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/>
+<path d="M3.5 10h17M8 3v4M16 3v4"/>
+</svg>
+<span class="fb-datetext is-empty" data-fb-date-text>Оберіть дату</span>
+</button>
+<label class="fb-sr" for="fb-end-time">Час закінчення</label>
+<select id="fb-end-time" class="fb-timesel" data-fb-time disabled>
+<option value="">--:--</option>
+</select>
+</div>
+<div class="fb-pop" id="fb-end-pop" role="dialog" aria-label="Дата закінчення" data-fb-pop hidden>
+</div>
+</fieldset>
+<input type="hidden" name="start_date">
+<input type="hidden" name="start_time">
+<input type="hidden" name="end_date">
+<input type="hidden" name="end_time">
+<p class="fb-sr" role="status" aria-live="polite" data-fb-live>
+</p>
+<div class="fb-quote" data-fb-quote role="status" aria-live="polite">
+</div>
+<p class="fb-err" data-fb-error role="alert" hidden>
+</p>
+<button type="submit" class="fb-btn fb-primary" data-fb-add>Додати період у кошик</button>
+</form>
+<script src="/assets/foss_booking/js/rental_picker.js" defer>
+</script>
