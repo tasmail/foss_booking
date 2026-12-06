@@ -91,16 +91,24 @@ Price tiers (FB-5, owner decision of 05.12: hour, day, week, month; prices witho
   A day is 24 hours of elapsed time: a calendar day over a clock change is 23 or 25 h and is priced as such. A missing tier is
   skipped. The total is exact (`Decimal`) and is rounded once, at the line.
 - The line (`orders.tier_line`, called by `shop.before_validate` for the cart and `orders.before_validate` for Desk documents, rental
-  Offers only): the quantity stays the billable hours (all the checks of PR5 and PR6 keep working) and the rate becomes the
+  Offers only): the quantity stays the billable hours (all the checks of PR5 and PR6 keep working) and the list rate and the rate become the
   effective rate, tier total / hours rounded to the decimals of the `rate` field (`rates.field_places`: 2 unless the site sets a
-  currency precision), written as the list rate AND as the rate, so quantity x rate is the tier total and a pricing rule works on that
-  rate. Taxes are ERPNext's, on the net amounts. A line that is not list-priced (rate typed by hand or made by a rule, or taken over
-  from a quotation line, so a Sales Order made from an approved request keeps the quoted price) and an Item without tier prices or a
-  period the tiers do not make cheaper are left to ERPNext, exactly as before. The Booking snapshot (`rates.price`) stores the same
-  effective rate, so the notice to the owner shows the same total. Maximum deviation of the line from the tier total: hours x half
-  of the last decimal of the rate, e.g. 0.84 for a week and 3.6 for a month at 2 decimals; whole-unit periods of the demo prices are
-  off by a few cents; it is exact to the cent for every period up to 744 h with 6 decimals. The quote shows the amount the line will
-  hold, so quote, cart, order and notice always agree.
+  currency precision), so quantity x rate is the tier total. Taxes are ERPNext's, on the net amounts. A line that is not
+  list-priced (a rate typed by hand, or taken over from a quotation line, so a Sales Order made from an approved request keeps
+  the quoted price), a document in another currency than its price list, an Item without tier prices and a period the tiers do
+  not make cheaper are left to ERPNext, exactly as before. The Booking snapshot (`rates.price`) stores the same effective rate,
+  so the notice to the owner shows the same total. Maximum deviation of the line from the tier total: hours x half of the last
+  decimal of the rate, e.g. 0.84 for a week and 3.6 for a month at 2 decimals; whole-unit periods of the demo prices are off by a
+  few cents; it is exact to the cent for every period up to 744 h with 6 decimals. The quote shows the amount the line will hold,
+  so quote, cart, order and notice always agree.
+- A Pricing Rule on a rental line works on the tier price: Webshop clears the cart line and ERPNext fetches the hourly list rate
+  and the rule again (rate = hourly price less the rule), then `tier_line` runs. A line carrying a rule (`pricing_rules` set) is
+  list-priced when its rate is what the rule makes of its list rate (`shop_logic.shop_rate`: margin first, then the discount; to the
+  rate's decimals); the tier rate then becomes the list rate and the rate is the rule applied to it, which is what ERPNext
+  computes on validate (it prices a ruled line from its list rate: no discount twice). A rate typed by hand is never taken for a
+  rule's, also not when ERPNext has turned a rate above the list rate into an amount margin: only a line that carries a rule
+  counts. `tests/erpnext_fake.py` transcribes the order of work of Webshop and ERPNext the unit tests run against; the integration
+  scenario `km` runs the same on a site (cart, request, Sales Order, Desk Quotation).
 - The quote (`shop.quote`, the existing endpoint) writes `Billed: 1 week + 2 days + 3 h = total` when the tiers make the period
   cheaper (units spelled in English, short in uk and ru), else the old `N h at R per hour` line; the picker script shows lines as
   text and is unchanged.
@@ -108,8 +116,10 @@ Price tiers (FB-5, owner decision of 05.12: hour, day, week, month; prices witho
   format, list prices) stands in FRONT of the picker form, never inside it, so the contract of `qa_verify` `booking_shell.product`
   holds (no money in the picker outside `[data-fb-quote]`); it does not use the class `product-price` (the shop's own price block
   stays on the page once). Webshop's `get_price` takes the first Item Price of the list in the order of the DocType (`modified`
-  ascending), so the hourly row must be the oldest edited: after editing the hourly price in the Desk, save the tier rows again or
-  Webshop's price block shows a tier price per hour.
+  ascending), so the hourly row must be the oldest edited: the `on_update` of an Item Price (`rates.hourly_first`, for an Item with
+  an Offer) moves the day, week and month rows of the list that are not newer than the saved hourly row to just after it (their
+  `modified` only: no event, no new editor), so the product page, the list, the wishlist and the variant selector keep showing the
+  hourly price after it is edited in the Desk.
 - The demo gives each crane a day, week and month price (8, 40 and 120 hours of the hourly rate) in the units of the demo language
   (День, Тиждень, Місяць; Day, Week, Month), made and removed with the demo registry; its longest rental is 744 h.
 

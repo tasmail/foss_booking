@@ -14,7 +14,10 @@ ki the direct POST of Webshop's place_order is refused (403) with checkout off a
 	request_for_quotation over HTTP; a plain cart reaches Webshop's own methods; a taken period is HTTP 409;
 kj two customers race for the same period: one wins, the other gets 409;
 kk a hold that ran out in the cart: the cart says so; the request holds it again, or refuses when it is taken;
-kl the cart page (GET /cart and Webshop's update_cart with_items) of a plain-only, a rental-only and a mixed cart.
+kl the cart page (GET /cart and Webshop's update_cart with_items) of a plain-only, a rental-only and a mixed cart;
+km the price tiers (FB-5): day, week and month prices in the Item's UOM table, the quote, the cart line, the request, the
+	Sales Order and the cards of the product page agree; a Pricing Rule on top of the tier price (cart and Desk); the hourly
+	price edited in the Desk stays the price Webshop shows.
 Everything is named `ZZ ...`, the settings are put back and the data removed at the end. Needs ERPNext and Webshop.
 """
 
@@ -476,8 +479,18 @@ def scenario_ka():
 		'<link rel="stylesheet" href="/assets/foss_booking/css/booking.css">' in body
 		and body.index("booking.css") < body.index("data-fb-rental-picker"),
 	)
-	# the shop prints `_(web_long_description)`: a Translation of the description must still reach the page
-	source = f"{CRANE} for the shop test"
+	# the shop prints `_(web_long_description)`: a Translation of the description must still reach the page. Frappe matches
+	# the exact string (markup included), which is what the page translates
+	web = frappe.db.get_value(
+		"Website Item", {"item_code": CRANE}, ["web_long_description", "description"], as_dict=True
+	)
+	source = (
+		web.web_long_description
+		if frappe.utils.strip_html(web.web_long_description or "").strip()
+		else web.description
+	)
+	was_enabled = frappe.db.get_value("Language", "uk", "enabled")
+	frappe.db.set_value("Language", "uk", "enabled", 1)
 	translation = frappe.get_doc(
 		{
 			"doctype": "Translation",
@@ -503,6 +516,7 @@ def scenario_ka():
 		)
 	finally:
 		frappe.delete_doc("Translation", translation.name, force=True, ignore_permissions=True)
+		frappe.db.set_value("Language", "uk", "enabled", was_enabled)
 		frappe.db.commit()
 		clear_website_cache()
 	plain = m4.http_call("GET", f"/{frappe.db.get_value('Website Item', {'item_code': NUT}, 'route')}")
@@ -1338,3 +1352,266 @@ def scenario_kl():
 		and [row.item_code for row in cart_of(USERS[1]).items] == [NUT],
 		(removed.status, booking(held).status),
 	)
+
+
+# --- km: the price tiers (FB-5) ----------------------------------------------------------------------------------
+
+TIERS = (
+	("Day", 24, 800),
+	("Week", 168, 4000),
+	("Month", 720, 12000),
+)  # unit, its hours, its price (the hour: 100)
+MADE_UNITS = []
+
+
+def _price_block(body):
+	"""The shop's own price block of a product page (Webshop's `product-price`)."""
+	start = body.index('class="product-price"')
+	return body[start : body.index("</div>", start)]
+
+
+def _pricing_rule(title, **values):
+	return frappe.get_doc(
+		{
+			"doctype": "Pricing Rule",
+			"title": title,
+			"apply_on": "Item Code",
+			"items": [{"item_code": CRANE}],
+			"selling": 1,
+			"rate_or_discount": "Discount Percentage",
+			"company": frappe.defaults.get_global_default("company"),
+			**values,
+		}
+	).insert(ignore_permissions=True)
+
+
+@guarded
+def _km():
+	"""One crane with an hourly, day, week and month price; a rental of 1 week + 2 days + 3 h (219 h = 5900 at these prices,
+	against 21900 by the hour) through the quote, the cart, the request, the Sales Order and the product page; then the
+	same with a 10 percent Pricing Rule, in the cart and on a Desk Quotation; then the hourly price edited in the Desk."""
+	from decimal import Decimal
+	from html import escape
+
+	import m4
+	from erpnext.selling.doctype.quotation.quotation import make_sales_order
+	from erpnext.utilities.product import get_price
+	from frappe.utils import flt, fmt_money
+
+	from foss_booking import orders as app_orders
+	from foss_booking import shop as app
+	from foss_booking.rental import pricing, rates
+
+	fixtures()
+	m4.start_server()
+	m4.reset_counters()
+	company = frappe.defaults.get_global_default("company")
+	currency = frappe.db.get_value("Price List", PRICES, "currency")
+	# the tier units are in the Item's UOM table with their hours (ERPNext has Day and Week, the owner makes Month)
+	for uom, _hours, _rate in TIERS:
+		if not frappe.db.exists("UOM", uom):
+			frappe.get_doc({"doctype": "UOM", "uom_name": uom, "must_be_whole_number": 0}).insert(
+				ignore_permissions=True
+			)
+			MADE_UNITS.append(uom)
+	item = frappe.get_doc("Item", CRANE)
+	for uom, hours, _rate in TIERS:
+		item.append("uoms", {"uom": uom, "conversion_factor": hours})
+	item.save(ignore_permissions=True)
+	for uom, _hours, rate in TIERS:
+		frappe.get_doc(
+			{
+				"doctype": "Item Price",
+				"item_code": CRANE,
+				"price_list": PRICES,
+				"price_list_rate": rate,
+				"uom": uom,
+			}
+		).insert(ignore_permissions=True)
+	frappe.db.commit()
+	factors = frappe.get_all(
+		"UOM Conversion Detail", filters={"parent": CRANE}, fields=["uom", "conversion_factor"]
+	)
+	prices = frappe.get_all(
+		"Item Price", filters={"item_code": CRANE, "price_list": PRICES}, fields=["uom", "price_list_rate"]
+	)
+	R.check(
+		"km the crane has four prices (hour, day, week, month) and each tier unit is in its UOM table with its hours",
+		sorted(row.price_list_rate for row in prices) == [100, 800, 4000, 12000]
+		and {row.uom: row.conversion_factor for row in factors}.items()
+		>= {uom: hours for uom, hours, _rate in TIERS}.items(),
+		(prices, factors),
+	)
+
+	# the rental: 1 week + 2 days + 3 h
+	hours, total = 219, Decimal(5900)
+	start = local_slot(93, 9)
+	args = period(start, start + timedelta(hours=hours))
+	places = rates.field_places("rate", currency)
+	effective = float(pricing.effective_rate(total, hours, places))
+	bound = (
+		hours * 0.5 * 10**-places + 0.005
+	)  # the line's rate is rounded to the rate field (owner decision F8)
+	ruled_bound = (
+		hours * 10**-places + 0.01
+	)  # two roundings: the tier rate, then the rate the rule makes of it
+	quoted = as_user(USERS[0], app.quote, CRANE, **args)
+	billed = next(text for text in quoted["lines"] if text.startswith("Billed"))
+	add(USERS[0], CRANE, start, start + timedelta(hours=hours))
+	cart = cart_of(USERS[0])
+	row = line(cart, CRANE)
+	R.check(
+		"km the cart line is the 219 billable hours at the effective rate of 1 week + 2 days + 3 h, as list rate and as rate",
+		row.qty == hours
+		and row.price_list_rate == row.rate == effective
+		and row.amount == flt(hours * row.rate, row.precision("amount"))
+		and abs(row.amount - float(total)) <= bound,
+		(row.qty, row.price_list_rate, row.rate, row.amount),
+	)
+
+	R.check(
+		"km the quote names the units and says the amount the line holds",
+		billed.startswith("Billed: 1 week + 2 days + 3 h = ")
+		and fmt_money(row.amount, currency=cart.currency) in billed,
+		(billed, row.amount),
+	)
+	route = frappe.db.get_value("Website Item", {"item_code": CRANE}, "route")
+	page = m4.http_call("GET", f"/{route}")
+	cards = _inner(page.text, "data-fb-tiers") or ""
+	R.check(
+		"km the product page has a card for the day, week and month price in the shop's money and the shop's own price block shows the hour",
+		page.status == 200
+		and all(
+			escape(fmt_money(rate, currency=currency)) in cards and name in cards
+			for name, rate in (("Per 1 day", 800), ("Per 1 week", 4000), ("Per 1 month", 12000))
+		)
+		and fmt_money(100, currency=currency) in _price_block(page.text),
+		(page.status, cards[:300]),
+	)
+	request = send_request(USERS[0])
+	mine = line(request, CRANE)
+	R.check(
+		"km the request keeps the line (quantity, rate, amount) and its total is the amount of the quote",
+		request.docstatus == 1
+		and (mine.qty, mine.rate, mine.amount) == (row.qty, row.rate, row.amount)
+		and request.total == row.amount,
+		(mine.qty, mine.rate, mine.amount, request.total),
+	)
+	so = make_sales_order(request.name)
+	so.delivery_date = so.delivery_date or frappe.utils.nowdate()
+	so.insert()
+	so.submit()
+	frappe.db.commit()
+	R.check(
+		"km Create > Sales Order keeps the quoted line: a line taken over from a quotation is not priced again",
+		(so.items[0].qty, so.items[0].rate, so.items[0].amount) == (row.qty, row.rate, row.amount)
+		and so.total == row.amount,
+		(so.items[0].qty, so.items[0].rate, so.items[0].amount, so.total),
+	)
+
+	# a Pricing Rule on top of the tier price (the cart clears the line and ERPNext fetches the rule again)
+	rule = _pricing_rule("ZZ Shop tier 10 percent", discount_percentage=10)
+	frappe.db.commit()
+	try:
+		quoted = as_user(USERS[1], app.quote, CRANE, **args)
+		billed = next(text for text in quoted["lines"] if text.startswith("Billed"))
+		add(USERS[1], CRANE, start, start + timedelta(hours=hours))
+		ruled_cart = cart_of(USERS[1])
+		ruled = line(ruled_cart, CRANE)
+		R.check(
+			"km a Pricing Rule on the cart line works on the tier price (list rate = tier rate, 10 percent off it), not on the hourly one",
+			ruled.price_list_rate == effective
+			and abs(ruled.rate - effective * 0.9) <= 0.5 * 10**-places + 1e-9
+			and abs(ruled.amount - float(total) * 0.9) <= ruled_bound
+			and ruled.pricing_rules
+			and ruled.amount < 0.9 * 100 * hours,  # the rule on the hourly price would be 19710
+			(ruled.price_list_rate, ruled.rate, ruled.amount, ruled.pricing_rules),
+		)
+		R.check(
+			"km ... the quote says the amount of that line",
+			billed.startswith("Billed: 1 week + 2 days + 3 h = ")
+			and fmt_money(ruled.amount, currency=ruled_cart.currency) in billed,
+			(billed, ruled.amount),
+		)
+		zone = app_orders._system_zone()
+		later = local_slot(94, 9)
+		desk = frappe.get_doc(
+			{
+				"doctype": "Quotation",
+				"quotation_to": "Customer",
+				"party_name": request.party_name,
+				"order_type": "Sales",
+				"company": request.company,
+				"selling_price_list": PRICES,  # the Desk form sets it when the customer is chosen
+				"items": [
+					{
+						"item_code": CRANE,
+						"qty": 1,
+						"rental_start": later.astimezone(zone).replace(tzinfo=None),
+						"rental_end": (later + timedelta(hours=hours)).astimezone(zone).replace(tzinfo=None),
+					}
+				],
+			}
+		).insert()
+		frappe.db.commit()
+		desked = desk.items[0]
+		R.check(
+			"km a Desk Quotation with the rule: the same tier price with the rule on it",
+			desked.qty == hours
+			and desked.price_list_rate == effective
+			and abs(desked.amount - float(total) * 0.9) <= ruled_bound,
+			(desked.qty, desked.price_list_rate, desked.rate, desked.amount),
+		)
+	finally:
+		frappe.delete_doc("Pricing Rule", rule.name, force=True, ignore_permissions=True)
+		frappe.db.commit()
+
+	# the hourly price is edited in the Desk: Webshop's price block must still show it (it takes the first row of the list)
+	hourly = next(
+		row.name
+		for row in frappe.get_all(
+			"Item Price", filters={"item_code": CRANE, "price_list": PRICES}, fields=["name", "uom"]
+		)
+		if row.uom not in {uom for uom, _h, _r in TIERS}
+	)
+	edited = frappe.get_doc("Item Price", hourly)
+	edited.price_list_rate = 110
+	edited.save(ignore_permissions=True)
+	frappe.db.commit()
+	group = frappe.db.get_single_value("Webshop Settings", "default_customer_group")
+	info = get_price(CRANE, PRICES, group, company)
+	first = frappe.get_all("Item Price", filters={"item_code": CRANE, "price_list": PRICES}, fields=["name"])[
+		0
+	]
+	from frappe.website.utils import clear_website_cache
+
+	clear_website_cache()
+	page = m4.http_call("GET", f"/{route}")
+	block = _price_block(page.text)
+	R.check(
+		"km after the hourly price is edited in the Desk it is still the first Item Price and the price Webshop shows",
+		first.name == hourly
+		and info.price_list_rate == 110
+		and fmt_money(110, currency=currency) in block
+		and fmt_money(800, currency=currency) not in block,
+		(first.name, hourly, info.price_list_rate, block[:300]),
+	)
+	day = frappe.get_doc("Item Price", {"item_code": CRANE, "price_list": PRICES, "uom": "Day"})
+	day.price_list_rate = 900
+	day.save(ignore_permissions=True)
+	frappe.db.commit()
+	R.check(
+		"km ... and when a tier price is edited",
+		get_price(CRANE, PRICES, group, company).price_list_rate == 110,
+	)
+
+
+def scenario_km():
+	try:
+		_km()
+	finally:  # after the teardown: the Item that used the unit is gone
+		for uom in MADE_UNITS:
+			if frappe.db.exists("UOM", uom):
+				frappe.delete_doc("UOM", uom, force=True, ignore_permissions=True)
+		MADE_UNITS.clear()
+		frappe.db.commit()

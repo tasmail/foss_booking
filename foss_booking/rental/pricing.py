@@ -111,14 +111,18 @@ def unit_hours(price_uom, stock_uom, conversions=None):
 	return own / table[HOUR] if table.get(HOUR) else own
 
 
+def tier_of(hours):
+	"""`"day"`, `"week"` or `"month"` when a unit of `hours` hours is one of them, else None."""
+	return next((name for name, size in TIERS if hours == size), None)
+
+
 def split_rows(rows, stock_uom, conversions=None):
 	"""`(base, tiers)` of the price rows of an Item in the order they apply (each has `.uom`): `base` is the first row that
 	is not a day, week or month price (the hourly price, as before the tiers), else the first row; `tiers` is
 	`{"day"|"week"|"month": row}`, the first row of each. A site with one row gets exactly that row as `base`."""
 	by_hours = {}
 	for row in rows:
-		hours = unit_hours(row.uom, stock_uom, conversions)
-		unit = next((name for name, size in TIERS if hours == size), None)
+		unit = tier_of(unit_hours(row.uom, stock_uom, conversions))
 		by_hours.setdefault(unit, []).append(row)
 	base = (by_hours.get(None) or rows or [None])[0]
 	tiers = {unit: found[0] for unit, found in by_hours.items() if unit and found[0] is not base}
@@ -194,10 +198,3 @@ def effective_rate(total, hours, places):
 	with localcontext() as context:
 		context.prec = 60
 		return (to_rate(total) / hours).quantize(_places(places), rounding=ROUND_HALF_UP)
-
-
-def line_amount(hours, rate, places):
-	"""The amount of a line as ERPNext makes it: `hours x rate` rounded half up to the currency's `places`."""
-	with localcontext() as context:
-		context.prec = 60
-		return (to_rate(rate) * hours).quantize(_places(places), rounding=ROUND_HALF_UP)

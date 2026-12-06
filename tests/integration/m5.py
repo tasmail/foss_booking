@@ -1,6 +1,7 @@
 """The integration scenario of M5: the demo data (`foss_booking/demo.py`): made, idempotent, guarded, silent (no mail),
 complete for the reports, and removed completely with the settings put back. Run through `run_all.py` (scenario `da`)."""
 
+import functools
 import os
 import re
 import sys
@@ -151,7 +152,7 @@ def _da_english():
 	mails = count("Email Queue")
 	look = _look()
 	traces = _traces(demo, demo.demo_plan("en", frappe.utils.getdate()))
-	refused = demo.create_demo(prefix="d-")
+	refused = demo.create_demo(prefix="d-", language="en")
 	R.check(
 		"da a site with a real booking refuses the demo data unless forced",
 		refused["status"] == "refused" and refused["bookings"] >= 1 and not demo.registry(),
@@ -159,13 +160,14 @@ def _da_english():
 	)
 	frappe.set_user("Guest")
 	try:
-		demo.create_demo(prefix="d-", force=True)
+		demo.create_demo(prefix="d-", force=True, language="en")
 		denied = False
 	except frappe.PermissionError:
 		denied = True
 	frappe.set_user("Administrator")
 	R.check("da only a System Manager or a Booking Manager may create it", denied and not demo.registry())
-	made = demo.create_demo(prefix="d-", force=True)
+	had = _units_before(demo, "en")
+	made = demo.create_demo(prefix="d-", force=True, language="en")
 	frappe.db.rollback()
 	plan = demo.demo_plan("en", frappe.utils.getdate())
 	R.check(
@@ -192,7 +194,8 @@ def _da_english():
 		count("Email Queue") == mails and not frappe.flags.get("foss_booking_no_mail"),
 	)
 	R.check(
-		"da the second call does nothing", demo.create_demo(prefix="d-", force=True)["status"] == "exists"
+		"da the second call does nothing",
+		demo.create_demo(prefix="d-", force=True, language="en")["status"] == "exists",
 	)
 	R.check(
 		"da the demo writes no look of the site: Booking Settings (but an empty rental price list), System and Website Settings unchanged",
@@ -200,7 +203,7 @@ def _da_english():
 		_changed(look, _look()),
 	)
 	if _rentals():
-		_rental_checks(R, demo, service)
+		_rental_checks(R, demo, service, had)
 	services = frappe.get_all(
 		"Booking Offer",
 		filters={"slug": ["like", "d-%"], "booking_mode": "Appointment"},
@@ -331,7 +334,77 @@ def _da_english():
 		frappe.db.commit()
 
 
-def _rental_checks(R, demo, service):
+def _units_before(demo, code):
+	"""`{unit: whether the site has it}` of the hour unit and the tier units (day, week, month) of the language, before the
+	demo is made."""
+	texts = demo.rental_plan(code)["texts"]
+	return {
+		name: bool(frappe.db.exists("UOM", name)) for name in (texts["uom"], *texts["tier_uoms"].values())
+	}
+
+
+def _units_made(demo, code, had):
+	"""The units the demo makes (and registers): the tier units the site lacks (ERPNext has Day and Week, no Month), and the
+	hour unit when it is missing and not the English "Hour" (an English site without it counts in Nos)."""
+	texts = demo.rental_plan(code)["texts"]
+	made = {name for name in texts["tier_uoms"].values() if not had[name]}
+	if not had[texts["uom"]] and code != "en":
+		made.add(texts["uom"])
+	return made
+
+
+def _unit_checks(demo, code, had, names):
+	"""`(ok, detail)`: exactly the units of `_units_made` are registered; each has its conversion factor to Hour (1 for the hour
+	unit, `demo.TIER_HOURS` for the tiers) when the site has Hour and its category; every crane has the three tier units in
+	its UOM table with those hours, and four prices (the hour and the day, week and month) in every list the demo prices."""
+	texts = demo.rental_plan(code)["texts"]
+	made = _units_made(demo, code, had)
+	hours = {texts["tier_uoms"][unit]: demo.TIER_HOURS[unit] for unit in demo.TIER_HOURS}
+	factors = {}
+	if frappe.db.exists("UOM", "Hour") and frappe.db.exists("UOM Category", "Time"):
+		for name in made:
+			rows = frappe.get_all(
+				"UOM Conversion Factor", filters={"from_uom": name, "to_uom": "Hour"}, pluck="value"
+			)
+			factors[name] = rows == [hours.get(name, 1)]
+	items = frappe.get_all("Item", filters={"item_code": ["like", "D-DEMO-%"]}, fields=["name", "stock_uom"])
+	tables = {
+		item.name: {
+			row.uom: row.conversion_factor
+			for row in frappe.get_all(
+				"UOM Conversion Detail", filters={"parent": item.name}, fields=["uom", "conversion_factor"]
+			)
+		}
+		for item in items
+	}
+	prices = frappe.get_all(
+		"Item Price", filters={"item_code": ["like", "D-DEMO-%"]}, fields=["item_code", "price_list", "uom"]
+	)
+	lists = {row.price_list for row in prices}
+	per_item = {
+		(row.item_code, row.price_list): sorted(
+			p.uom for p in prices if (p.item_code, p.price_list) == (row.item_code, row.price_list)
+		)
+		for row in prices
+	}
+	ok = (
+		set(names.get("UOM", [])) == made
+		and all(factors.values())
+		and len(items) == 3
+		and all(table.get(unit) == hour for table in tables.values() for unit, hour in hours.items())
+		and len(prices) == 12 * len(lists)
+		and bool(lists)
+		and all(
+			rows == sorted([item.stock_uom, *hours])
+			for item in items
+			for (code_, _list), rows in per_item.items()
+			if code_ == item.name
+		)
+	)
+	return ok, (sorted(names.get("UOM", [])), sorted(made), factors, tables, len(prices), lists)
+
+
+def _rental_checks(R, demo, service, had):
 	"""The rental part of the demo: products, prices, machines, the schedule of the 25 t, the settings, a real booking on a
 	demo rental service blocks the removal."""
 	from foss_booking.pages import service as pages
@@ -380,22 +453,25 @@ def _rental_checks(R, demo, service):
 		"Item Price", filters={"item_code": ["like", "D-DEMO-%"]}, fields=["price_list", "price_list_rate"]
 	)
 	R.check(
-		"da each crane is an Item with a published Website Item, three specifications and an hourly price in the Demo rental list",
+		"da each crane is an Item with a published Website Item, three specifications and its prices in the Demo rental list (the hour and the day, week and month: 12 in all, 12 more for the shop's own list)",
 		len(web) == 3
 		and all(w.published for w in web)
 		and specs == 9
-		and len(prices) >= 3
-		and {p.price_list_rate for p in prices} >= {3500, 6500, 12000}
+		and len(prices) in (12, 24)
+		and {p.price_list_rate for p in prices}
+		== {rate for c in demo.rental_plan("en")["cranes"] for rate in (c["rate"], *c["tiers"].values())}
 		and "Demo rental" in {p.price_list for p in prices},
 		(web, specs, prices),
 	)
 	_picture_checks(R, demo, web, "da")
 	units = frappe.get_all("Item", filters={"item_code": ["like", "D-DEMO-%"]}, pluck="stock_uom")
 	hour = "Hour" if frappe.db.exists("UOM", "Hour") else "Nos"  # a site without ERPNext's setup has no Hour
+	ok, detail = _unit_checks(demo, "en", had, names)
 	R.check(
-		"da on an English site the cranes count in the existing Hour unit (else Nos), which the demo does not register",
-		units == [hour] * 3 and "UOM" not in names,
-		(units, names.get("UOM")),
+		"da on an English site the cranes count in the existing Hour unit (else Nos), which the demo does not register; "
+		"it registers the day, week and month units the site lacks (ERPNext has no Month) with their hours, and puts all three in each crane's UOM table",
+		units == [hour] * 3 and ok,
+		(units, detail),
 	)
 	units = frappe.db.count("Booking Resource", {"slug": ["like", "d-crane-%"], "kind": "Resource"})
 	hours = frappe.db.get_value("Booking Availability Schedule", {"title": "Demo working hours"}, "name")
@@ -467,23 +543,28 @@ def _rental_checks(R, demo, service):
 
 
 def _picture_checks(R, demo, web, label):
-	"""Every crane has its own picture: a public File made and registered by the demo, set as the Item image and the
-	Website Item image, present on disk."""
+	"""Every crane has its own picture, and every service and person has one too: nine public Files made and registered by
+	the demo (the cranes, the services and the people), the Item and Website Item image of a crane is one of them, and each
+	is present on disk."""
 	items = frappe.get_all("Item", filters={"item_code": ["like", "D-DEMO-%"]}, fields=["name", "image"])
 	files = frappe.get_all(
 		"File",
 		filters={"name": ["in", demo.registry()["names"].get("File", []) or [""]]},
 		fields=["name", "file_url", "is_private"],
 	)
+	plan = demo.demo_plan("en", frappe.utils.getdate())
+	expected = len(demo.rental_plan("en")["cranes"]) + len(plan["pictures"]) + len(plan["resources"])
 	urls = {f.file_url for f in files}
+	images = {i.image for i in items}
 	R.check(
-		f"{label} each crane has its own picture: a public File made by the demo (registered), the Item and Website Item image",
+		f"{label} each crane has its own picture, and each service and person: nine public Files made by the demo (registered), the Item and Website Item image of a crane among them",
 		len(items) == 3
-		and len(files) == 3
-		and len(urls) == 3
+		and len(files) == expected == 9
+		and len(urls) == expected
 		and not any(f.is_private for f in files)
-		and {i.image for i in items} == urls
-		and {w.website_image for w in web} == urls
+		and len(images) == 3
+		and images <= urls
+		and {w.website_image for w in web} == images
 		and all(os.path.exists(frappe.get_site_path("public", url.lstrip("/"))) for url in urls),
 		(items, files, [w.website_image for w in web]),
 	)
@@ -709,8 +790,10 @@ def _rental_language(R, demo):
 
 
 def _rental_language_run(R, demo, code, unit, mine, other):
-	had_unit = bool(frappe.db.exists("UOM", unit))
-	made_unit = not had_unit and code != "en"  # an English site without Hour counts in Nos: nothing is made
+	had = _units_before(demo, code)
+	made_units = _units_made(demo, code, had)
+	had_unit = had[unit]
+	made_unit = unit in made_units  # an English site without Hour counts in Nos: nothing is made
 	counts = {d: frappe.db.count(d) for d in _doctypes()}
 	look = _look()
 	state = demo.status()
@@ -741,16 +824,18 @@ def _rental_language_run(R, demo, code, unit, mine, other):
 		"UOM Conversion Factor", filters={"from_uom": unit}, fields=["to_uom", "value"]
 	)
 	_language_checks(R, demo, code, "dr", False)
+	ok, detail = _unit_checks(demo, code, had, names)
 	R.check(
-		f"dr [{code}] the cranes count in {unit}; the demo made it (with 1 {unit} = 1 Hour) only when the site lacked it",
+		f"dr [{code}] the cranes count in {unit}; the demo made it (with 1 {unit} = 1 Hour) only when the site lacked it, "
+		"and made the day, week and month units the site lacks with their hours (Month on every site)",
 		{i.stock_uom for i in items} == {unit if had_unit or code != "en" else "Nos"}
-		and (("UOM" in names) == made_unit)
+		and ok
 		and (
 			not made_unit
 			or not (frappe.db.exists("UOM", "Hour") and frappe.db.exists("UOM Category", "Time"))
 			or [(c.to_uom, c.value) for c in conversion] == [("Hour", 1)]
 		),
-		(items, names.get("UOM"), conversion),
+		(items, detail, conversion),
 	)
 	_picture_checks(R, demo, web, "dr")
 	R.check(
@@ -796,6 +881,8 @@ def _rental_language_run(R, demo, code, unit, mine, other):
 		return
 	# a unit the demo made stays when a real record uses it by the removal
 	_without_bookings(demo, lambda: demo.create_demo(prefix="d-", force=True))
+	made_names = (demo.registry() or {}).get("names", {})
+	made_factors = list(made_names.get("UOM Conversion Factor", []))
 	group = frappe.db.get_value("Item Group", {"is_group": 0}, "name")
 	real = frappe.get_doc(
 		{
@@ -824,10 +911,13 @@ def _rental_language_run(R, demo, code, unit, mine, other):
 		)
 	finally:
 		frappe.delete_doc("Item", real.name, force=True, ignore_permissions=True, delete_permanently=True)
-		for name in frappe.get_all("UOM Conversion Factor", filters={"from_uom": unit}, pluck="name"):
-			frappe.delete_doc("UOM Conversion Factor", name, force=True, ignore_permissions=True)
-		if frappe.db.exists("UOM", unit):
-			frappe.delete_doc("UOM", unit, force=True, ignore_permissions=True, delete_permanently=True)
+		# the removal keeps the unit with its conversion (all or nothing) and so the tier units it made: they go too
+		for name in made_factors:
+			if frappe.db.exists("UOM Conversion Factor", name):
+				frappe.delete_doc("UOM Conversion Factor", name, force=True, ignore_permissions=True)
+		for name in made_units:
+			if frappe.db.exists("UOM", name):
+				frappe.delete_doc("UOM", name, force=True, ignore_permissions=True, delete_permanently=True)
 		frappe.db.delete("Comment", {"comment_type": "Deleted", "subject": ["like", "%ZZ-REAL-UNIT%"]})
 		frappe.db.sql("delete from `tabDeleted Document` where data like %s", "%ZZ-REAL-UNIT%")
 		frappe.db.commit()
@@ -872,6 +962,12 @@ def _rental_safety_run(R, demo):
 	)  # the rental part is under test: no demo bookings (they take minutes)
 	try:
 		made = demo.create_demo(prefix="d-", force=True, language="en")
+		lists = {
+			row.price_list
+			for row in frappe.get_all(
+				"Item Price", filters={"item_code": ["like", "D-DEMO-%"]}, fields=["price_list"]
+			)
+		}
 		there = (
 			frappe.db.count("Website Item", {"item_code": ["like", "D-DEMO-%"]}),
 			frappe.db.count("Item Price", {"item_code": ["like", "D-DEMO-%"]}),
@@ -885,7 +981,8 @@ def _rental_safety_run(R, demo):
 		made["status"] == "created"
 		and made["rentals"] == 3
 		and there[0] == 3
-		and there[1] >= 3
+		and lists
+		and there[1] == 12 * len(lists)  # four prices (hour, day, week, month) of each crane in every list
 		and there[2] == 3
 		and removed["status"] == "removed"
 		and frappe.db.exists("Item", real.name),
@@ -2088,6 +2185,71 @@ def scenario_rm():
 		frappe.db.commit()
 
 
+PRICE_LISTS = {"Test UAH List": "UAH", "Test USD List": "USD"}  # the lists `rp`, `rd` and `ww` price in
+SETTINGS_KEPT = (
+	"rental_price_list",
+	"confirm_by_email",
+	"owner_decision_hours",
+	"contact_email",
+	"default_language",
+)  # the Booking Settings these scenarios change
+
+
+def _test_environment(clear_shop_list=False):
+	"""For `rp`, `rd` and `ww`: the price lists they use are made when the site lacks them (and removed again), the
+	Booking Settings they change and the price list of the shop are put back whatever happens (a scenario that fails before
+	its own `try` used to leave them). `rates.guest_price_list` prefers the price list of Webshop, so `clear_shop_list` empties
+	it for the run (`rp` and `rd` price by the list of Booking Settings)."""
+
+	def decorate(function):
+		@functools.wraps(function)
+		def run():
+			apps = frappe.get_installed_apps()
+			if "erpnext" not in apps:
+				return function()
+			frappe.set_user("Administrator")
+			made = [name for name in PRICE_LISTS if not frappe.db.exists("Price List", name)]
+			for name in made:
+				frappe.get_doc(
+					{
+						"doctype": "Price List",
+						"price_list_name": name,
+						"currency": PRICE_LISTS[name],
+						"selling": 1,
+						"enabled": 1,
+					}
+				).insert(ignore_permissions=True)
+			kept = {f: frappe.db.get_single_value("Booking Settings", f) for f in SETTINGS_KEPT}
+			shop = "webshop" in apps
+			shop_list = frappe.db.get_single_value("Webshop Settings", "price_list") if shop else None
+			if shop and clear_shop_list:
+				frappe.db.set_single_value("Webshop Settings", "price_list", "")
+			frappe.db.commit()
+			frappe.clear_cache()
+			try:
+				return function()
+			finally:
+				frappe.db.rollback()
+				frappe.set_user("Administrator")
+				for field, value in kept.items():
+					if value is None:
+						frappe.db.delete("Singles", {"doctype": "Booking Settings", "field": field})
+					else:
+						frappe.db.set_single_value("Booking Settings", field, value)
+				if shop:
+					frappe.db.set_single_value("Webshop Settings", "price_list", shop_list or "")
+				for name in made:
+					frappe.db.delete("Item Price", {"price_list": name})
+					frappe.delete_doc("Price List", name, force=True, ignore_permissions=True)
+				frappe.db.commit()
+				frappe.clear_cache()
+
+		return run
+
+	return decorate
+
+
+@_test_environment(clear_shop_list=True)
 def scenario_rp():
 	"""The rate of a rental: the Item Price of ERPNext (the list of Booking Settings, Hour or a conversion to it) with the
 	price field as the fallback; the snapshot on the Booking is the total, the rate and the hours of the request."""
@@ -2305,6 +2467,7 @@ def scenario_rp():
 		_purge_mail_of("zz-rate-renter@example.com")
 
 
+@_test_environment(clear_shop_list=True)
 def scenario_rd():
 	"""The decision deadline of a rental request: set by the e-mail confirmation, approve within it (no own order),
 	expiry frees every cell and tells the customer, approve after it is refused, appointments and hours = 0 as before."""
@@ -2622,6 +2785,7 @@ def scenario_rd():
 		set_settings(**{k: (v if v is not None else 0) for k, v in keep.items()})
 
 
+@_test_environment()
 def scenario_ww():
 	"""The Webshop product page: a rental product gets the period picker of `shop.py` in place of Add to Cart (and only an
 	enabled, published one; the picker's own contract is scenario `ka`); an ordinary product page stays as it is, with

@@ -52,6 +52,8 @@ doc_events = {
 		"on_update": ["foss_booking.shop.clear_product_pages", "foss_booking.orders.clear_item_offers"],
 		"on_trash": ["foss_booking.shop.clear_product_pages", "foss_booking.orders.clear_item_offers"],
 	},
+	# Webshop's price block shows the oldest edited Item Price of the list: the hourly row of a rental Item stays it
+	"Item Price": {"on_update": "foss_booking.rental.rates.hourly_first"},
 	# rental and booking lines of a Desk Quotation or Sales Order hold their period (`orders.py`); the Webshop cart and
 	# the rental request it becomes are the Quotations of `shop.py` (`order_type` "Shopping Cart", which `orders.py`
 	# leaves alone); the Sales Order of an approved request is `orders.py`'s, plus the two checks of `shop.py`
