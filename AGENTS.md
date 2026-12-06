@@ -73,9 +73,45 @@ offer). It is built on the engine that checks the period: `engine/rental_days.py
 `rental.check_interval` on random cases) and `rental/days.py` (the answer); booking semantics are unchanged and the final word stays
 with `shop.quote` and `shop.add_to_cart`. The four fields `start_date`, `start_time`, `end_date`, `end_time` are hidden inputs holding
 the wall clock of the business zone. Times are shown in the business zone; only when the browser's clock differs a thin line (`Time in Kyiv`, `Час за
-Києвом` in Ukrainian: the place only, no offset) lets the visitor switch the display to the browser's time. The place for the price tiers per day, week
-and month (a later change) is `shop_logic.price_tiers_html`, which renders nothing yet. The script (`public/js/rental_picker.js`) has
+Києвом` in Ukrainian: the place only, no offset) lets the visitor switch the display to the browser's time. The script (`public/js/rental_picker.js`) has
 node tests (`tests/js`, run by `tests/test_picker_js.py`; the DOM ones need `JSDOM_PATH`, CI installs jsdom).
+
+Price tiers (FB-5, owner decision of 05.12: hour, day, week, month; prices without VAT):
+
+- Where they live: ERPNext-native, several Item Prices of the SAME Item, price list and currency, one per UOM. The UOM must be in the
+  Item's UOM table (ERPNext refuses an Item Price whose UOM is not there) with its length in hours as the conversion factor to the
+  hour unit: a day 24, a week 168, a month 720 (30 days). A price row is a tier by that factor (`pricing.unit_hours`), never by the
+  name of the unit, so "День", "Day" or any other word works; ERPNext has Day and Week but no Month, the owner makes one. The hourly
+  price is the first row that is not a tier (the one row of a site without tiers is that row, whatever its UOM: nothing changes).
+  The Offer's `price` stays the last fallback and has no tiers. A tier needs the hourly row (the cart line is priced by it).
+- The rule (`pricing.tier_quote`, pure): the billable hours (rounded up, at least the minimum hours) are priced as the cheapest
+  combination of whole units counted from the start: months of 720 h, weeks of 168 h, days of 24 h, hours. At each level the part
+  left is billed as the smaller units or as one more whole unit of that level, whichever is cheaper (a tie takes the whole unit);
+  a level may be skipped; so the total is never above hours x the hourly rate, and it equals the hourly total when there is no tier.
+  A day is 24 hours of elapsed time: a calendar day over a clock change is 23 or 25 h and is priced as such. A missing tier is
+  skipped. The total is exact (`Decimal`) and is rounded once, at the line.
+- The line (`orders.tier_line`, called by `shop.before_validate` for the cart and `orders.before_validate` for Desk documents, rental
+  Offers only): the quantity stays the billable hours (all the checks of PR5 and PR6 keep working) and the rate becomes the
+  effective rate, tier total / hours rounded to the decimals of the `rate` field (`rates.field_places`: 2 unless the site sets a
+  currency precision), written as the list rate AND as the rate, so quantity x rate is the tier total and a pricing rule works on that
+  rate. Taxes are ERPNext's, on the net amounts. A line that is not list-priced (rate typed by hand or made by a rule, or taken over
+  from a quotation line, so a Sales Order made from an approved request keeps the quoted price) and an Item without tier prices or a
+  period the tiers do not make cheaper are left to ERPNext, exactly as before. The Booking snapshot (`rates.price`) stores the same
+  effective rate, so the notice to the owner shows the same total. Maximum deviation of the line from the tier total: hours x half
+  of the last decimal of the rate, e.g. 0.84 for a week and 3.6 for a month at 2 decimals; whole-unit periods of the demo prices are
+  off by a few cents; it is exact to the cent for every period up to 744 h with 6 decimals. The quote shows the amount the line will
+  hold, so quote, cart, order and notice always agree.
+- The quote (`shop.quote`, the existing endpoint) writes `Billed: 1 week + 2 days + 3 h = total` when the tiers make the period
+  cheaper (units spelled in English, short in uk and ru), else the old `N h at R per hour` line; the picker script shows lines as
+  text and is unchanged.
+- The tiers block (`shop_logic.price_tiers_html`, cards PER 1 DAY / WEEK / MONTH from the Item Prices that exist, in the shop's money
+  format, list prices) stands in FRONT of the picker form, never inside it, so the contract of `qa_verify` `booking_shell.product`
+  holds (no money in the picker outside `[data-fb-quote]`); it does not use the class `product-price` (the shop's own price block
+  stays on the page once). Webshop's `get_price` takes the first Item Price of the list in the order of the DocType (`modified`
+  ascending), so the hourly row must be the oldest edited: after editing the hourly price in the Desk, save the tier rows again or
+  Webshop's price block shows a tier price per hour.
+- The demo gives each crane a day, week and month price (8, 40 and 120 hours of the hourly rate) in the units of the demo language
+  (День, Тиждень, Місяць; Day, Week, Month), made and removed with the demo registry; its longest rental is 744 h.
 
 Pictures (FB-3): `Booking Offer.image` (Attach Image) is shown on the list of services and on the service page, else the image of the linked
 Item; `Booking Resource.photo` is the avatar in the resource choice (radio cards when any resource has a photo, else the select) and in the

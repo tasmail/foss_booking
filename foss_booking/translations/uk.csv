@@ -769,3 +769,7 @@ Show times in,Показувати час
 Choose a valid month.,Оберіть коректний місяць.
 Picture,Зображення
 Shown on the list of services and on the service page. Empty: the picture of the linked Item.,Показується у списку послуг і на сторінці послуги. Порожньо: зображення пов'язаного товару.
+Per 1 day,За 1 день
+Per 1 week,За 1 тиждень
+Per 1 month,За 1 місяць
+Billed: {0} = {1},До оплати: {0} = {1}

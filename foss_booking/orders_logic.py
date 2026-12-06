@@ -44,3 +44,12 @@ def quotation_hold_end(valid_till, to_utc):
 		return None
 	day = valid_till if not isinstance(valid_till, datetime) else valid_till.date()
 	return to_utc(datetime.combine(day + timedelta(days=1), time()))
+
+
+def list_priced(rate, price_list_rate, from_quotation):
+	"""Whether the price list may price a rental line by the tiers: it was not taken over from a quotation line (that
+	price was quoted and stays), and its rate is empty or the list rate itself. A rate typed by hand, or made by a
+	pricing rule (then it differs from the list rate), is the seller's price and is never changed."""
+	if from_quotation:
+		return False
+	return not rate or abs(float(rate) - float(price_list_rate or 0)) < 1e-9

@@ -74,8 +74,7 @@ def test_the_picker_meets_the_page_contract_of_qa_verify_in_every_language():
 			)  # no old widget, no price block of ours
 
 
-def test_the_place_for_the_price_tiers_renders_nothing_until_they_are_built():
-	assert rules.price_tiers_html() == ""
+def test_the_picker_without_price_tiers_has_no_tiers_block():
 	html = picker("en")
 	assert "tier" not in html.lower() and "per day" not in html.lower() and "per week" not in html.lower()
 	assert html.index("fb-rent-title") < html.index(
@@ -281,4 +280,7 @@ def test_the_product_page_names_the_zone_by_its_place_in_the_page_language_not_b
 	body = source[source.index("def product_page") : source.index("HIDE_PAY")]
 	assert "wording.zone_place(_business_zone(), datetime.now(UTC), lang, after=True)" in body
 	assert "zone_label" not in body and "rsplit" not in body  # no offset, no English city on uk and ru
-	assert "rules.picker_words(_, lang," in body and "rules.picker_html(doc.item_code, config, words)" in body
+	assert (
+		"rules.picker_words(_, lang," in body
+		and "rules.picker_html(doc.item_code, config, words, _tier_cards(doc.item_code))" in body
+	)

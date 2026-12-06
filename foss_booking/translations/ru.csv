@@ -769,3 +769,7 @@ Show times in,Показывать время
 Choose a valid month.,Выберите корректный месяц.
 Picture,Изображение
 Shown on the list of services and on the service page. Empty: the picture of the linked Item.,Показывается в списке услуг и на странице услуги. Пусто: изображение связанного товара.
+Per 1 day,За 1 день
+Per 1 week,За 1 неделю
+Per 1 month,За 1 месяц
+Billed: {0} = {1},К оплате: {0} = {1}

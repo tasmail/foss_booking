@@ -248,8 +248,18 @@ QUESTIONS = {  # service -> ((key, field type, required), ...)
 }
 
 
-# --- the rental demo (only with ERPNext and Webshop): three cranes with their hourly price ---------------------------
+# --- the rental demo (only with ERPNext and Webshop): three cranes with their hourly price and price tiers ------------
 
+TIER_FACTORS = (
+	("day", 8),
+	("week", 40),
+	("month", 120),
+)  # a day costs 8 hours, a week 40, a month 120 (tier prices)
+TIER_HOURS = {
+	"day": 24,
+	"week": 168,
+	"month": 720,
+}  # the conversion factor of each tier unit to the hour unit
 RENTALS = (  # key -> capacity (t), boom (m), hook height (m), hourly rate, minimum hours, units (machines)
 	("crane-25", 25, 32, 30, 3500, 1, 1),
 	("crane-50", 50, 45, 42, 6500, 2, 2),
@@ -271,6 +281,7 @@ RENTAL_TEXTS = {
 		"schedule": "Demo working hours",
 		"site": "Rental yard",
 		"uom": "Hour",
+		"tier_uoms": {"day": "Day", "week": "Week", "month": "Month"},
 	},
 	"uk": {
 		"names": {"crane-25": "Автокран 25 т", "crane-50": "Автокран 50 т", "crane-100": "Автокран 100 т"},
@@ -283,6 +294,7 @@ RENTAL_TEXTS = {
 		"schedule": "Демо робочі години",
 		"site": "Майданчик оренди",
 		"uom": "Година",
+		"tier_uoms": {"day": "День", "week": "Тиждень", "month": "Місяць"},
 	},
 	"ru": {
 		"names": {"crane-25": "Автокран 25 т", "crane-50": "Автокран 50 т", "crane-100": "Автокран 100 т"},
@@ -295,13 +307,15 @@ RENTAL_TEXTS = {
 		"schedule": "Демо рабочие часы",
 		"site": "Площадка аренды",
 		"uom": "Час",
+		"tier_uoms": {"day": "День", "week": "Неделя", "month": "Месяц"},
 	},
 }
-RENTAL_MAX_HOURS = 72
+RENTAL_MAX_HOURS = 744  # 31 days, the longest rental there is: the week and month prices can be reached
 
 
 def rental_plan(language):
-	"""The rental demo as plain data, in the language: the cranes (names, texts, specifications, rate, minimum hours),
+	"""The rental demo as plain data, in the language: the cranes (names, texts, specifications, rate, tier prices of a day,
+	a week and a month, minimum hours),
 	their machines (the 50 t has two) and the working-hours template for the 25 t only (the others work round the clock:
 	both modes are shown). Pure."""
 	language = site_language(language)
@@ -321,6 +335,7 @@ def rental_plan(language):
 					)
 				],
 				"rate": rate,
+				"tiers": {unit: rate * factor for unit, factor in TIER_FACTORS},
 				"min_hours": minimum,
 				"max_hours": RENTAL_MAX_HOURS,
 				"units": [

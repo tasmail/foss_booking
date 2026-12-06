@@ -50,11 +50,59 @@ CALENDAR_ICON = (
 )
 
 
-def price_tiers_html():
-	"""The place of the price tiers (the price per day, week and month; a later change of the plan, FB-5): the block goes
-	between the title and the limits of the rental. Nothing is rendered until then: the price on the page is the shop's
-	own, shown once, and the picker shows no amount of money outside its quote."""
-	return ""
+TIER_UNITS = ("day", "week", "month")  # the cards of the price tiers, left to right
+# the units of the breakdown line `1 week + 2 days + 3 h`: English in words, Ukrainian and Russian short (no plural forms)
+UNIT_WORDS = {
+	"en": {
+		"month": ("month", "months"),
+		"week": ("week", "weeks"),
+		"day": ("day", "days"),
+		"hour": ("h", "h"),
+	},
+	"uk": {"month": ("міс", "міс"), "week": ("тиж", "тиж"), "day": ("дн", "дн"), "hour": ("год", "год")},
+	"ru": {"month": ("мес", "мес"), "week": ("нед", "нед"), "day": ("дн", "дн"), "hour": ("ч", "ч")},
+}
+
+
+def tier_words(_):
+	"""The names of the three tier cards in the language of the page (`_` is the request's translation function)."""
+	return {"day": _("Per 1 day"), "week": _("Per 1 week"), "month": _("Per 1 month")}
+
+
+def price_tiers_html(cards=()):
+	"""The price tiers of a rental product (FB-5): a row of up to three cards, `cards` being `(name, price text)` in
+	the order of `TIER_UNITS`, only for the tiers the Item has a price for. It stands BEFORE the picker form, never in
+	it: the picker shows no amount of money outside its quote (the contract `qa_verify` checks), and the shop's own
+	price block stays on the page once (its `product-price` class is not used here). Nothing without cards."""
+	if not cards:
+		return ""
+	return (
+		'<div class="fb-shell fb-tiers" data-fb-tiers>'
+		+ "".join(
+			f'<div class="fb-tier"><span class="fb-tier-name">{escape(name)}</span>'
+			f'<strong class="fb-tier-price">{escape(price)}</strong></div>'
+			for name, price in cards
+		)
+		+ "</div>"
+	)
+
+
+def breakdown_text(parts, lang):
+	"""`1 week + 2 days + 3 h` from the `parts` of a `pricing.Tiered` (`(("week", 1), ("day", 2), ("hour", 3))`)."""
+	words = UNIT_WORDS.get(lang) or UNIT_WORDS["en"]
+	return " + ".join(f"{count} {words[unit][0 if count == 1 else 1]}" for unit, count in parts)
+
+
+def shop_rate(list_rate, margin, margin_type, discount_percentage, discount_amount):
+	"""The rate of a cart line from its list rate as ERPNext prices it: a margin rule raises the list rate first, then a
+	percentage discount, else an amount, is taken off. Pricing rules are the shop's, so the quote of a tier total gets
+	the same treatment as the hourly price."""
+	price = list_rate
+	if margin:
+		price += price * margin / 100 if margin_type == "Percentage" else margin
+	if discount_percentage:
+		return price * (1 - discount_percentage / 100)
+	return price - discount_amount
 
 
 def picker_words(_, lang, minimum, maximum, place):
@@ -104,9 +152,10 @@ def _when(side, legend, words):
 	)
 
 
-def picker_html(item_code, config, words):
+def picker_html(item_code, config, words, tiers=()):
 	"""The picker that replaces "Add to Cart" on the product page of a rental Item: the date and the time of the start and of
-	the end (the script fills the days and the times from `rental_days`), the empty quote, the error line and the button.
+	the end (the script fills the days and the times from `rental_days`), the empty quote, the error line and the button;
+	in front of its form the price tiers (`price_tiers_html(tiers)`, outside the picker root).
 	`config`: `lang`, `zone` (the business zone), `max_hours` (0 = the longest rental there is). `words`: every translated
 	text (`title`, `from`, `to`, `minimum`, `maximum`, `start_date`, `end_date`, `start_time`, `end_time`, `button`,
 	`failed` and the `SCRIPT_WORDS`). Every value is escaped; the script gets its words as one escaped attribute."""
@@ -115,12 +164,12 @@ def picker_html(item_code, config, words):
 	return (
 		f"{HIDE_ADD_TO_CART}"
 		f'<link rel="stylesheet" href="{STYLE}">'
+		f"{price_tiers_html(tiers)}"
 		f'<form class="fb-shell fb-rental-picker fb-rent" data-fb-rental-picker data-item-code="{escape(item_code)}" '
 		f'data-lang="{escape(config["lang"])}" data-zone="{escape(config["zone"])}" '
 		f'data-max-hours="{int(config["max_hours"])}" data-days-url="{DAYS_URL}" '
 		f'data-fb-failed="{escape(words["failed"])}" data-fb-words="{escape(script_words)}" novalidate>'
 		f'<h2 class="fb-rent-title">{escape(words["title"])}</h2>'
-		f"{price_tiers_html()}"
 		+ (f'<p class="fb-rent-limits">{escape(limits)}</p>' if limits else "")
 		+ '<div class="fb-zone-line" data-fb-zone hidden></div>'
 		f"{_when('start', words['from'], words)}{_when('end', words['to'], words)}"
