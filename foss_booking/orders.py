@@ -25,6 +25,7 @@ from foss_booking.booking_core import hold, logic
 from foss_booking.booking_core import service as core
 from foss_booking.booking_core.errors import BookingError, SlotTaken
 from foss_booking.engine.tz import first_instant, load_zone
+from foss_booking.rental import pricing, rates
 from foss_booking.rental.pricing import billable_hours
 from foss_booking.utils import rule_errors
 
@@ -159,6 +160,27 @@ def _offer(offers, row):
 	return frappe.get_cached_doc("Booking Offer", offers[row.item_code]["offer"])
 
 
+def tier_line(doc, row, hours):
+	"""Price tiers (FB-5): a rental line whose Item has a day, week or month price in the document's price list gets the
+	effective rate of the cheapest combination of units for its billable hours (`hours`, the line's quantity), as the list
+	rate and as the rate, so that quantity x rate is the tier total (to the precision of the rate field) and a pricing
+	rule works on that rate. A line that is not list-priced (`orders_logic.list_priced`) and a line of an Item without
+	tier prices is left to ERPNext, exactly as before."""
+	price_list = doc.get("selling_price_list")
+	if not price_list or not rules.list_priced(
+		row.get("rate"), row.get("price_list_rate"), row.get("quotation_item")
+	):
+		return
+	result = rates.tiered(row.item_code, hours, price_list)
+	if not result:
+		return
+	if result.cheaper:
+		places = rates.field_places("rate", doc.get("currency"))
+		row.price_list_rate = row.rate = float(pricing.effective_rate(result.total, hours, places))
+	elif row.get("rate"):  # the period got shorter: a tier rate of the line before is not its price any more
+		row.price_list_rate = row.rate = None
+
+
 # --- before validate: period, quantity, delivery date ------------------------------------------------------------
 
 
@@ -185,6 +207,8 @@ def before_validate(doc, method=None):
 		row.is_bookable = 1
 		start, _end, minutes = _period(doc, row, offer)
 		row.qty = _quantity(offer, minutes)
+		if offer.booking_mode == "Rental":
+			tier_line(doc, row, row.qty)
 		if doc.doctype == "Sales Order":
 			row.delivery_date = getdate(start.astimezone(_system_zone()))
 	if not doc.get("rental_start"):  # an order made from a cart request: the lines carry the periods
@@ -424,4 +448,5 @@ __all__ = [
 	"on_submit",
 	"release_all",
 	"rental_items",
+	"tier_line",
 ]

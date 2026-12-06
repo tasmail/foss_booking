@@ -352,15 +352,15 @@ def _rental_checks(R, demo, service):
 		order_by="slug",
 	)
 	R.check(
-		"da three rental services (minimum 1, 2 and 4 hours, at most 72, owner approves, published) linked to three Items",
+		"da three rental services (minimum 1, 2 and 4 hours, at most 744, owner approves, published) linked to three Items",
 		[
 			(e.rental_min_hours, e.rental_max_hours, e.confirm_mode, e.is_published, e.booking_mode)
 			for e in events
 		]
 		== [
-			(4, 72, "Owner approves", 1, "Rental"),  # by slug: crane-100, crane-25, crane-50
-			(1, 72, "Owner approves", 1, "Rental"),
-			(2, 72, "Owner approves", 1, "Rental"),
+			(4, 744, "Owner approves", 1, "Rental"),  # by slug: crane-100, crane-25, crane-50
+			(1, 744, "Owner approves", 1, "Rental"),
+			(2, 744, "Owner approves", 1, "Rental"),
 		]
 		and sorted(e.item for e in events) == ["D-DEMO-CRANE-100", "D-DEMO-CRANE-25", "D-DEMO-CRANE-50"],
 		events,

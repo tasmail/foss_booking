@@ -251,7 +251,7 @@ def test_the_rental_plan_has_three_cranes_with_prices_specifications_and_machine
 		cranes = rental["cranes"]
 		assert [c["title"] for c in cranes] == names
 		assert [c["key"] for c in cranes] == ["crane-25", "crane-50", "crane-100"]
-		assert [(c["min_hours"], c["max_hours"]) for c in cranes] == [(1, 72), (2, 72), (4, 72)]
+		assert [(c["min_hours"], c["max_hours"]) for c in cranes] == [(1, 744), (2, 744), (4, 744)]
 		assert [c["rate"] for c in cranes] == [3500, 6500, 12000] and all(c["rate"] > 0 for c in cranes)
 		assert [len(c["units"]) for c in cranes] == [1, 2, 1]  # two machines for the 50 t
 		assert all(len(c["specs"]) == 3 and c["description"] and "<" not in c["description"] for c in cranes)

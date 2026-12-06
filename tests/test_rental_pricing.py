@@ -166,13 +166,13 @@ def test_the_rate_comes_from_one_row_a_variant_falls_back_to_its_template_and_a_
 	item = {"disabled": 0, "is_sales_item": 1, "stock_uom": "Nos", "variant_of": "TEMPLATE"}
 	fake.db.get_value = lambda doctype, name, fields, as_dict=False: _Event(item)
 	fake.get_all = lambda *a, **k: []
-	rows = {"TEMPLATE": _Event(rate=56000, uom="Hour", currency="UAH")}
-	monkeypatch.setattr(rates, "_price_row", lambda code, price_list: rows.get(code))
+	rows = {"TEMPLATE": [_Event(rate=56000, uom="Hour", currency="UAH")]}
+	monkeypatch.setattr(rates, "_price_rows", lambda code, price_list: rows.get(code, []))
 	assert rates.item_rate("VARIANT") == (
 		Decimal(56000),
 		"UAH",
 	)  # the template's row: rate and UOM of that row
-	rows["VARIANT"] = _Event(rate=100, uom="Nos", currency="UAH")
+	rows["VARIANT"] = [_Event(rate=100, uom="Nos", currency="UAH")]
 	assert rates.item_rate("VARIANT") == (Decimal(100), "UAH")  # its own row wins, with its own UOM
 	item["disabled"] = 1
 	assert rates.item_rate("VARIANT") is None

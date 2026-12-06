@@ -766,6 +766,39 @@ html:not(.fb-js) .fb-shell .fb-print {
 	background: var(--fb-surface);
 }
 
+/* The price tiers of a rental product (`shop_logic.price_tiers_html`): up to three cards in front of the picker, outside it. */
+.fb-shell.fb-tiers {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+	gap: var(--fb-space-3);
+	margin: var(--fb-space-4) 0 0;
+}
+
+.fb-shell .fb-tier {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--fb-space-1);
+	padding: var(--fb-space-3);
+	border: var(--fb-border-w) solid var(--fb-border);
+	border-top: 3px solid var(--fb-accent);
+	border-radius: var(--fb-radius-md);
+	background: var(--fb-surface);
+	text-align: center;
+}
+
+.fb-shell .fb-tier-name {
+	color: var(--fb-muted);
+	font-size: 0.875rem;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.fb-shell .fb-tier-price {
+	color: var(--fb-text);
+	font-size: 1.25rem;
+}
+
 .fb-shell .fb-rent-title {
 	margin: 0 0 var(--fb-space-3);
 }
