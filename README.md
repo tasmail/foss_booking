@@ -23,7 +23,7 @@ For staff:
   (a rental is requested only on the Webshop product page of its Item: start and end by date and time, a quote, the cart, the
   request; a rental service has no public booking page, is not in the list or the embed, and its page address answers 404;
   the open requests per rental service are capped by a soft limit in Booking Settings; the mails say From and Until (a request, the approval with a calendar file for the whole
-  interval, a decline, a reminder before the start, and a notice to the owner with the hours and the total); the Item
+  interval, a decline, a reminder before the start, and a notice to the owner with the hours; the request, the approval, the decline and the notice show the total without VAT); the Item
   Price rates follow); a machine without a schedule of its own uses the one
   that applies to its product, then to its item group (ERPNext) or its parent groups, then the default for all, else it
   is available round the clock (set under "Applies to" on a working-hours schedule);

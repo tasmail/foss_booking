@@ -96,8 +96,8 @@ Price tiers (FB-5, owner decision of 05.12: hour, day, week, month; prices witho
   currency precision), so quantity x rate is the tier total. Taxes are ERPNext's, on the net amounts. A line that is not
   list-priced (a rate typed by hand, or taken over from a quotation line, so a Sales Order made from an approved request keeps
   the quoted price), a document in another currency than its price list, an Item without tier prices and a period the tiers do
-  not make cheaper are left to ERPNext, exactly as before. The Booking snapshot (`rates.price`) stores the same effective rate,
-  so the notice to the owner shows the same total. Maximum deviation of the line from the tier total: hours x half of the last
+  not make cheaper are left to ERPNext, exactly as before. The Booking snapshot (`rates.price`) stores the same effective rate; it
+  does not apply Pricing Rules, so the mails take the amount of the order line instead (below). Maximum deviation of the line from the tier total: hours x half of the last
   decimal of the rate, e.g. 0.84 for a week and 3.6 for a month at 2 decimals; whole-unit periods of the demo prices are off by a
   few cents; it is exact to the cent for every period up to 744 h with 6 decimals. The quote shows the amount the line will hold,
   so quote, cart, order and notice always agree.
@@ -109,6 +109,12 @@ Price tiers (FB-5, owner decision of 05.12: hour, day, week, month; prices witho
   rule's, also not when ERPNext has turned a rate above the list rate into an amount margin: only a line that carries a rule
   counts. `tests/erpnext_fake.py` transcribes the order of work of Webshop and ERPNext the unit tests run against; the integration
   scenario `km` runs the same on a site (cart, request, Sales Order, Desk Quotation).
+- The amount (owner decision, prices without VAT, the shop's money format): the rental row of the cart page says the amount of the
+  line whatever "Show Price in Quotation" of Webshop says (`templates/includes/cart/cart_items.html`); the mails "request received",
+  "confirmation" and "declined" of a rental and the notice to the owner show it as the summary row "Total (without VAT)"
+  (`content.AMOUNT_KINDS`, `send._amount_text`): the amount of the Sales Order line of the Booking once there is one, else of its
+  Quotation line (so it is the quote's, the cart's, the Quotation's and the Sales Order's number, rules and tiers included), else
+  the stored snapshot of a Booking without an order. Mails of appointments are unchanged.
 - The quote (`shop.quote`, the existing endpoint) writes `Billed: 1 week + 2 days + 3 h = total` when the tiers make the period
   cheaper (units spelled in English, short in uk and ru), else the old `N h at R per hour` line; the picker script shows lines as
   text and is unchanged.

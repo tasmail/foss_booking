@@ -17,8 +17,10 @@ booking core once the unit of work is over, so a rolled back booking (a clash, H
 here may break a booking: `notify` catches every failure, logs it and sets `Booking.mail_failed`.
 
 The plain token comes from the caller and lives in memory only: it is written into the mail to THAT booker and into
-nothing else (the staff mails carry no link). Where no token is known (a reminder, an approval) the manage link holds
-only the booking id. Mails with a live link are marked `redact_message_after_send` when this Frappe supports it, and
+nothing else (the staff mails carry no link). A confirmation sent where no token is known (the owner's approval, a Sales
+Order submit, a payment) gets a new one (`_booker_token`), so its manage link opens the booking; a reminder has none and its
+manage link holds only the booking id (the page offers a new link), because a new token would break the links of the
+confirmation and of its calendar file. Mails with a live link are marked `redact_message_after_send` when this Frappe supports it, and
 `notify.purge` removes the ones that stay. Reply-To: the Offer's contact address, else the one of Booking Settings,
 else none (the sender is the default outgoing Email Account).
 """
@@ -32,6 +34,7 @@ from html import escape
 import frappe
 
 from foss_booking.booking_core import logic
+from foss_booking.engine.tokens import issue_token
 from foss_booking.notify import content, templates, wording
 from foss_booking.rules import KINDS
 
@@ -180,21 +183,48 @@ def _queue(recipient, kind, subject, html, reference, reply_to, ics, live_link):
 	)
 
 
+def _order_line(doc):
+	"""`(amount, currency)` of the order line the Booking sits on: that of the Sales Order once there is one, else the
+	Quotation's (the line of the cart, the request and the order, so the amount of the mail is theirs); None without one."""
+	for parent, item, link in (
+		("Sales Order", "Sales Order Item", "sales_order"),
+		("Quotation", "Quotation Item", "quotation"),
+	):
+		order, row = doc.get(link), doc.get(link + "_item")
+		amount = frappe.db.get_value(item, row, "amount") if order and row else None
+		if amount is not None:
+			return amount, frappe.db.get_value(parent, order, "currency")
+	return None
+
+
+def _amount_text(doc, event):
+	"""The total of a rental, without VAT, in the money format of the shop: the amount of its order line (it holds the
+	tier price and the pricing rules, which the Booking's own snapshot does not), else the price the Booking stored at
+	the request. Empty when there is nothing to pay or no price."""
+	found = _order_line(doc)
+	if not found:
+		from foss_booking.rental import rates
+
+		priced = rates.stored_price(doc, event)  # only the price of the request, never a new lookup
+		found = (priced.quote.net, priced.currency) if priced else None
+	if not found or frappe.utils.flt(found[0]) <= 0:
+		return ""
+	return frappe.utils.fmt_money(found[0], currency=found[1] or None)
+
+
 def _summary(doc, kind, language, names, zones):
 	"""The rows of the booking summary of a mail (`wording.summary_rows`)."""
 	event = frappe.get_cached_doc("Booking Offer", doc.offer)
 	place = doc.location_snapshot or ""
 	rental = event.booking_mode == "Rental"
-	billed, total = 0, ""
-	if rental and kind == "owner_rental_new":  # the owner sees the hours and the quote total (without VAT)
-		from foss_booking.pages.logic import money_text
-		from foss_booking.rental import pricing, rates
+	billed = 0
+	if rental and kind == "owner_rental_new":  # the owner sees the hours too
+		from foss_booking.rental import pricing
 
 		billed = doc.rental_billable_hours or pricing.billable_hours(
 			doc.duration_minutes or 1, event.rental_min_hours or 1
 		)
-		priced = rates.stored_price(doc, event)  # only the price of the request, never a new lookup
-		total = money_text(priced.quote.net, priced.currency) if priced else ""
+	total = _amount_text(doc, event) if rental and kind in content.AMOUNT_KINDS else ""
 	return wording.summary_rows(
 		language,
 		service=content.clean_line(_translated("Booking Offer", doc.offer, "title", language)),
@@ -236,6 +266,16 @@ def send_for(name, kind, token=None, left=None):
 	return queued
 
 
+def _booker_token(doc, kind, audience, token):
+	"""The token of the links of a mail: the one the caller holds, or for a confirmation without one a new token
+	(its hash replaces the stored one, the mail that carried the old one is superseded)."""
+	if not content.needs_new_token(kind, audience, token):
+		return token
+	issued = issue_token()
+	frappe.db.set_value("Booking", doc.name, "token_hash", issued.token_hash, update_modified=False)
+	return issued.token
+
+
 def _send_audience(doc, settings, kind, audience, token, left=None):
 	people = _participants(doc.name, left)
 	offered = [row.language for row in settings.languages_offered]
@@ -258,6 +298,7 @@ def _send_audience(doc, settings, kind, audience, token, left=None):
 		return []
 	if audience == content.BOOKER and not _within_rate_limit(doc, settings):
 		return []
+	token = _booker_token(doc, kind, audience, token)
 	lang = language[0]
 	business_zone = settings.business_time_zone or doc.schedule_zone
 	zone = (

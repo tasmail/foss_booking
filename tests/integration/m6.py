@@ -269,6 +269,17 @@ def scenario_oa():
 		and frappe.db.count("Booking") == before,
 		third,
 	)
+	from foss_booking.notify.wording import format_when
+
+	zone = frappe.db.get_single_value("Booking Settings", "business_time_zone") or "UTC"
+	R.check(
+		"oa the refusal names the period like a mail (business zone, words, no seconds)",
+		third
+		and format_when(start.astimezone(timezone.utc), zone, "UTC", frappe.local.lang.split("-")[0])
+		in third[1]
+		and ":00:00" not in third[1],
+		third,
+	)
 	R.check("oa no active order Booking without cells after the refusals", orphans() == 0, orphans())
 	busy = refusal(
 		lambda: order(

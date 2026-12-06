@@ -6,6 +6,7 @@ renders it (sandboxed Jinja, no autoescape). Set UPDATE_GOLDEN=1 to rewrite the 
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from mail_sample import mail, render_template, sample_context, sample_mail
@@ -309,3 +310,46 @@ def test_a_failed_template_leaves_no_message_for_the_guest_and_the_log_names_the
 	assert subject == TEXTS["en"]["confirmation"][0] and "Manage booking" in html
 	assert frappe.local.message_log == []
 	assert len(logged) == 1 and "Booking: confirmation (en) BKG-1" in logged[0]["message"]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("kind", sorted(templates.MANAGE_KINDS - {"reminder", "manage_link"}))
+def test_the_manage_button_of_every_mail_with_a_token_opens_the_booking(kind, language):
+	"""The confirmation after an approval was sent with `/manage#id=..` only and opened "send me a new link": every
+	kind with a manage button carries `&t=<token>` in its link when the sender holds a token."""
+	label = wording.words(language)["button"]["manage"]
+	built = mail(kind, language, token="tok-1")
+	assert built.buttons[label].endswith("/book/manage#id=x7k2m9qa4wzd&t=tok-1")
+	assert "&t=tok-1" in built.html.replace("&amp;", "&")
+
+
+def test_a_confirmation_without_a_token_gets_a_new_one_and_no_other_mail_does(frappe, monkeypatch):
+	from foss_booking.engine.tokens import verify_token
+	from foss_booking.notify import content, send
+
+	writes = []
+	monkeypatch.setattr(
+		frappe.db, "set_value", lambda *args, **kwargs: writes.append((args, kwargs)), raising=False
+	)
+	doc = SimpleNamespace(name="BKG-1")
+	fresh = send._booker_token(doc, "confirmation", content.BOOKER, None)
+	((args, kwargs),) = writes
+	assert args[:3] == ("Booking", "BKG-1", "token_hash") and verify_token(fresh, args[3])
+	assert kwargs == {"update_modified": False}
+	for kind in ("reminder", "cancelled", "rental_declined", "owner_new"):  # no new token for these
+		assert send._booker_token(doc, kind, content.BOOKER, None) is None
+	assert send._booker_token(doc, "confirmation", content.STAFF, None) is None  # the staff mail has no link
+	assert send._booker_token(doc, "confirmation", content.BOOKER, "held") == "held"  # a held token is kept
+	assert len(writes) == 1
+
+
+def test_the_sender_renews_the_token_before_it_builds_the_links():
+	source = (Path(__file__).parent.parent / "foss_booking/notify/send.py").read_text(encoding="utf-8")
+	body = source[source.index("def _send_audience") : source.index("def _calendar_file")]
+	assert body.index("token = _booker_token(doc, kind, audience, token)") < body.index(
+		"content.build_links("
+	)
+	assert (
+		"live = audience == content.BOOKER and bool(token)" in body
+	)  # a renewed token marks the mail as live
+	assert body.index("token = _booker_token(") < body.index("live = audience")

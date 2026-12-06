@@ -441,3 +441,11 @@ def test_a_text_that_frappe_stored_with_entities_is_the_typed_text_and_cannot_ma
 		"confirmation", "en", booker=content.clean_line("&lt;script&gt;x&lt;/script&gt;")
 	)
 	assert "&lt;script&gt;x&lt;/script&gt;" in html and "&amp;lt;" not in html and "<script" not in html
+
+
+def test_only_a_confirmation_to_the_booker_without_a_token_needs_a_new_one():
+	for kind, audiences in content.AUDIENCES.items():
+		for audience in (content.BOOKER, content.STAFF):
+			wanted = kind == "confirmation" and audience == content.BOOKER
+			assert content.needs_new_token(kind, audience, None) is wanted, (kind, audience, audiences)
+			assert not content.needs_new_token(kind, audience, "held"), (kind, audience)

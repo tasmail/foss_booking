@@ -2,6 +2,7 @@
 (also in months with a clock change), the grouping of slots by the visitor's day, routes, credentials, answers."""
 
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -82,6 +83,37 @@ def test_zone_options_are_labelled_without_the_raw_id_and_hide_etc_and_old_names
 	assert rows["Asia/Kolkata"] == "Kolkata, UTC+5:30"
 	assert rows["Etc/GMT+5"] == "UTC-5"  # the zone the visitor has is kept, labelled by its offset only
 	assert rows["UTC"] == "UTC"
+
+
+def test_the_zone_select_follows_the_language_of_the_page():
+	"""The select showed `Kyiv, UTC+2` on a Ukrainian or Russian page: the city is named in the language of the page, a
+	zone that has no word there by its offset, as the zone line of the rental picker does."""
+	names = ["Europe/Kyiv", "Europe/London", "Asia/Kathmandu"]
+	start = datetime(2027, 1, 1, tzinfo=UTC)
+	for language, kyiv, london in (
+		("uk", "Київ, UTC+2", "Лондон, UTC+0"),
+		("ru", "Киев, UTC+2", "Лондон, UTC+0"),
+		("en", "Kyiv, UTC+2", "London, UTC+0"),
+	):
+		rows = dict(logic.zone_options(names, start, "Europe/Kyiv", language))
+		assert rows["Europe/Kyiv"] == kyiv and rows["Europe/London"] == london, language
+		assert rows["UTC"] == "UTC"
+	assert dict(logic.zone_options(names, start, "Europe/Kyiv", "uk"))["Asia/Kathmandu"] == "UTC+5:45"
+	assert (
+		dict(logic.zone_options(names, start, "Europe/Kyiv"))["Europe/Kyiv"] == "Kyiv, UTC+2"
+	)  # default: English
+
+
+def test_the_pages_hand_their_language_to_the_zone_labels():
+	pages = Path(__file__).parent.parent / "foss_booking" / "pages"
+	assert "zone_choices(zone_name, service.settings().business_time_zone, full, lang=lang)" in (
+		pages / "render.py"
+	).read_text(encoding="utf-8")
+	service = (pages / "service.py").read_text(encoding="utf-8")
+	assert "logic.zone_options(names, instant or datetime.now(UTC), zone, lang)" in service
+	assert (
+		'"zone_label": wording.zone_label(zone, now, lang),' in service
+	)  # the label of an option the script adds
 
 
 # --- the signed form timestamp -----------------------------------------------------------------------------------

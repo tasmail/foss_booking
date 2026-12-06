@@ -258,6 +258,9 @@ def test_the_cart_templates_add_only_the_period_and_keep_webshops_own_markup():
 		and "data-fb-period" in items
 		and "data-fb-cart-template" in items
 	)
+	# the amount of the line stands in OUR row, whatever Webshop's "Show Price in Quotation" says (its own cell obeys it)
+	assert '<span data-fb-amount>{{ d.get_formatted("amount") }}</span> {{ _("without VAT") }}' in items
+	assert "cart_settings" not in items and "show_price" not in items
 	assert (
 		".number-spinner{visibility:hidden}" in items
 	)  # no +/- on a rental line; Webshop's hidden-by-style qty stays

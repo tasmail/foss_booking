@@ -292,13 +292,14 @@ def consent(lang):
 	}
 
 
-def zone_choices(zone, business, full=False, instant=None):
-	"""The zones of the select: the common ones, the visitor's and the business zone; every zone with `full`."""
+def zone_choices(zone, business, full=False, instant=None, lang="en"):
+	"""The zones of the select: the common ones, the visitor's and the business zone; every zone with `full`. The
+	labels are in the language of the page."""
 	import zoneinfo
 
 	known = zoneinfo.available_timezones()
 	names = known if full else (set(logic.COMMON_ZONES) | {zone, business}) & known
-	return logic.zone_options(names, instant or datetime.now(UTC), zone)
+	return logic.zone_options(names, instant or datetime.now(UTC), zone, lang)
 
 
 # --- slots ----------------------------------------------------------------------------------------------------------
@@ -459,7 +460,7 @@ def picker(event, resource, month, day, zone_name, lang, query=None, form="fb-bo
 			else None
 		),
 		"zone": zone_name,
-		"zone_label": wording.zone_label(zone, now),
+		"zone_label": wording.zone_label(zone, now, lang),
 		"zone_after": "" if same_zone else wording.zone_place(zone, now, lang, after=True),
 		"business_zone_name": "" if same_zone else wording.zone_place(load_zone(business), now, lang),
 	}

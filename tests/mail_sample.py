@@ -64,7 +64,7 @@ def sample_context(kind, language, *, rental=False, booker=None, token="preview"
 			number=content.display_id("x7k2m9qa4wzd"),
 			rental=rental,
 			billed_hours=minutes // 60 if kind == "owner_rental_new" else 0,
-			total_text="539 000 UAH" if kind == "owner_rental_new" else "",
+			total_text="539 000 UAH" if rental and kind in content.AMOUNT_KINDS else "",
 			decide_by=start - timedelta(hours=12) if kind == "owner_rental_new" else None,
 		)
 	)

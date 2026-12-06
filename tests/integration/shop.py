@@ -390,19 +390,28 @@ def mails(address, bookings):
 	return [str(email.message_from_string(message, policy=policy.SMTP)["Subject"]) for (message,) in rows]
 
 
-def mail_text(address, booking_name):
+def mail_text(address, booking_name, first=False):
+	"""The plain text of the latest mail to `address` about the Booking (the first one with `first`)."""
 	import email
 	from email import policy
 
 	rows = frappe.db.sql(
-		"""select q.message from `tabEmail Queue` q join `tabEmail Queue Recipient` r on r.parent = q.name
-		where r.recipient = %s and q.reference_name = %s order by q.creation desc limit 1""",
+		f"""select q.message from `tabEmail Queue` q join `tabEmail Queue Recipient` r on r.parent = q.name
+		where r.recipient = %s and q.reference_name = %s order by q.creation {"asc" if first else "desc"} limit 1""",
 		(address, booking_name),
 	)
 	if not rows:
 		return ""
 	msg = email.message_from_string(rows[0][0], policy=policy.SMTP)
 	return msg.get_body(("plain",)).get_content()
+
+
+def has_money(text, amount, currency):
+	"""Whether `text` (a page or a plain mail) holds `amount` as the shop writes money; white space is not compared."""
+	from html import unescape
+
+	want = " ".join(frappe.utils.fmt_money(amount, currency=currency).split())
+	return want in " ".join(unescape(text).split())
 
 
 def send_request(user):
@@ -705,6 +714,21 @@ def scenario_kc():
 		and "remove-cart-item" in items_html,
 		items_html[:300],
 	)
+	shop(show_price_in_quotation=0)  # Webshop then draws no price cell; the rental row still says the amount
+	try:
+		hidden = frappe.render_template(
+			"templates/includes/cart/cart_items.html", as_user(USERS[0], get_cart_quotation)
+		)
+	finally:
+		shop(show_price_in_quotation=1)
+	R.check(
+		"kc the rental row says the amount of the line, without VAT, also when Webshop shows no price in the quotation",
+		"data-fb-amount" in hidden
+		and has_money(hidden, row.amount, cart.currency)
+		and "without VAT" in hidden
+		and "item-subtotal" not in hidden,
+		hidden[-400:],
+	)
 	R.check(
 		'kc the cart button is "Send rental request" (Webshop\'s request button class)',
 		"Send rental request" in order_html
@@ -912,8 +936,26 @@ def scenario_kf():
 		mails(USERS[0], [name]),
 	)
 
-	# after approval the manage link of the mail may not cancel or move the rental (it is the order's now)
 	from foss_booking.booking_core import service as core
+
+	text = mail_text(USERS[0], name)
+	R.check(
+		"kf the request mail shows the amount of the Quotation line and the confirmation that of the Sales Order line, "
+		"without VAT",
+		has_money(mail_text(USERS[0], name, first=True), request.items[0].amount, request.currency)
+		and has_money(text, so.items[0].amount, so.currency)
+		and so.items[0].amount == request.items[0].amount
+		and "without VAT" in text,
+		(request.items[0].amount, so.items[0].amount, text[-400:]),
+	)
+	found = re.search(r"#id=([\w-]+)&t=([\w-]+)", text)
+	R.check(
+		"kf the confirmation mail carries a manage link with a token that opens the booking",
+		bool(found) and core.find_by_token(found.group(1), found.group(2)) == name,
+		text[-300:],
+	)
+
+	# after approval the manage link of the mail may not cancel or move the rental (it is the order's now)
 
 	for label, call in (
 		("cancel", lambda: core.cancel_booking(name, by="Booker")),
@@ -973,6 +1015,11 @@ def scenario_kg():
 		and cells(name) == 0
 		and any("declined" in s for s in mails(USERS[0], [name])),
 		(booking(name).status, mails(USERS[0], [name])),
+	)
+	R.check(
+		"kg the declined mail shows the period, so also the amount of the Quotation line, without VAT",
+		has_money(mail_text(USERS[0], name), request.items[0].amount, request.currency),
+		mail_text(USERS[0], name)[-400:],
 	)
 
 	# the customer cancels from the manage link of the "request received" mail (a guest page, token checked)

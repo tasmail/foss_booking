@@ -97,6 +97,8 @@ override_doctype_dashboards = {
 	"Booking Resource": "foss_booking.visibility.resource_dashboard",
 	"Booking Offer": "foss_booking.visibility.offer_dashboard",
 }
+# Desk: the description of a Datetime field is translated before Frappe adds the time zone to it
+app_include_js = ["/assets/foss_booking/js/datetime_description.js"]
 doctype_js = {
 	"Item": "public/js/item.js",
 	"Quotation": "public/js/rental_order.js",
