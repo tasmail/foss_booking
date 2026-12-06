@@ -8,13 +8,27 @@
 	<p><a class="fb-btn" href="{{ s.action }}?lang={{ lang }}">{{ _("Book again") }}</a></p>
 {% else %}
 <div data-fb-flow>
+<div class="fb-head{{ ' fb-head-pic' if s.image }}">
+{% if s.image %}<img class="fb-pic" src="{{ s.image }}" alt="{{ s.title }}" width="800" height="600" decoding="async">{% endif %}
+<div>
 <h1>{{ s.title }}</h1>
 {% if s.desc_head %}<p class="fb-lead">{{ s.desc_head }}{% if s.desc_rest %}<details class="fb-more"><summary>{{ _("More") }}</summary>{{ s.desc_rest }}</details>{% endif %}</p>{% endif %}
 <p class="fb-meta">{{ s.duration }}{% if s.price %} &middot; {{ s.price }}{% endif %}</p>
+</div>
+</div>
 {{ notice(page) }}
 <form class="fb-filter" method="get" action="{{ s.action }}" data-fb-filter>
 	{{ hidden(s.filter_state) }}
-	{% if s.choose_resource %}
+	{% if s.choose_resource and s.resources|selectattr("photo")|list %}
+	<fieldset class="fb-choice">
+		<legend>{{ _("Resource") }}</legend>
+		<div class="fb-choice-list">
+			{% for item in s.resources %}
+			<label class="fb-pick"><input type="radio" name="resource" value="{{ item.slug }}" data-fb-refresh{{ ' checked' if item.slug == s.resource }}>{% if item.photo %}<img class="fb-avatar" src="{{ item.photo }}" alt="{{ item.title }}" width="96" height="96" loading="lazy" decoding="async">{% endif %}<span>{{ item.title }}</span></label>
+			{% endfor %}
+		</div>
+	</fieldset>
+	{% elif s.choose_resource %}
 	<div class="fb-field">
 		<label for="fb-resource">{{ _("Resource") }}</label>
 		<select id="fb-resource" name="resource" data-fb-refresh>

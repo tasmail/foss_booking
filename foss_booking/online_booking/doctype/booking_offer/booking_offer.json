@@ -9,6 +9,7 @@
   "route",
   "is_published",
   "color",
+  "image",
   "description",
   "time_section",
   "duration_minutes",
@@ -77,6 +78,12 @@
    "fieldname": "color",
    "fieldtype": "Color",
    "label": "Colour"
+  },
+  {
+   "description": "Shown on the list of services and on the service page. Empty: the picture of the linked Item.",
+   "fieldname": "image",
+   "fieldtype": "Attach Image",
+   "label": "Picture"
   },
   {
    "fieldname": "description",
@@ -288,7 +295,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-05 12:00:00.000000",
+ "modified": "2026-12-06 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Booking Offer",

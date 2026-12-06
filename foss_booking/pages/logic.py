@@ -8,7 +8,7 @@ import hmac
 import re
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from foss_booking.engine.tz import UTC, first_instant, load_zone
 from foss_booking.notify.wording import STRINGS, zone_label
@@ -306,6 +306,26 @@ def safe_url(url):
 		return ""
 	parts = urlparse(url)
 	return url if parts.scheme in ("http", "https") and parts.netloc else ""
+
+
+_PUBLIC_FILE = re.compile(r"/files/[^\x00-\x1f\x7f<>\"'\\?#]{1,250}")
+
+
+def public_image(url):
+	"""The address of a PUBLIC file of the site (`/files/...`) made safe for an `src` attribute, else an empty string.
+	A private file (`/private/files/...`), an outside address, a script address and a path with `..` (also encoded) are
+	refused: a guest could not open a private file anyway, and a page must not point a visitor to another site."""
+	url = str(url or "").strip()
+	if not _PUBLIC_FILE.fullmatch(url) or ".." in url or "%2e" in url.lower() or "//" in url:
+		return ""
+	return quote(url, safe="/%-_.~")
+
+
+def picture(own, fallback):
+	"""The picture of a service or a resource: its own, else the one `fallback()` gives (the linked Item's, read only
+	when the own one is missing), else none. A value that is not a public file counts as empty, so a bad own picture
+	falls back to the Item's."""
+	return public_image(own) or public_image(fallback())
 
 
 # --- response headers ----------------------------------------------------------------------------------------------
