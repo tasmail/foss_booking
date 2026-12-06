@@ -1550,7 +1550,8 @@ def _km():
 			(billed, ruled.amount),
 		)
 		zone = app_orders._system_zone()
-		later = local_slot(94, 9)
+		# both crane units are held until the period ends: the Desk Quotation starts a day after it
+		later = start + timedelta(hours=hours, days=1)
 		desk = frappe.get_doc(
 			{
 				"doctype": "Quotation",

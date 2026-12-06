@@ -11,6 +11,7 @@ main.container
 div.fb.fb-shell
 h1
 footer.wk-footer
+nav
 script: /assets/frappe/dist/js/frappe-web.bundle.js
 script: /assets/foss_booking/js/booking.js
 h1: 1
