@@ -334,6 +334,7 @@ def summary_rows(frappe, monkeypatch, kind, language, mode="Rental", net_amount=
 		("Booking Offer", "OFF-1"): SimpleNamespace(
 			booking_mode=mode,
 			location_type="",
+			location_text="",
 			rental_min_hours=1,
 			get=lambda name, default=None: {"title": "Crane"}.get(name, default),
 		),
@@ -377,3 +378,50 @@ def test_the_summary_shows_the_billed_hours_to_the_owner_only(frappe, monkeypatc
 	billed = STRINGS["en"]["label"]["billed"]
 	assert summary_rows(frappe, monkeypatch, "owner_rental_new", "en")[billed] == "5"
 	assert billed not in summary_rows(frappe, monkeypatch, "rental_received", "en")
+
+
+def place_row(frappe, monkeypatch, snapshot, language, own="Our studio", location_type="In person"):
+	"""The place row of the summary of a made-up Booking whose Offer has the place text `own`, translated to Ukrainian."""
+	from foss_booking.notify import send
+	from foss_booking.notify.wording import STRINGS
+
+	Fields(frappe, monkeypatch)  # frappe.utils of the fake
+	offer = SimpleNamespace(
+		booking_mode="Appointment",
+		location_type=location_type,
+		location_text=own,
+		get=lambda name, default=None: {
+			"title": "Consultation",
+			"translations": [SimpleNamespace(language="uk", field="location_text", text="Наша студія")],
+			"location_text": own,
+		}.get(name, default),
+	)
+	docs = {("Booking Offer", "OFF-1"): offer, ("Booking Resource", "RES-1"): SimpleNamespace()}
+	monkeypatch.setattr(frappe, "get_cached_doc", lambda doctype, name=None: docs[(doctype, name)])
+	start = datetime(2027, 3, 1, 8, 0)
+	doc = SimpleNamespace(
+		offer="OFF-1",
+		location_snapshot=snapshot,
+		start_utc=start,
+		end_utc=start + timedelta(hours=1),
+		duration_minutes=60,
+		public_id="x7k2m9qa4wzd",
+	)
+	rows = send._summary(doc, "owner_new", language, ["Anna"], ("Europe/Kyiv", "Europe/Kyiv"))
+	labels = STRINGS[language]["label"]
+	return {label: value for label, value, _href in rows}.get(labels["place"])
+
+
+def test_the_place_of_a_summary_is_the_translation_of_the_offers_place_text(frappe, monkeypatch):
+	assert place_row(frappe, monkeypatch, "Our studio", "uk") == "Наша студія"  # a translation row
+	assert place_row(frappe, monkeypatch, "Our studio", "en") == "Our studio"  # no row: the plain text
+	changed = place_row(frappe, monkeypatch, "Old office", "uk")
+	assert changed == "Old office"  # the owner changed the place after the booking
+	assert place_row(frappe, monkeypatch, "https://meet.example/x", "uk", own="Our studio") == (
+		"https://meet.example/x"
+	)
+
+
+def test_a_video_link_is_never_translated(frappe, monkeypatch):
+	shown = place_row(frappe, monkeypatch, "Our studio", "uk", location_type="Video link")
+	assert shown == "Our studio"  # the snapshot of a video room, even when it equals the place text

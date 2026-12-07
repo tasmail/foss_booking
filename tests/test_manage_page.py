@@ -23,16 +23,22 @@ CONTACT = {
 POLICY = {"en": "You can cancel or reschedule up to 24 h before the start."}
 
 
-def view_of(monkeypatch, pages, mode="Appointment", status="Confirmed", days=10, **doc_values):  # noqa: F811
+def view_of(monkeypatch, pages, mode="Appointment", status="Confirmed", days=10, snapshot="", **doc_values):  # noqa: F811
 	"""`booking_view` of a booking that starts in `days` days, of an Offer with a 24 h cutoff."""
 	service = pages.service
 	offer = SimpleNamespace(
-		booking_mode=mode, cancel_cutoff_hours=24, reschedule_cutoff_hours=24, title="Offer"
+		booking_mode=mode,
+		cancel_cutoff_hours=24,
+		reschedule_cutoff_hours=24,
+		title="Offer",
+		location_type="In person",
+		location_text="Studio",
 	)
 	monkeypatch.setattr(service.frappe, "get_cached_doc", lambda doctype, name=None: offer)
 	monkeypatch.setattr(service, "get_datetime", lambda value: value)
 	monkeypatch.setattr(service, "_now_db", lambda: logic.to_db(NOW))
 	monkeypatch.setattr(service, "translated", lambda doctype, name, field, lang: name)
+	monkeypatch.setattr(service.send, "_translated", lambda doctype, name, field, lang: "Студія")
 	monkeypatch.setattr(service, "resource_photo", lambda name: "")
 	monkeypatch.setattr(service.core, "participants", lambda name: [])
 	monkeypatch.setattr(service.send, "_organizer", lambda s: ("Owner", "owner@example.com"))
@@ -54,11 +60,16 @@ def view_of(monkeypatch, pages, mode="Appointment", status="Confirmed", days=10,
 		owner_pending_since=None,
 		schedule_zone="Europe/Kyiv",
 		booker_time_zone="Europe/Kyiv",
-		location_snapshot="",
+		location_snapshot=snapshot,
 		resource=None,
 		get=lambda name, default=None: doc_values.get(name, default),
 	)
 	return service.booking_view(doc, "en", token="tok")
+
+
+def test_the_place_is_the_translated_place_text_until_the_owner_changes_it(monkeypatch, pages):  # noqa: F811
+	assert view_of(monkeypatch, pages, snapshot="Studio")["place"] == "Студія"
+	assert view_of(monkeypatch, pages, snapshot="Old office")["place"] == "Old office"
 
 
 def flags(view):

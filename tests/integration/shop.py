@@ -870,6 +870,7 @@ def scenario_kc():
 		"data-fb-period" in items_html
 		and "Rental period:" in items_html
 		and ".number-spinner{visibility:hidden}" in items_html
+		and ".item-rate{white-space:nowrap}" in items_html
 		and "cart-qty" in items_html
 		and "remove-cart-item" in items_html,
 		items_html[:300],

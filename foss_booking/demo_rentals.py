@@ -189,8 +189,8 @@ def make(reg, rplan, prefix, zone, currency):
 			resources=[{"resource": name} for name in people],
 			translations=[
 				{"language": lang, "field": field, "text": text}
-				for lang, (title, description) in crane["translations"].items()
-				for field, text in (("title", title), ("description", description))
+				for lang, (title, description, site) in crane["translations"].items()
+				for field, text in (("title", title), ("description", description), ("location_text", site))
 			],
 		)
 		events[crane["key"]] = event.name

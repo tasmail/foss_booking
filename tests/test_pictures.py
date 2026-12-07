@@ -458,6 +458,13 @@ def test_the_picture_styles_use_the_kit_tokens_with_fallbacks_and_stay_under_the
 	assert "var(--wk-color-border, var(--fb-muted))" in rule(".fb-shell .fb-pick")
 
 
+def test_a_resource_card_breaks_a_name_between_words_not_inside_a_word():
+	"""`label` breaks anywhere; the card is a flex label, so without its own rule and a wide enough track a name such as
+	Andriy Shevchenko lost its last letter to the next line."""
+	assert "overflow-wrap: break-word" in rule(".fb-shell .fb-pick")
+	assert "minmax(min(100%, 16rem), 1fr)" in rule(".fb-shell .fb-choice-list")
+
+
 def test_the_picture_row_is_one_column_on_a_phone_and_two_from_forty_rem():
 	assert "grid-template-columns: minmax(0, 1fr)" in rule(".fb-shell .fb-head-pic")
 	wide = CSS[CSS.index("@media (min-width: 40rem) {\n\t.fb-shell .fb-head-pic") :].split("\n}\n")[0]
