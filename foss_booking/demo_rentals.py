@@ -50,6 +50,15 @@ def hour_unit(reg, name):
 	return name
 
 
+def offer_translations(crane):
+	"""The Booking Translation rows of a rental service: title, description and the place text in the other two languages."""
+	return [
+		{"language": lang, "field": field, "text": text}
+		for lang, (title, description, site) in crane["translations"].items()
+		for field, text in (("title", title), ("description", description), ("location_text", site))
+	]
+
+
 def tier_unit(reg, name, hours):
 	"""The unit of a day, week or month price in the demo language (one of it is `hours` Hour): used as it is when the
 	site has it (ERPNext has "Day" and "Week", no "Month"), else made and registered like the hour unit."""
@@ -187,11 +196,7 @@ def make(reg, rplan, prefix, zone, currency):
 			payment_mode="None",
 			item=code,
 			resources=[{"resource": name} for name in people],
-			translations=[
-				{"language": lang, "field": field, "text": text}
-				for lang, (title, description) in crane["translations"].items()
-				for field, text in (("title", title), ("description", description))
-			],
+			translations=offer_translations(crane),
 		)
 		events[crane["key"]] = event.name
 	spec = rplan["schedule"]

@@ -269,6 +269,7 @@ def test_the_cart_templates_add_only_the_period_and_keep_webshops_own_markup():
 	assert (
 		".number-spinner{visibility:hidden}" in items
 	)  # no +/- on a rental line; Webshop's hidden-by-style qty stays
+	assert ".item-rate{white-space:nowrap}" in items  # the narrow rate cell keeps "Rate: price" on one line
 	assert "<td style=" not in items and "cart-item-image" not in items  # no copy of Webshop's row markup
 	order = read("templates/includes/cart/place_order.html")
 	assert "foss_booking_cart_has_rental(doc)" in order and "btn-request-for-quotation" in order

@@ -239,7 +239,7 @@
 
 .fb-shell .fb-choice-list {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
 	gap: var(--fb-space-2);
 }
 
@@ -255,6 +255,11 @@
 	background: var(--fb-surface);
 	font-weight: 600;
 	cursor: pointer;
+	overflow-wrap: break-word; /* a name breaks between words; `label` alone breaks anywhere */
+}
+
+.fb-shell .fb-pick span {
+	min-width: 0; /* a single very long word may not push the card wider than its track */
 }
 
 .fb-shell .fb-pick:has(input:checked) {

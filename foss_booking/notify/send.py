@@ -67,6 +67,15 @@ def _translated(doctype, name, field, language):
 	return doc.get(field) or ""
 
 
+def _place(doc, event, language):
+	"""The place of a booking in a language: the owner's place text of the service in its translation, as long as the
+	booking still holds that text (a place the owner changed later keeps its snapshot; a video link is no text)."""
+	place = doc.location_snapshot or ""
+	if event.location_type != "Video link" and place == (event.location_text or ""):
+		return _translated("Booking Offer", doc.offer, "location_text", language)
+	return place
+
+
 def _participants(name, only=None):
 	"""`[(resource, title, e-mail of its user or None)]` of the booking, each resource once; `only` names the
 	resources to describe instead (those that left after a reschedule)."""
@@ -221,7 +230,7 @@ def _amount_text(doc, event):
 def _summary(doc, kind, language, names, zones):
 	"""The rows of the booking summary of a mail (`wording.summary_rows`)."""
 	event = frappe.get_cached_doc("Booking Offer", doc.offer)
-	place = doc.location_snapshot or ""
+	place = _place(doc, event, language)
 	rental = event.booking_mode == "Rental"
 	billed = 0
 	if rental and kind == "owner_rental_new":  # the owner sees the hours too

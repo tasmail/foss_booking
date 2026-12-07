@@ -644,7 +644,7 @@ def booking_view(doc, lang, token=None):
 			else ""
 		),
 		"rental": event.booking_mode == "Rental",
-		"place": content.clean_line(doc.location_snapshot, 1000),
+		"place": content.clean_line(send._place(doc, event, lang), 1000),
 		"can_cancel": can_cancel,
 		"can_move": can_move,
 		"can_calendar": bool(doc.status == booking_logic.CONFIRMED and send._organizer(s)[1]),

@@ -350,7 +350,11 @@ def rental_plan(language):
 					for number in range(1, units + 1)
 				],
 				"translations": {
-					code: (RENTAL_TEXTS[code]["names"][key], RENTAL_TEXTS[code]["description"])
+					code: (
+						RENTAL_TEXTS[code]["names"][key],
+						RENTAL_TEXTS[code]["description"],
+						RENTAL_TEXTS[code]["site"],
+					)
 					for code in LANGUAGES
 					if code != language
 				},
@@ -603,6 +607,11 @@ def _translations(plan, getter):
 	]
 
 
+def _offer_fields(texts, key):
+	"""The translated fields of a service, in the language of `texts`: the place too, as the mails print it."""
+	return [("title", texts[key][0]), ("description", texts[key][1]), ("location_text", texts["place"])]
+
+
 def _conflicts(plan, prefix):
 	"""The address part or the title of a real record that the demo would collide with, or None."""
 	for slug, _title in RESOURCES:
@@ -783,9 +792,7 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 				{"question": questions[name], "required": required}
 				for name, _kind, required in QUESTIONS[key]
 			],
-			translations=_translations(
-				plan, lambda t, key=key: [("title", t[key][0]), ("description", t[key][1])]
-			),
+			translations=_translations(plan, lambda t, key=key: _offer_fields(t, key)),
 		)
 		events[key] = doc.name
 	if rplan:

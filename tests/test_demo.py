@@ -713,7 +713,25 @@ def test_every_service_and_crane_carries_the_other_two_languages():
 			assert all(t[key][0] and t[key][1] for t in data["translations"].values())
 		for crane in demo.rental_plan(language)["cranes"]:
 			assert set(crane["translations"]) == set(demo.LANGUAGES) - {language}
-			assert all(title and description for title, description in crane["translations"].values())
+			assert all(all(texts) for texts in crane["translations"].values())
+
+
+def test_the_place_of_a_service_and_of_a_rental_is_translated_into_the_other_two_languages():
+	"""The mails print the Offer's own place text: each language needs a `location_text` row in its own words."""
+	from foss_booking import demo_rentals
+
+	for language in demo.LANGUAGES:
+		data, others = plan(language), set(demo.LANGUAGES) - {language}
+		rows = demo._translations(data, lambda t: demo._offer_fields(t, "consultation"))
+		assert {r["language"]: r["text"] for r in rows if r["field"] == "location_text"} == {
+			code: demo.TEXTS[code]["place"] for code in others
+		}
+		for crane in demo.rental_plan(language)["cranes"]:
+			rows = demo_rentals.offer_translations(crane)
+			assert {r["language"]: r["text"] for r in rows if r["field"] == "location_text"} == {
+				code: demo.RENTAL_TEXTS[code]["site"] for code in others
+			}
+	assert len({demo.TEXTS[code]["place"] for code in demo.LANGUAGES}) == 3
 
 
 def _translate(monkeypatch, language):
