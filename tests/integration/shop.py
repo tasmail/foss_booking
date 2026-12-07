@@ -27,9 +27,10 @@ kn the online payment of an approved order (K3, variant B): with payment not con
 	and makes a new one, and an unpaid Payment Request blocks cancelling the order until it is cancelled; a simulated payment
 	books a Payment Entry (found through the automatic Sales Invoice) and that invoice (booked for nobody when the payer is
 	a Guest or Webshop is disabled), the page then offers no Pay; a Sales Invoice is paid the same way. The press, the
-	refusals and the payment need ERPNext 15.126 or later (the portal payment path of `make_payment_request`: a customer
-	holds the role Customer and no right on Payment Request, nothing else is granted); on an older ERPNext that half is
-	reported as NOT RUN in the summary.
+	refusals and the payment need ERPNext 15.126 or later (the portal payment path of `make_payment_request`, found by
+	`payment.portal_payment_path`: a customer holds the role Customer and no right on Payment Request, nothing else is
+	granted); on an older ERPNext the app offers no payment at all: even with everything else configured the page has no
+	Pay and the mail no link (checked), and the rest of that half is reported as NOT RUN in the summary.
 Everything is named `ZZ ...`, the settings are put back and the data removed at the end. Needs ERPNext and Webshop.
 """
 
@@ -1988,14 +1989,6 @@ def _invoices_of(order):
 	)
 
 
-def _portal_payment_path():
-	"""Whether this ERPNext can take the payment of a portal customer: 15.126 and later have `get_portal_payment_args`
-	in `make_payment_request` (an older one needs the right to create a Payment Request, which a stock Customer lacks)."""
-	from erpnext.accounts.doctype.payment_request import payment_request
-
-	return hasattr(payment_request, "get_portal_payment_args")
-
-
 @guarded
 def scenario_kn():
 	from urllib.parse import urlsplit
@@ -2010,7 +2003,7 @@ def scenario_kn():
 	# the sessions first: with checkout on and no gateway a login of Webshop fails (AGENTS.md), a session already made does not
 	first, other = _session(USERS[0]), _session(USERS[1])
 	errors = frappe.db.count("Error Log", {"method": ORDER_PAGE_WARNING})
-	from foss_booking import install
+	from foss_booking import install, payment
 
 	install.check_cart_templates()
 	R.check(
@@ -2073,6 +2066,28 @@ def scenario_kn():
 		return
 	shop(enable_checkout=1, payment_gateway_account=account, payment_success_url="Orders")
 
+	if not payment.portal_payment_path():
+		# ERPNext before 15.126 (no `get_portal_payment_args`): a customer cannot pay, so the site behaves as a plain request
+		# even with everything else set up (the shape of qa: 15.125)
+		page = _order_page(first, "orders", so1.name)
+		request2, so2 = _kn_order(USERS[0], 85)
+		booking2 = request2.items[0].booking
+		R.check(
+			"kn no portal payment path (ERPNext < 15.126): the page has no Pay and the approval mail no order link",
+			page.status == 200
+			and not _has_pay(page.text)
+			and "/orders/" not in mail_text(USERS[0], booking2)
+			and "/orders/" not in mail_text(USERS[0], booking2, "html"),
+			(page.status, so2.name),
+		)
+		import erpnext
+
+		R.skip(
+			"kn the Pay form, the mail link, the press, the refusals and the payment",
+			f"ERPNext < 15.126 has no portal payment path (this one is {erpnext.__version__})",
+		)
+		return
+
 	page = _order_page(first, "orders", so1.name)
 	form = _pay_form(page.text)
 	R.check(
@@ -2120,15 +2135,7 @@ def scenario_kn():
 		pay_text[-400:],
 	)
 
-	# ---- the press, the refusals and the payment: the portal payment path of ERPNext 15.126 and later --------------
-	if not _portal_payment_path():
-		import erpnext
-
-		R.skip(
-			"kn the press, the refusals and the payment",
-			f"ERPNext < 15.126 has no portal payment path (this one is {erpnext.__version__})",
-		)
-		return
+	# ---- the press, the refusals and the payment (ERPNext 15.126 and later: the portal payment path) ---------------
 
 	# refusals: no Payment Request may come of them
 	token = form["csrf_token"]

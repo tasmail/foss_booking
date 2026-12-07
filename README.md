@@ -66,7 +66,7 @@ Online payment of an approved order is ERPNext's own, offered only when the site
 Quotation, and ERPNext accepts no payment against a Quotation (the app hides Webshop's "Pay" on a rental Quotation). After
 approval the order is an ordinary Sales Order. While online payment is NOT configured on the site the flow is exactly the
 plain request: approval, a Sales Order, the owner invoices it; no "Pay" button and no error. Online payment is configured
-when Webshop's shop and its checkout are on, the Payments app is installed, and the company has a default Payment Gateway
+when ERPNext is 15.126 or later (its portal payment path; on an older ERPNext online payment stays a plain request), Webshop's shop and its checkout are on, the Payments app is installed, and the company has a default Payment Gateway
 Account whose gateway has its settings record (a gateway app such as Stripe, PayPal, Razorpay or WayForPay); then the approved Sales Order
 page of the customer (and a Sales Invoice with an amount outstanding) has a working "Pay" for the whole outstanding amount,
 and the approval mail has a "Pay online" link to the order page. Pay goes to the gateway; a payment makes a Payment Entry and, for an order that
