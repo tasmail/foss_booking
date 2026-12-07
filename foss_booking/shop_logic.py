@@ -105,6 +105,12 @@ def shop_rate(list_rate, margin, margin_type, discount_percentage, discount_amou
 	return price - discount_amount
 
 
+def price_shown(cart_settings, product_info):
+	"""Whether Webshop's own template draws its price on the product page (`item_add_to_cart.html`): the shop shows prices
+	and has one for the visitor."""
+	return bool(cart_settings.get("show_price") and (product_info or {}).get("price"))
+
+
 def picker_words(_, lang, minimum, maximum, place):
 	"""Every text of the picker in the language of the page: `_` is the translation function of the request (the
 	translation test scans these calls), `minimum` and `maximum` the rental hours of the product (`maximum` 0 = none),

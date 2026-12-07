@@ -137,8 +137,17 @@ def test_the_vat_note_stands_under_the_shop_price_only_when_the_shop_shows_a_pri
 		)  # under the price, before the picker
 		assert not MONEY.search(TAG.sub(" ", on))  # still no amount of money of ours
 	# the product page asks for it where the template of Webshop shows its price: `show_price` and a price
-	body = read("shop.py")
-	assert 'cart_settings.get("show_price") and (cart.get("product_info") or {}).get("price")' in body
+	assert rules.price_shown({"show_price": 1}, {"price": {"formatted_price": "1"}})
+	assert not rules.price_shown({"show_price": 0}, {"price": {"formatted_price": "1"}})
+	assert not rules.price_shown({"show_price": 1}, {"price": {}})  # hidden for a guest, or no price list
+	assert not rules.price_shown({"show_price": 1}, {}) and not rules.price_shown({"show_price": 1}, None)
+	assert "shows_price = rules.price_shown(cart_settings, cart.get(" in read("shop.py")
+
+
+def test_the_vat_note_is_escaped():
+	words = {**WORDS, "vat_note": '<b onclick="x">&'}
+	html = rules.picker_html("CRANE-25", CONFIG, words, price_shown=True)
+	assert "&lt;b onclick=&quot;x&quot;&gt;&amp;</p>" in html and '<b onclick="x">' not in html
 
 
 def test_the_zone_is_a_thin_line_in_the_page_language_and_only_the_script_shows_it():

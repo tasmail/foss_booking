@@ -228,7 +228,7 @@ def product_page(context):
 	words = rules.picker_words(_, lang, offer.rental_min_hours or 1, maximum, place)
 	config = {"lang": lang, "zone": _settings().business_time_zone, "max_hours": maximum}
 	# the line "without VAT" stands only where the template of Webshop shows its price (`item_add_to_cart.html`)
-	shows_price = bool(cart_settings.get("show_price") and (cart.get("product_info") or {}).get("price"))
+	shows_price = rules.price_shown(cart_settings, cart.get("product_info"))
 	picker = rules.picker_html(doc.item_code, config, words, _tier_cards(doc.item_code), shows_price)
 	# Webshop prints `_(web_long_description)`: with the picker in front, that string would match no Translation, so the
 	# text is translated here (the same lookup, in the language of the request) and the picker is put in front of it
