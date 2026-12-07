@@ -1287,6 +1287,12 @@ def _post(session, method, form=None):
 	)
 
 
+def _breadcrumb(html):
+	"""The names in the breadcrumb of a page, in order."""
+	found = re.search(r'<ol class="breadcrumb".*?</ol>', html, re.DOTALL)
+	return re.findall(r'itemprop="name">([^<]*)<', found.group(0)) if found else []
+
+
 @guarded
 def scenario_ki():
 	import m4
@@ -1341,6 +1347,33 @@ def scenario_ki():
 		and ("pay-for-order" not in request_page.text or "#pay-for-order{display:none" in request_page.text)
 		and sent.json() in request_page.text,
 		(request_page.status, re.findall(r".{60}pay-for-order.{40}", request_page.text)[:3]),
+	)
+	R.check(
+		"ki the quotation page draws Webshop's script without a template error (the page has a customer)",
+		"no such element" not in request_page.text and "customer: ''" in request_page.text,
+		re.findall(r".{60}no such element.{60}", request_page.text)[:2],
+	)
+	for language, label in (("en", "Quotations"), ("uk", "Пропозиції")):
+		page = m4.http_call(
+			"GET", f"/quotations/{sent.json()}?_lang={language}", headers={"Cookie": session[0]}
+		)
+		R.check(
+			f"ki the breadcrumb of the quotation page follows the page language ({language}: {label})",
+			page.status == 200 and _breadcrumb(page.text)[:1] == [label],
+			(page.status, _breadcrumb(page.text)),
+		)
+	lists = {
+		path: m4.http_call("GET", path, headers={"Cookie": session[0]}).status
+		for path in ("/quotations", "/orders", "/invoices")
+	}
+	route = frappe.db.get_value("Website Item", {"item_code": CRANE}, "route")
+	lists[f"/{route}?doctype=x"] = m4.http_call(
+		"GET", f"/{route}?doctype=x", headers={"Cookie": session[0]}
+	).status
+	R.check(
+		"ki the list pages of the portal and a product page with a doctype in the URL are served (their breadcrumb has no label)",
+		set(lists.values()) == {200},
+		lists,
 	)
 	shop(enable_checkout=0, payment_gateway_account="")
 	plain = _session(USERS[1])

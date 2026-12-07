@@ -8,6 +8,7 @@ import json
 import os
 import re
 from datetime import datetime
+from types import SimpleNamespace
 
 from strings import PACKAGE
 
@@ -293,3 +294,65 @@ def test_the_product_page_names_the_zone_by_its_place_in_the_page_language_not_b
 		"rules.picker_words(_, lang," in body
 		and "rules.picker_html(doc.item_code, config, words, _tier_cards(doc.item_code))" in body
 	)
+
+
+class Doc(dict):
+	"""A document as the page context holds it: keys read as attributes, a missing key is None for `get`."""
+
+	__getattr__ = dict.get
+
+	def __setattr__(self, key, value):
+		self[key] = value
+
+
+def order_page(doctype, doc=None, parents=None, name="SAL-QTN-1"):
+	"""`shop.order_page` run on its own source (the module needs a site), with `_` marking a translated label."""
+	node = next(
+		n
+		for n in ast.parse(read("shop.py")).body
+		if isinstance(n, ast.FunctionDef) and n.name == "order_page"
+	)
+	frappe = SimpleNamespace(
+		form_dict={"doctype": doctype, "name": name} if doctype else {},
+		db=SimpleNamespace(get_value=lambda *args: "Other"),  # not a shop cart: no Pay to hide
+	)
+	scope = {"frappe": frappe, "_": lambda text: f"uk:{text}", "CART": "Shopping Cart", "HIDE_PAY": ""}
+	exec(compile(ast.Module([node], []), "shop.py", "exec"), scope)  # noqa: S102 - our own source
+	context = Doc(doc=doc, parents=parents)
+	scope["order_page"](context)
+	return context
+
+
+def test_a_quotation_page_has_a_customer_for_the_script_of_webshop():
+	# Webshop's order.html prints `customer: '{{doc.customer}}'` into a script: a Quotation has no such field, and the
+	# template engine puts a "no such element" message there that breaks the whole script
+	assert order_page("Quotation", Doc(name="SAL-QTN-1")).doc.customer == ""
+	assert order_page("Quotation", Doc(customer="Acme")).doc.customer == "Acme"
+	assert order_page("Sales Order", Doc(name="SAL-ORD-1")).doc.get("customer") is None
+
+
+def test_the_breadcrumbs_of_a_portal_page_are_translated_into_a_new_list():
+	shared = [{"label": "Quotations", "route": "quotations"}]
+	for doctype in ("Quotation", "Sales Order"):
+		context = order_page(doctype, Doc(), shared)
+		assert context.parents == [{"label": "uk:Quotations", "route": "quotations"}]
+	assert shared == [{"label": "Quotations", "route": "quotations"}]  # the shared defaults are not changed
+	assert order_page("Quotation", Doc()).parents == []
+	assert order_page(None, Doc(), shared).parents is shared  # a page that is no document: untouched
+	assert order_page("Quotation", Doc(), shared, name=None).parents is shared  # a list page: untouched
+
+
+def test_a_breadcrumb_entry_without_a_label_is_left_as_it_is():
+	# the list pages of Frappe and the pages of Webshop use `title` or `name`; a `label` is not guaranteed
+	entries = [
+		{"route": "me", "title": "My Account"},
+		{"name": "Home", "route": "/"},
+		{"label": "", "route": "x"},
+		{"label": None, "route": "y"},
+		"Home",
+		None,
+		{"label": "Orders", "route": "orders"},
+	]
+	context = order_page("Sales Order", Doc(), entries)
+	assert context.parents == [*entries[:6], {"label": "uk:Orders", "route": "orders"}]
+	assert entries[-1] == {"label": "Orders", "route": "orders"}

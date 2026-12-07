@@ -243,8 +243,22 @@ def order_page(context):
 	`enabled_checkout`) and before the template is drawn; the button is hidden by a style in the head so that it is
 	hidden also while Webshop's own order page is the one drawn (this app installed before Webshop)."""
 	form = frappe.form_dict or {}
-	if form.get("doctype") != "Quotation" or not form.get("name"):
+	if not form.get("doctype") or not form.get("name"):
+		return  # a list page (`/orders`) has other breadcrumb entries (`title` and no `label`): left as they are
+	# the breadcrumb labels of a detail page are English words of the portal menu: translated here, in a new list (the
+	# defaults are shared by every request); an entry without a `label` stays as it is (the template reads title, label or name)
+	context.parents = [
+		{**p, "label": _(p["label"])}
+		if isinstance(p, dict) and p.get("label") and isinstance(p["label"], str)
+		else p
+		for p in (context.get("parents") or [])
+	]
+	if form.get("doctype") != "Quotation":
 		return
+	doc = context.get("doc")
+	if doc is not None and doc.get("customer") is None:
+		# a Quotation has no `customer`, and Webshop's script prints `{{ doc.customer }}` into a JS string
+		doc.customer = ""
 	found = frappe.db.get_value("Quotation", form.get("name"), "order_type")
 	if found != CART or not frappe.get_all(
 		"Quotation Item",
