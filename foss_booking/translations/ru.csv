@@ -257,7 +257,7 @@ Text,Текст
 The blocked time must contain the booking.,Заблокированное время должно содержать запись.
 The default language must be one of the offered languages.,Язык по умолчанию должен быть одним из доступных языков.
 The duration and the buffers together must fit in one day.,Длительность и буферы вместе должны помещаться в одни сутки.
-"The field name, for example title or description.","Название поля, например title или description."
+"The field name, for example title, description or location_text. A location_text row replaces the Offer place text in that language: change it when you change the place.","Название поля, например title, description или location_text. Строка location_text заменяет текст места услуги на этом языке: измените её, когда меняете место."
 The public booking pages are closed while Public booking is off.,"Публичные страницы записи закрыты, пока «Публичная запись включена» выключено."
 The question as the booker saw it.,"Вопрос так, как его увидел клиент."
 The seat number must be at least 1.,Номер места должен быть не менее 1.

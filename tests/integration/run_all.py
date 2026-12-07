@@ -1975,6 +1975,58 @@ def scenario_q():
 		count("Email Queue", reference_doctype="Event") == events,
 	)
 	R.check("q no booking was flagged mail_failed", count("Booking", mail_failed=1) == 0)
+	_q_place()
+
+
+def _q_place():
+	"""The place of a booking in a mail and on the manage page: the `location_text` translation of the booker's language
+	while the Booking holds the Offer's text, the plain text for a language without a row, the snapshot after a change."""
+	from foss_booking.booking_core import service
+	from foss_booking.notify import send
+	from foss_booking.pages import service as pages
+
+	offer = insert(
+		"Booking Offer",
+		title=f"{PREFIX} mail place",
+		is_published=1,
+		duration_minutes=30,
+		slot_step_minutes=30,
+		min_notice_minutes=0,
+		horizon_days=90,
+		location_type="In person",
+		location_text="Our studio",
+		translations=[{"language": "ru", "field": "location_text", "text": "Наша студия"}],
+		resources=[{"resource": N["mail_a"]}],
+	)
+	who = booker("q8", language="ru")
+	made = service.book(offer.name, local_slot(14, 9), who, resource=N["mail_a"])
+	service.activate_booking(made["name"], token=made["token"])
+	mails = read_mails(made["name"])
+	bk = to_booker(mails, who["email"])
+	staff = [m for m in mails if m["to"] != [who["email"]]]
+	R.check(
+		"q place: the booker's (ru) mail has the translated place, the staff (uk, no row) the plain text",
+		bool(bk)
+		and bool(staff)
+		and "Наша студия" in bk[-1]["plain"]
+		and "Our studio" not in bk[-1]["plain"]
+		and all("Our studio" in m["plain"] and "Наша студия" not in m["plain"] for m in staff),
+		(bk[-1]["plain"][:300] if bk else None),
+	)
+	doc = frappe.get_doc("Booking", made["name"])
+	R.check(
+		"q place: the manage page shows the translation in ru and the plain text in uk",
+		pages.booking_view(doc, "ru", token=made["token"])["place"] == "Наша студия"
+		and pages.booking_view(doc, "uk", token=made["token"])["place"] == "Our studio",
+	)
+	frappe.db.set_value("Booking Offer", offer.name, "location_text", "New office")
+	frappe.db.commit()
+	frappe.clear_document_cache("Booking Offer", offer.name)
+	R.check(
+		"q place: after the owner changed the text the booking keeps its snapshot (no translation, no new text)",
+		pages.booking_view(doc, "ru", token=made["token"])["place"] == "Our studio"
+		and send._place(doc, frappe.get_cached_doc("Booking Offer", offer.name), "ru") == "Our studio",
+	)
 
 
 def send_for_all(name, kinds):

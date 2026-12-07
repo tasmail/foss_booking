@@ -463,6 +463,7 @@ def test_a_resource_card_breaks_a_name_between_words_not_inside_a_word():
 	Andriy Shevchenko lost its last letter to the next line."""
 	assert "overflow-wrap: break-word" in rule(".fb-shell .fb-pick")
 	assert "minmax(min(100%, 16rem), 1fr)" in rule(".fb-shell .fb-choice-list")
+	assert "min-width: 0" in rule(".fb-shell .fb-pick span")  # one very long word may not widen the card
 
 
 def test_the_picture_row_is_one_column_on_a_phone_and_two_from_forty_rem():

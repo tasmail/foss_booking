@@ -23,7 +23,7 @@
    "label": "Field",
    "reqd": 1,
    "in_list_view": 1,
-   "description": "The field name, for example title or description."
+   "description": "The field name, for example title, description or location_text. A location_text row replaces the Offer place text in that language: change it when you change the place."
   },
   {
    "fieldname": "text",
@@ -34,7 +34,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-03 00:00:00.000000",
+ "modified": "2026-12-07 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Online Booking",
  "name": "Booking Translation",

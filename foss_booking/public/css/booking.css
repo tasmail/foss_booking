@@ -258,6 +258,10 @@
 	overflow-wrap: break-word; /* a name breaks between words; `label` alone breaks anywhere */
 }
 
+.fb-shell .fb-pick span {
+	min-width: 0; /* a single very long word may not push the card wider than its track */
+}
+
 .fb-shell .fb-pick:has(input:checked) {
 	border-color: var(--fb-brand);
 	box-shadow: 0 0 0 1px var(--fb-brand);
