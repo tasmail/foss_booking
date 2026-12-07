@@ -1,10 +1,12 @@
 
-<form class="text-right mb-3" action="/api/method/erpnext.accounts.doctype.payment_request.payment_request.make_payment_request" method="post" data-fb-pay>
+<form class="text-right mb-3" action="/api/method/erpnext.accounts.doctype.payment_request.payment_request.make_payment_request" method="post" data-fb-pay data-fb-gone="This order is already paid or can no longer be paid online. Please reload the page." data-fb-refused="This order cannot be paid from this page. Please sign in again or contact us.">
 	<input type="hidden" name="csrf_token" value="csrf-of-the-session">
 	<input type="hidden" name="dn" value="SAL-ORD-1">
 	<input type="hidden" name="dt" value="Sales Order">
 	<input type="hidden" name="submit_doc" value="1">
 	<input type="hidden" name="order_type" value="Shopping Cart">
 	<button type="submit" class="btn btn-primary btn-sm" id="pay-for-order">Pay 1,200.00 UAH</button>
+	<p class="alert alert-warning text-left mt-2 mb-0" role="alert" data-fb-notice hidden></p>
 </form>
+<script src="/assets/foss_booking/js/order_pay.js?v=0123456789" defer></script>
 <div>WEBSHOP ORDER SAL-ORD-1</div>
