@@ -29,17 +29,14 @@ CLOSED = ("Closed", "On Hold")
 
 def portal_payment_path():
 	"""Whether this ERPNext can take the payment of a portal customer: 15.126 and later have `get_portal_payment_args` in
-	`make_payment_request`. Found by the function, not by a version string. Kept for the request."""
-	if getattr(frappe.local, "fb_portal_payment", None) is None:
-		try:
-			from erpnext.accounts.doctype.payment_request.payment_request import (  # noqa: F401
-				get_portal_payment_args,
-			)
-
-			frappe.local.fb_portal_payment = True
-		except ImportError:
-			frappe.local.fb_portal_payment = False
-	return frappe.local.fb_portal_payment
+	`make_payment_request`. Found by the function, not by a version string."""
+	try:
+		from erpnext.accounts.doctype.payment_request.payment_request import (  # noqa: F401
+			get_portal_payment_args,
+		)
+	except ImportError:
+		return False
+	return True
 
 
 def configured(company):

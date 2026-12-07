@@ -2021,9 +2021,10 @@ def scenario_kn():
 	)
 	R.check(
 		"kn payment not configured: the approval mail names no order",
-		"/orders/" not in mail_text(USERS[0], booking1)
-		and "/orders/" not in mail_text(USERS[0], booking1, "html")
-		and bool(mail_text(USERS[0], booking1)),
+		bool(mail_text(USERS[0], booking1))
+		and bool(mail_text(USERS[0], booking1, "html"))
+		and "/orders/" not in mail_text(USERS[0], booking1)
+		and "/orders/" not in mail_text(USERS[0], booking1, "html"),
 		mail_text(USERS[0], booking1)[:200],
 	)
 	states = (
@@ -2072,12 +2073,15 @@ def scenario_kn():
 		page = _order_page(first, "orders", so1.name)
 		request2, so2 = _kn_order(USERS[0], 85)
 		booking2 = request2.items[0].booking
+		text, html = mail_text(USERS[0], booking2), mail_text(USERS[0], booking2, "html")
 		R.check(
 			"kn no portal payment path (ERPNext < 15.126): the page has no Pay and the approval mail no order link",
 			page.status == 200
 			and not _has_pay(page.text)
-			and "/orders/" not in mail_text(USERS[0], booking2)
-			and "/orders/" not in mail_text(USERS[0], booking2, "html"),
+			and bool(text)
+			and bool(html)  # a mail that was not found would pass the two absences below
+			and "/orders/" not in text
+			and "/orders/" not in html,
 			(page.status, so2.name),
 		)
 		import erpnext

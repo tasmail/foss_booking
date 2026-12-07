@@ -185,7 +185,6 @@ def install_fakes(monkeypatch, frappe, site):
 	routes = types.ModuleType("frappe.website.page_renderers.template_page")
 	routes.TemplatePage = TemplatePage
 	monkeypatch.setattr(frappe.local, "fb_order_page_wins", None, raising=False)  # the cache of a request
-	monkeypatch.setattr(frappe.local, "fb_portal_payment", None, raising=False)
 	for module in (request, erpnext_page, webshop_page, routes):
 		monkeypatch.setitem(sys.modules, module.__name__, module)
 	return SimpleNamespace(erpnext=erpnext_page, webshop=webshop_page, request=request)
@@ -388,13 +387,6 @@ def test_a_failure_of_the_payment_check_leaves_the_plain_page_and_is_logged(site
 	]
 
 
-def test_an_erpnext_without_the_portal_payment_gives_the_plain_page(site, monkeypatch):
-	monkeypatch.delattr(site.fakes.erpnext, "get_payment_details")
-	context, html = drawn(site)
-
-	assert not context.pay_form and "pay-for-order" not in html and site.frappe.logged == []
-
-
 def test_the_page_of_a_site_with_pay_on_and_off_is_the_golden_page(site):
 	pages = {}
 	pages["pay-on"] = drawn(site)[1]
@@ -546,12 +538,20 @@ def test_the_page_and_the_mail_stop_at_the_same_order_when_the_site_is_configure
 		assert bool(context_of(site).pay_form) is bool(payment.order_link("SAL-ORD-1")), doc
 
 
-def test_the_portal_path_is_looked_up_once_per_request(site, monkeypatch):
-	assert payment.portal_payment_path() is True
-	monkeypatch.delattr(site.fakes.request, "get_portal_payment_args")
-	assert payment.portal_payment_path() is True  # kept for the request
-	site.frappe.local.fb_portal_payment = None  # the next request
-	assert payment.portal_payment_path() is False
+def test_a_page_that_ERPNext_denies_the_session_has_no_form_but_the_mail_still_has_the_link(site):
+	"""The known limit: the mail is made in the session of the staff and cannot ask whether the recipient may see the
+	order (`get_payment_details` of ERPNext asks the website permission of the session)."""
+
+	def page_of_anyone(context):  # a page that renders although the session may not see the order
+		context.doc, context.enabled_checkout = site.doc, 1
+
+	site.fakes.webshop.get_context = page_of_anyone
+	site.permitted = False
+	site.frappe.docs[("Sales Order", "SAL-ORD-1")] = site.doc
+	context, html = drawn(site)
+
+	assert not context.pay_form and "pay-for-order" not in html and "WEBSHOP ORDER" in html
+	assert payment.order_link("SAL-ORD-1")
 
 
 # --- the payer of the gateway ----------------------------------------------------------------------------------

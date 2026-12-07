@@ -71,7 +71,7 @@ Account whose gateway has its settings record (a gateway app such as Stripe, Pay
 page of the customer (and a Sales Invoice with an amount outstanding) has a working "Pay" for the whole outstanding amount,
 and the approval mail has a "Pay online" link to the order page. Pay goes to the gateway; a payment makes a Payment Entry and, for an order that
 came from the shop cart, ERPNext's automatic Sales Invoice. A cancellation or a refund is done by hand (see AGENTS.md).
-Webshop's own "Pay" is a plain link (GET) to ERPNext's POST-only `make_payment_request` (15.126 and later), which refuses
+Webshop's own "Pay" is a plain link (GET) to ERPNext's POST-only `make_payment_request`, which refuses
 it, so the app's order page replaces it with ERPNext's POST form. The order page is the page of Webshop byte for byte only
 while Webshop's checkout is off; with the checkout on and payment not configured the page loses Webshop's dead "Pay" link and
 its loyalty-points panel, for every order and invoice, goods orders included (accepted by the owner). Webshop's checkout may be switched on only with a Payment

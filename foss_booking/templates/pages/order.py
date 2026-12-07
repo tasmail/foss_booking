@@ -29,10 +29,8 @@ def get_context(context):
 
 def _offer_payment(context):
 	context.enabled_checkout = False  # Webshop's GET link is refused by the POST-only endpoint
-	try:
-		from erpnext.templates.pages.order import get_payment_details
-	except ImportError:  # an ERPNext without the portal payment: the plain page
-		return
+	from erpnext.templates.pages.order import get_payment_details
+
 	try:
 		if not payment.order_payable(context.doc):
 			return
