@@ -691,8 +691,8 @@ def _cutoff(doc, field, by, now):
 	"""A booker may not change a confirmed booking inside the cutoff of its service; staff may. A booking of an order
 	line is the order's: once a Sales Order took it, the booker may not cancel or move it, and a booking of a shop
 	request may not be moved (the request keeps its period); the booker is asked to contact the business (plan D8)."""
-	if by == "Booker" and (
-		doc.get("sales_order") or (field == "reschedule_cutoff_hours" and doc.get("quotation"))
+	if by == "Booker" and logic.order_keeps_booking(
+		doc.get("sales_order"), doc.get("quotation"), field == "reschedule_cutoff_hours"
 	):
 		raise BookingError(MSG_CUTOFF)
 	if by == "Booker" and doc.status == logic.CONFIRMED:

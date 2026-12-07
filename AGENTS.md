@@ -65,13 +65,13 @@ and /quotations keep working but there is no Pay form. The check logs the app wh
 (install foss_booking after webshop) and, when this app's page wins, names every other app (not ERPNext, not Webshop) whose own
 `templates/pages/order.*` it replaces (for example `fossdoc_shop`: install this app before it to keep that page). The product page of a published rental Item gets the period picker through `update_website_context` (root
 `data-fb-rental-picker`, the quote only inside its `data-fb-quote`, empty as served, no price of its own: the contract `qa_verify`
-`booking_shell.product` of `tasmail/erpnext-infra` checks). The quote's rate is ERPNext's `get_item_details` for a cart Quotation, the
+`booking_shell.product` of `tasmail/erpnext-infra` checks). The quote's rate is ERPNext's `get_item_details` for a cart Quotation (the cart's currency rates: the list's currency to the company's, so a price list in another currency is quoted as the cart line), the
 function that prices the cart line, so pricing rules apply to both alike. The cart is the Webshop Quotation (`order_type` "Shopping
 Cart", which `orders.py` leaves to `shop.py`); its rental line holds the period as an "Order line" Booking ("Pending confirmation",
 `hold_minutes_unpaid`); "Send rental request" always submits it (also with `save_quotations_as_draft`), the holds then wait for
 `owner_decision_hours` (0: no deadline) and the "request received" (per rental line) and owner mails (opening the Quotation) go out; the
 Sales Order submit of `orders.py` confirms; "Set as Lost" or the customer's cancel from the mail's manage link releases. The customer may
-not move a request's Booking, and may not cancel or move one that a Sales Order took (contact the business). After the decision deadline
+not move a request's Booking, and may not cancel or move one that a Sales Order took (contact the business); the manage page offers the cancel and reschedule buttons and the cancel/reschedule sentence only when the server would allow them (one rule, `booking_core.logic.order_keeps_booking` and the cutoff) and otherwise tells a confirmed booking's holder to contact the business. After the decision deadline
 the customer is told the request expired, but `/quotations/<name>` shows it open until ERPNext's job marks it Expired after `valid_till`.
 
 The picker is a date-time component (FB-4), not native fields: each end of the period is a date button that opens a month calendar
@@ -106,8 +106,8 @@ Price tiers (FB-5, owner decision of 05.12: hour, day, week, month; prices witho
   currency precision), so quantity x rate is the tier total. Taxes are ERPNext's, on the net amounts. A line that is not
   list-priced (a rate typed by hand, or taken over from a quotation line, so a Sales Order made from an approved request keeps
   the quoted price), a document in another currency than its price list, an Item without tier prices and a period the tiers do
-  not make cheaper are left to ERPNext, exactly as before. The Booking snapshot (`rates.price`) stores the same effective rate,
-  so the notice to the owner shows the same total. Maximum deviation of the line from the tier total: hours x half of the last
+  not make cheaper are left to ERPNext, exactly as before. The Booking snapshot (`rates.price`) stores the same effective rate; it
+  does not apply Pricing Rules, so the mails take the amount of the order line instead (below). Maximum deviation of the line from the tier total: hours x half of the last
   decimal of the rate, e.g. 0.84 for a week and 3.6 for a month at 2 decimals; whole-unit periods of the demo prices are off by a
   few cents; it is exact to the cent for every period up to 744 h with 6 decimals. The quote shows the amount the line will hold,
   so quote, cart, order and notice always agree.
@@ -119,6 +119,21 @@ Price tiers (FB-5, owner decision of 05.12: hour, day, week, month; prices witho
   rule's, also not when ERPNext has turned a rate above the list rate into an amount margin: only a line that carries a rule
   counts. `tests/erpnext_fake.py` transcribes the order of work of Webshop and ERPNext the unit tests run against; the integration
   scenario `km` runs the same on a site (cart, request, Sales Order, Desk Quotation).
+- The amount (owner decision, prices without VAT, the shop's money format): the rental row of the cart page says the amount of the
+  line, when it is not zero, whatever "Show Price in Quotation" of Webshop says (`templates/includes/cart/cart_items.html`); the mails
+  "request received", "confirmation" and "declined" of a rental and the notice to the owner show it as the summary row "Total
+  (without VAT)" (`content.AMOUNT_KINDS`, `send._amount_text`): the amount of the submitted Sales Order line of the Booking once
+  there is one (a draft one may still be edited, a cancelled one is no order), else of its Quotation line (so it is the quote's, the
+  cart's, the Quotation's and the Sales Order's number, rules and tiers included), else the stored snapshot of a Booking without an
+  order. The cart row and the mails read `net_amount`, not `amount`: when a tax row is included in the print rate `amount` is the gross line, while
+  `net_amount` is the line without that tax; without such a row they are equal. `net_amount` also holds the share of a document
+  discount that ERPNext distributes into the lines (discount on the net total); the quote and the snapshot know no document
+  discount, so with one the mails and the cart row show the discounted number, as the Quotation and the Sales Order do. Mails of
+  appointments are unchanged.
+- The confirmation mail after an approval has no plain token at hand (only its hash is stored), so it issues a new one for its manage
+  link (`send._booker_token`); the hash replaces the stored one only after the mail is queued, so a send that queues nothing leaves
+  the old link alive. The old link, that of the cancel button of the "request received" mail, stops working at the approval: the
+  confirmation carries the new one. Reminders keep the id-only link on purpose.
 - The quote (`shop.quote`, the existing endpoint) writes `Billed: 1 week + 2 days + 3 h = total` when the tiers make the period
   cheaper (units spelled in English, short in uk and ru), else the old `N h at R per hour` line; the picker script shows lines as
   text and is unchanged.

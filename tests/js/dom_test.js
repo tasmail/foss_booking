@@ -72,6 +72,7 @@ function endsOf(month, start) {
 
 async function main() {
 	var log = [];
+	var held = []; /* the quote requests the "late" scenario keeps waiting: {resolve, reject} */
 	/* the failures the server can answer with, as Frappe sends them: the reply of the function in "message" */
 	var failure = { down: [500, { ok: false }], limited: [429, { ok: false, code: "rate_limited" }], missing: [404, { ok: false, code: "not_found" }] }[scenario];
 	var query = scenario === "restore" ? "?start_date=2026-12-07&start_time=10:00&end_date=2026-12-09&end_time=10:00" : "";
@@ -109,6 +110,11 @@ async function main() {
 				reply.starts = startsOf(month);
 			}
 			return answer(200, reply);
+		}
+		if (scenario === "late" && at.pathname.endsWith("shop.quote")) {
+			return new Promise(function (resolve, reject) {
+				held.push({ resolve: resolve, reject: reject });
+			});
 		}
 		return answer(200, { lines: ["Rental time: 1 d", "Billed: 24 h at $10 = $240"], free: true });
 	};
@@ -283,6 +289,57 @@ async function main() {
 		await settle();
 		document.body.dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true }));
 		assert.ok(start.pop.hidden);
+	} else if (scenario === "late") {
+		var quoteBox = root.querySelector("[data-fb-quote]");
+		var errorBox = root.querySelector("[data-fb-error]");
+		var reply = {
+			ok: true,
+			status: 200,
+			json: function () {
+				return Promise.resolve({ message: { lines: ["Rental time: 1 d"], free: true } });
+			},
+		};
+		start.button.click();
+		await settle();
+		day(start.pop, "2026-12-07").click();
+		await settle();
+		end.button.click();
+		await settle();
+		day(end.pop, "2026-12-09").click();
+		await settle();
+		await sleep(400);
+		assert.strictEqual(held.length, 1, "the quote of the complete period is asked and waits");
+		/* the period is made incomplete (a later start clears the end) while that answer is on its way */
+		start.button.click();
+		await settle();
+		day(start.pop, "2026-12-09").click();
+		await settle();
+		await sleep(400);
+		assert.strictEqual(field("end_date"), "");
+		held[0].resolve(reply);
+		await settle();
+		assert.strictEqual(quoteBox.textContent, "", "the late answer of the earlier period is not shown");
+		/* a request that fails (network) is told, not left silent */
+		end.button.click();
+		await settle();
+		day(end.pop, "2026-12-11").click();
+		await settle();
+		await sleep(400);
+		assert.strictEqual(held.length, 2);
+		held[1].reject(new Error("network"));
+		await settle();
+		assert.strictEqual(errorBox.textContent, root.getAttribute("data-fb-failed"));
+		assert.ok(!errorBox.hidden && quoteBox.textContent === "");
+		/* and the next period is quoted again */
+		end.select.value = end.select.options[2].value;
+		end.select.dispatchEvent(new window.Event("change", { bubbles: true }));
+		await settle();
+		await sleep(400);
+		assert.strictEqual(held.length, 3);
+		held[2].resolve(reply);
+		await settle();
+		assert.strictEqual(quoteBox.querySelectorAll("p").length, 1);
+		assert.ok(errorBox.hidden);
 	} else if (scenario === "language") {
 		var uk = root.getAttribute("data-lang") === "uk";
 		start.button.click();

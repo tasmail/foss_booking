@@ -43,6 +43,7 @@ def test_the_pure_helpers_of_the_script():
 		("main", "en", "Europe/Kyiv"),
 		("zone", "en", "UTC"),
 		("restore", "en", "Europe/Kyiv"),
+		("late", "en", "Europe/Kyiv"),
 		("gone", "en", "Europe/Kyiv"),
 		("down", "en", "Europe/Kyiv"),
 		("limited", "en", "Europe/Kyiv"),
@@ -55,3 +56,8 @@ def test_the_component_in_a_dom(tmp_path, scenario, language, zone):
 	page = tmp_path / "picker.html"
 	page.write_text(picker(language), encoding="utf-8")
 	run("dom_test.js", str(page), scenario, zone=zone)
+
+
+@needs_node
+def test_the_datetime_description_is_translated_before_the_zone_is_added():
+	run("datetime_test.js")

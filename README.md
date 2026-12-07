@@ -55,7 +55,8 @@ A rental has no page on the booking site: it is not in the list or the embed, an
 5. The owner approves with "Create > Sales Order" (and submits it) or declines with "Set as Lost". The customer can cancel
    a waiting request from the link of the "request received" mail. Mails: request received, the confirmation with a
    calendar file for the whole interval, a decline, an expiry notice, a reminder before the start, and a notice to the
-   owner with the hours and the total (it opens the Quotation).
+   owner with the hours (it opens the Quotation). The request, the confirmation, the decline and the notice show the total
+   without VAT.
 6. A request waits for the owner at most `Hours to decide on a rental request` (48 by default, 0 = no deadline): the
    machine is then released, the customer is told the request expired, and approving it is refused. A soft limit in
    Booking Settings caps, per product, the requests and holds that are still open (the holds of carts too; an expired
@@ -96,7 +97,8 @@ divided by the hours, rounded half up to the decimals of the `rate` field (2 unl
 precision). The line amount (hours x that rate) can therefore differ from the exact tier total by at most hours x half
 of the last decimal. Example with prices of 10 per hour, 80 per day, 400 per week and 1200 per month: 219 hours is
 billed as 1 week + 2 days + 3 h = 590; the effective rate is 590 / 219 = 2.69 and the line is 219 x 2.69 = 589.11. The
-quote, the cart, the order and the owner's notice all show the amount of the line. A Pricing Rule on a rental line applies
+quote, the cart row, the order and the mails (the request, the confirmation, the decline and the owner's notice) all
+show the amount of the line, without VAT. A Pricing Rule on a rental line applies
 to the tier price. A line whose rate was typed by hand, or came from a quotation line, is left as it is.
 
 ### Orders entered by staff

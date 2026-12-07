@@ -4,6 +4,8 @@ Quotation's hold. No Frappe import; `orders.py` applies them."""
 
 from datetime import datetime, time, timedelta
 
+from foss_booking.notify.wording import format_when
+
 MSG_PERIOD_REQUIRED = "Row {row}: enter the rental period, on the document or on the line."
 MSG_CART_PERIOD = "Row {row}: {item} is rented for a period: choose the period on the product page."
 MSG_RESOURCE_BUSY = "Row {row}: {resource} is not available from {start} to {end}."
@@ -11,6 +13,12 @@ MSG_NO_FREE_UNIT = "Row {row}: no unit of {item} is available from {start} to {e
 MSG_CANCEL_AND_AMEND = (
 	"Row {row}: a rental or booking line cannot be changed on a submitted document. Cancel and amend it."
 )
+
+
+def shown(instant, zone_name, language):
+	"""An aware instant as the mails and pages show it (`Monday, 2 August 2027, 09:00 (Kyiv, UTC+3)`): in the zone
+	of the business, no seconds, in the language of the reader (English for a language the app has no words for)."""
+	return format_when(instant, zone_name, "UTC", (language or "en").split("-")[0])
 
 
 def line_period(header_start, header_end, line_start, line_end):

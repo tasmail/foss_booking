@@ -30,6 +30,7 @@
 	{{ notice(page) }}
 	{{ summary(view, page) }}
 	{% if view.policy and (view.can_cancel or view.can_move) %}<p class="fb-note">{{ view.policy }}</p>{% endif %}
+	{% if view.contact %}<p class="fb-note">{{ _("Please contact the business to change or cancel this booking.") }}</p>{% endif %}
 	{% if action == "cancel" %}
 	<section class="fb-confirm" aria-labelledby="fb-cancel-h">
 		<h2 id="fb-cancel-h">{{ _("Cancel this booking?") }}</h2>

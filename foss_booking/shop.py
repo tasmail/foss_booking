@@ -312,12 +312,25 @@ def _shop_price(item_code, hours):
 	shop = frappe.get_cached_doc("Webshop Settings")
 	if not _shop_shows_price(shop):
 		return None
+	from erpnext.setup.utils import get_exchange_rate
 	from erpnext.stock.get_item_details import get_item_details
 
 	cart = _webshop_cart()
 	guest = frappe.session.user == "Guest"
 	price_list, currency, party = _visitor_prices(shop)
 	if not currency:
+		return None
+	# the cart is made in the currency of the price list: its currency rate and its price list rate are both the
+	# list currency to the company currency (`Quotation.set_price_list_currency`), so the list rate is not converted;
+	# a fixed 1 would make ERPNext look the rate up for the currency alone and divide the list rate by it
+	company_currency = frappe.get_cached_value("Company", shop.company, "default_currency")
+	with _as_system(cart):
+		exchange = (
+			1
+			if currency == company_currency
+			else get_exchange_rate(currency, company_currency, nowdate(), "for_selling")
+		)
+	if not exchange:
 		return None
 	args = {
 		"item_code": item_code,
@@ -328,8 +341,8 @@ def _shop_price(item_code, hours):
 		"selling_price_list": price_list,
 		"price_list_currency": currency,
 		"currency": currency,
-		"conversion_rate": 1,
-		"plc_conversion_rate": 1,
+		"conversion_rate": exchange,
+		"plc_conversion_rate": exchange,
 		"transaction_date": nowdate(),
 		"customer": party.name if party and party.doctype == "Customer" else None,
 		"customer_group": shop.default_customer_group if guest else None,

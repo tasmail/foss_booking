@@ -3,7 +3,7 @@ hooks and the hold in the caller's transaction; the database side is the integra
 
 import csv
 import json
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import strings
 
@@ -140,6 +140,16 @@ def test_the_hooks_of_quotation_and_sales_order():
 	)
 
 
+def test_the_desk_translates_the_description_of_every_datetime_field():
+	"""Frappe appends the time zone to a Datetime description before it translates it, so no row matched (the rental
+	period of a Sales Order showed English text on a Ukrainian Desk): the Desk loads a patch for the control."""
+	assert '"/assets/foss_booking/js/datetime_description.js"' in read("hooks.py")
+	assert (strings.PACKAGE / "public" / "js" / "datetime_description.js").is_file()
+	assert "Applies to every rental line that has no period of its own." in {
+		f.get("description") for f in install.order_fields()["Sales Order"]
+	}
+
+
 def test_quantity_and_delivery_date_are_set_before_the_controller_validates():
 	source = read("orders.py")
 	body = source[source.index("def before_validate") : source.index("def _linked")]
@@ -179,6 +189,28 @@ def test_no_own_sales_order_is_made_any_more():
 	core = read("booking_core/service.py")
 	approve = core[core.index("def approve_booking") : core.index("# --- cancel, mark, reschedule")]
 	assert "order.finalize" not in approve and "booking_core import cells, erp, logic\n" in core
+
+
+def test_the_period_in_a_refusal_is_the_one_date_format_of_the_texts_without_seconds():
+	"""The refusal printed `02-08-2027 09:00:00` (the user's Datetime format, seconds, no zone): it now reads like a
+	mail, in the business zone and the language of the user."""
+	start = datetime(2027, 8, 2, 6, 0, tzinfo=timezone.utc)  # 09:00 in Kyiv (UTC+3 in summer)
+	assert orders_logic.shown(start, "Europe/Kyiv", "en") == "Monday, 2 August 2027, 09:00 (Kyiv, UTC+3)"
+	assert orders_logic.shown(start, "Europe/Kyiv", "uk") == "понеділок, 2 серпня 2027, 09:00 (Київ, UTC+3)"
+	assert (
+		orders_logic.shown(start, "Europe/Kyiv", "ru") == "понедельник, 2 августа 2027, 09:00 (Киев, UTC+3)"
+	)
+	assert orders_logic.shown(start, "UTC", "en-GB") == "Monday, 2 August 2027, 06:00 (UTC)"
+	assert orders_logic.shown(start, "Europe/Kyiv", "de") == orders_logic.shown(start, "Europe/Kyiv", "en")
+	assert orders_logic.shown(start, "Europe/Kyiv", None) == orders_logic.shown(start, "Europe/Kyiv", "en")
+	assert ":00:00" not in orders_logic.shown(start, "Europe/Kyiv", "en")
+
+
+def test_the_refusals_use_that_format_with_the_business_zone_and_the_user_language():
+	code = read("orders.py")
+	body = code[code.index("def _shown") : code.index("def _period")]
+	assert "rules.shown(instant, zone, frappe.local.lang)" in body and "business_time_zone" in body
+	assert "format_datetime" not in code
 
 
 def test_every_new_text_is_translated():

@@ -186,7 +186,7 @@ def _service_context(event, lang, embed, params, values=None, error="", errors=N
 			"team": ", ".join(x["title"] for x in resources)
 			if event.assignment != "Customer chooses"
 			else "",
-			"zones": service.zone_choices(zone_name, service.settings().business_time_zone, full),
+			"zones": service.zone_choices(zone_name, service.settings().business_time_zone, full, lang=lang),
 			"zones_all": full,
 			"zones_href": "?"
 			+ urlencode({**{k: v for k, v in query.items() if v}, "tz": zone_name, "zones": "all"}),

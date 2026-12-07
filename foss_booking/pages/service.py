@@ -292,13 +292,14 @@ def consent(lang):
 	}
 
 
-def zone_choices(zone, business, full=False, instant=None):
-	"""The zones of the select: the common ones, the visitor's and the business zone; every zone with `full`."""
+def zone_choices(zone, business, full=False, instant=None, lang="en"):
+	"""The zones of the select: the common ones, the visitor's and the business zone; every zone with `full`. The
+	labels are in the language of the page."""
 	import zoneinfo
 
 	known = zoneinfo.available_timezones()
 	names = known if full else (set(logic.COMMON_ZONES) | {zone, business}) & known
-	return logic.zone_options(names, instant or datetime.now(UTC), zone)
+	return logic.zone_options(names, instant or datetime.now(UTC), zone, lang)
 
 
 # --- slots ----------------------------------------------------------------------------------------------------------
@@ -459,7 +460,7 @@ def picker(event, resource, month, day, zone_name, lang, query=None, form="fb-bo
 			else None
 		),
 		"zone": zone_name,
-		"zone_label": wording.zone_label(zone, now),
+		"zone_label": wording.zone_label(zone, now, lang),
 		"zone_after": "" if same_zone else wording.zone_place(zone, now, lang, after=True),
 		"business_zone_name": "" if same_zone else wording.zone_place(load_zone(business), now, lang),
 	}
@@ -590,13 +591,20 @@ def booking_view(doc, lang, token=None):
 	waiting = booking_logic.awaits_owner(status, doc.hold_expires_at, doc.owner_pending_since)
 	hold = pending and not waiting
 	closed_for_changes = booking_logic.too_late_to_change
-	can_cancel = status in (*REQUESTABLE, booking_logic.NEEDS_ATTENTION) and not (
-		status == booking_logic.CONFIRMED
-		and closed_for_changes(get_datetime(doc.start_utc), now, event.cancel_cutoff_hours)
+	# what the server lets this booker do (`core.cancel_booking`, `core.reschedule_booking`): the cutoff, and the order
+	# that took the booking (a Sales Order of an approved shop request)
+	can_cancel = (
+		status in (*REQUESTABLE, booking_logic.NEEDS_ATTENTION)
+		and not booking_logic.order_keeps_booking(doc.get("sales_order"), doc.get("quotation"), False)
+		and not (
+			status == booking_logic.CONFIRMED
+			and closed_for_changes(get_datetime(doc.start_utc), now, event.cancel_cutoff_hours)
+		)
 	)
 	can_move = (
 		event.booking_mode != "Rental"
 		and status in (*REQUESTABLE, booking_logic.NEEDS_ATTENTION)
+		and not booking_logic.order_keeps_booking(doc.get("sales_order"), doc.get("quotation"), True)
 		and not (
 			status == booking_logic.CONFIRMED
 			and closed_for_changes(get_datetime(doc.start_utc), now, event.reschedule_cutoff_hours)
@@ -642,7 +650,13 @@ def booking_view(doc, lang, token=None):
 		"can_calendar": bool(doc.status == booking_logic.CONFIRMED and send._organizer(s)[1]),
 		"cancel_hours": event.cancel_cutoff_hours,
 		"move_hours": event.reschedule_cutoff_hours,
-		"policy": wording.policy_line(lang, event.cancel_cutoff_hours, event.reschedule_cutoff_hours) or "",
+		# the line is for an appointment that can still be changed (a rental has none, like its mails)
+		"policy": ""
+		if event.booking_mode == "Rental"
+		else wording.policy_line(lang, event.cancel_cutoff_hours, event.reschedule_cutoff_hours) or "",
+		# a confirmed booking that cannot be changed here: the page says what to do instead
+		"contact": status in (booking_logic.CONFIRMED, booking_logic.NEEDS_ATTENTION)
+		and not (can_cancel or can_move),
 	}
 
 

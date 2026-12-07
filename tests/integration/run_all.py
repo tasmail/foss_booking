@@ -19,6 +19,7 @@ fixtures are named `ZZ ...` and removed at the end. Exit code 1 when a check fai
 import inspect
 import multiprocessing
 import os
+import re
 import sys
 import time
 from datetime import datetime, timedelta
@@ -1946,11 +1947,12 @@ def scenario_q():
 		and "STATUS:CONFIRMED" in per[book_addr][0]["ics_text"],
 		[(m["to"], m["ics"].sequence) for m in everything],
 	)
+	token = re.search(rf"/book/manage#id={wait['public_id']}&t=([\w-]+)", bk[0]["plain"]) if bk else None
 	R.check(
-		"q approved: the booker is told; no token is known, the link holds only the id",
+		"q approved: the booker is told; the manage link carries a NEW token that opens the booking",
 		len(bk) == 1
-		and f"/book/manage#id={wait['public_id']}" in bk[0]["plain"]
-		and "&t=" not in bk[0]["text"],
+		and bool(token)
+		and service.find_by_token(wait["public_id"], token.group(1)) == wait["name"],
 		bk[0]["plain"][:300] if bk else mails,
 	)
 	# a staff-created booking: Confirmed at once, the booker gets the confirmation with a manage link
