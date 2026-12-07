@@ -1,6 +1,7 @@
 {#- Online Booking (order.py): the page of Webshop (or of ERPNext without Webshop) and, when online payment is configured,
     the form that pays the order. The page markup of Webshop and ERPNext is not copied, the base is named by
-    `order_base_template`; the form is ERPNext's own POST (its five inputs are fixed by `make_payment_request`).
+    `order_base_template`; the form is ERPNext's own POST (its five inputs are fixed by `make_payment_request`); `public/js/order_pay.js` checks the
+    page again before the POST and shows a short notice when the order can no longer be paid from it.
     Without the form the output is the base page byte for byte only when Webshop's checkout is off or Webshop is not
     installed (order.py: with the checkout on the base page loses its dead GET link and its loyalty-points panel).
     When the route belongs to Webshop (installed after this app) its controller sets no `order_base_template`: the page of Webshop is the base. -#}
@@ -8,14 +9,16 @@
 
 {% block page_content -%}
 {% if pay_form -%}
-<form class="text-right mb-3" action="/api/method/erpnext.accounts.doctype.payment_request.payment_request.make_payment_request" method="post" data-fb-pay>
+<form class="text-right mb-3" action="/api/method/erpnext.accounts.doctype.payment_request.payment_request.make_payment_request" method="post" data-fb-pay data-fb-gone="{{ _('This order is already paid or can no longer be paid online. Please reload the page.') | e }}" data-fb-refused="{{ _('This order cannot be paid from this page. Please sign in again or contact us.') | e }}">
 	<input type="hidden" name="csrf_token" value="{{ csrf_token | e }}">
 	<input type="hidden" name="dn" value="{{ doc.name | e }}">
 	<input type="hidden" name="dt" value="{{ doc.doctype | e }}">
 	<input type="hidden" name="submit_doc" value="1">
 	<input type="hidden" name="order_type" value="Shopping Cart">
 	<button type="submit" class="btn btn-primary btn-sm" id="pay-for-order">{{ _("Pay", None, "Amount") }} {{ pay_amount | e }}</button>
+	<p class="alert alert-warning text-left mt-2 mb-0" role="alert" data-fb-notice hidden></p>
 </form>
+<script src="{{ pay_script | e }}" defer></script>
 {% endif -%}
 {{ super() }}
 {%- endblock %}

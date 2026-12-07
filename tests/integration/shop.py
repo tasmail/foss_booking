@@ -2104,7 +2104,8 @@ def scenario_kn():
 		and form.get("order_type") == "Shopping Cart"
 		and bool(form.get("csrf_token"))
 		and f'action="/api/method/{PAY_METHOD}" method="post"' in page.text
-		and f"{PAY_METHOD}?" not in page.text,
+		and f"{PAY_METHOD}?" not in page.text
+		and bool(re.search(r'src="/assets/foss_booking/js/order_pay\.js\?v=[0-9a-f]{10}"', page.text)),
 		(page.status, form),
 	)
 	quotation_page = _order_page(first, "quotations", request1.name)

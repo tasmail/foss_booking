@@ -39,9 +39,12 @@ def _offer_payment(context):
 			from frappe.sessions import get_csrf_token
 			from frappe.utils import fmt_money
 
+			from foss_booking.pages.render import asset_url
+
 			context.pay_form = True
 			context.pay_amount = fmt_money(amount, currency=context.doc.currency)
 			context.csrf_token = get_csrf_token()
+			context.pay_script = asset_url("js/order_pay.js")  # versioned, as the booking pages' scripts
 	except Exception:  # noqa: BLE001 - the order page must stay: no Pay is the plain page
 		frappe.log_error(
 			title="Booking: the Pay button of the order page failed", message=frappe.get_traceback()
