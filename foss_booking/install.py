@@ -283,7 +283,8 @@ def check_cart_templates():
 	if "webshop" not in frappe.get_installed_apps():
 		return
 	from frappe.utils.jinja import get_jenv
-	from frappe.website.page_renderers.template_page import TemplatePage
+
+	from foss_booking.payment import order_page_app
 
 	frappe.local.jloader = (
 		None  # a loader cached earlier in this process may not know this app yet (install-app)
@@ -298,7 +299,7 @@ def check_cart_templates():
 			)
 			break
 	# the route of a page follows the installation order alone: `template_apps` changes the template, not the route
-	winner = getattr(TemplatePage("order"), "app", None)
+	winner = order_page_app()
 	if winner != "foss_booking":
 		frappe.log_error(
 			title="Booking: the order page of another app wins over the payment page",

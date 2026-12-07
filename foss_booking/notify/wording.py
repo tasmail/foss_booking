@@ -27,7 +27,6 @@ STRINGS = {
 			"duration": "Тривалість",
 			"place": "Місце проведення",
 			"number": "Номер запису",
-			"pay": "Оплата",
 			"pay_link": "Сплатити онлайн",
 			"from": "Від",
 			"until": "До",
@@ -82,7 +81,6 @@ STRINGS = {
 			"duration": "Длительность",
 			"place": "Место проведения",
 			"number": "Номер записи",
-			"pay": "Оплата",
 			"pay_link": "Оплатить онлайн",
 			"from": "С",
 			"until": "До",
@@ -137,7 +135,6 @@ STRINGS = {
 			"duration": "Duration",
 			"place": "Place",
 			"number": "Booking number",
-			"pay": "Payment",
 			"pay_link": "Pay online",
 			"from": "From",
 			"until": "Until",
@@ -336,8 +333,9 @@ def summary_rows(
 	"""The rows `(label, value, href)` of the booking summary of a mail, in the language: the service, the resources
 	(a rental's unit is a machine), the time in the booker's zone (and in the business zone when the wall time
 	differs), the length, the place (a link only for an https video room), for the owner of a rental the billed hours,
-	the total and the decision deadline, the booking number and, when the order can be paid online, a link to its page
-	(`pay_link`; the row names no amount: the mail's total is without VAT, the page's sum to pay is with it). `start`, `end`, `decide_by` are aware."""
+	the total and the decision deadline, the booking number and, when the order can be paid online, a row "Pay online"
+	with the address of its page (`pay_link`; no amount: the mail's total is without VAT, the page's sum to pay is with
+	it). `start`, `end`, `decide_by` are aware."""
 	label = words(language)["label"]
 	rows = []
 	if service:
@@ -369,6 +367,8 @@ def summary_rows(
 		)
 	if number:
 		rows.append((label["number"], number, ""))
-	if pay_link:
-		rows.append((label["pay"], label["pay_link"], pay_link))  # no amount: the page shows the sum to pay
+	if (
+		pay_link
+	):  # the address is the value: the text part of a mail keeps the words of a link, not its address
+		rows.append((label["pay_link"], pay_link, pay_link))  # no amount: the page shows the sum to pay
 	return rows

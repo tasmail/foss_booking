@@ -13,7 +13,8 @@ Payment is "configured" on a site only when ALL of these hold; otherwise the sho
 
 The order page (`templates/pages/order.py`) adds ERPNext's own `get_payment_details` (website permission, amount > 0);
 the approval mail (`order_link`) adds ERPNext's `get_amount` (amount > 0), the one rule the page takes from
-`get_payment_details`. Needs a site: covered by `tests/integration/shop.py` (`kn`).
+`get_payment_details`, and that the page `order` of this app is the one the site serves (it is not when Webshop was
+installed after this app: its page has no working Pay). Needs a site: covered by `tests/integration/shop.py` (`kn`).
 """
 
 from urllib.parse import quote
@@ -64,6 +65,22 @@ def order_payable(doc):
 	return bool(state and configured(doc.company))
 
 
+def order_page_app():
+	"""The app whose page `order` the site serves: the route follows the installation order alone (the app installed
+	last wins), `template_apps` changes templates, not routes."""
+	from frappe.website.page_renderers.template_page import TemplatePage
+
+	return getattr(TemplatePage("order"), "app", None)
+
+
+def order_page_wins():
+	"""Whether the page `order` of this app is the one the site serves. Kept for the request: the lookup walks the
+	files of every app."""
+	if getattr(frappe.local, "fb_order_page_wins", None) is None:
+		frappe.local.fb_order_page_wins = order_page_app() == "foss_booking"
+	return frappe.local.fb_order_page_wins
+
+
 def order_link(name):
 	"""The portal address of the Sales Order `name` where the customer pays, when it can be paid online now, else ''."""
 	if not name:
@@ -74,6 +91,8 @@ def order_link(name):
 		doc = frappe.get_doc("Sales Order", name)
 		if not order_payable(doc) or get_amount(doc) <= 0:  # the page offers no Pay without an amount either
 			return ""
+		if not order_page_wins():  # the page of Webshop has a dead Pay: no link to it
+			return ""
 	except Exception:  # noqa: BLE001 - the confirmation mail must go out without the link
 		frappe.log_error(title="Booking: the payment link of the mail failed", message=frappe.get_traceback())
 		return ""
@@ -83,6 +102,7 @@ def order_link(name):
 def payer_email(doc, method=None):
 	"""`before_insert` of a Payment Request: the portal payment of ERPNext drops the address of the payer and takes the
 	owner of the order (the staff user who made it), and that address goes to the gateway as the payer. The customer
-	who presses Pay is the session user."""
+	who presses Pay is the session user. ERPNext 15.126 and later set the flag; before that there is no portal branch and
+	nothing happens here."""
 	if doc.flags.portal_payment:
 		doc.email_to = frappe.session.user

@@ -23,10 +23,13 @@ kn the online payment of an approved order (K3, variant B): with payment not con
 	mail has no order link; configured (the offline WayForPay test app as the gateway, `wayforpay_app`, a test-only
 	dependency that is never bundled with this MIT app), the customer's own Sales Order page has a Pay form whose POST is a
 	302 to the gateway page with one Payment Request for the outstanding amount, the payer's address is the customer's,
-	another customer, a Quotation and a POST without the CSRF token are refused, a repeated press replaces the unpaid request
-	and an unpaid Payment Request blocks cancelling the order until it is cancelled; a simulated payment books a Payment
-	Entry and the automatic Sales Invoice (booked for nobody when the payer is a Guest or Webshop is disabled), the page then
-	offers no Pay; a Sales Invoice is paid the same way.
+	another customer, a Quotation and a POST without the CSRF token are refused, a repeated press cancels the unpaid request
+	and makes a new one, and an unpaid Payment Request blocks cancelling the order until it is cancelled; a simulated payment
+	books a Payment Entry (found through the automatic Sales Invoice) and that invoice (booked for nobody when the payer is
+	a Guest or Webshop is disabled), the page then offers no Pay; a Sales Invoice is paid the same way. The press, the
+	refusals and the payment need ERPNext 15.126 or later (the portal payment path of `make_payment_request`: a customer
+	holds the role Customer and no right on Payment Request, nothing else is granted); on an older ERPNext that half is
+	reported as NOT RUN in the summary.
 Everything is named `ZZ ...`, the settings are put back and the data removed at the end. Needs ERPNext and Webshop.
 """
 
@@ -72,6 +75,7 @@ SHOP_SETTINGS = (
 	"enable_checkout",
 	"save_quotations_as_draft",
 	"payment_gateway_account",
+	"payment_success_url",
 )
 SAVED = {}
 DEFAULTS_KEY = "foss_booking_kn_default_gateway_accounts"  # the default gateway accounts `kn` switched off
@@ -1961,8 +1965,12 @@ def _simulate_payment(request_name, user="Administrator"):
 
 
 def _entries_of(order):
-	frappe.db.rollback()
-	parents = frappe.get_all("Payment Entry Reference", filters={"reference_name": order}, pluck="parent")
+	"""The submitted Payment Entries of the order. The entry of a shop-cart order ends up on the automatic Sales Invoice
+	(its references name the invoice, not the order), so both are searched."""
+	references = [order, *(row.name for row in _invoices_of(order))]
+	parents = frappe.get_all(
+		"Payment Entry Reference", filters={"reference_name": ["in", references]}, pluck="parent"
+	)
 	return frappe.get_all(
 		"Payment Entry",
 		filters={"name": ["in", parents or [""]], "docstatus": 1},
@@ -1978,6 +1986,14 @@ def _invoices_of(order):
 		filters={"name": ["in", parents or [""]], "docstatus": 1},
 		fields=["name", "grand_total", "outstanding_amount"],
 	)
+
+
+def _portal_payment_path():
+	"""Whether this ERPNext can take the payment of a portal customer: 15.126 and later have `get_portal_payment_args`
+	in `make_payment_request` (an older one needs the right to create a Payment Request, which a stock Customer lacks)."""
+	from erpnext.accounts.doctype.payment_request import payment_request
+
+	return hasattr(payment_request, "get_portal_payment_args")
 
 
 @guarded
@@ -2055,7 +2071,7 @@ def scenario_kn():
 	R.check("kn the offline gateway made its default Payment Gateway Account", bool(account), account)
 	if not account:
 		return
-	shop(enable_checkout=1, payment_gateway_account=account)
+	shop(enable_checkout=1, payment_gateway_account=account, payment_success_url="Orders")
 
 	page = _order_page(first, "orders", so1.name)
 	form = _pay_form(page.text)
@@ -2089,6 +2105,31 @@ def scenario_kn():
 		foreign.status,
 	)
 
+	# ---- an order approved while payment is configured: the mail links it ------------------------------------------
+	request2, so2 = _kn_order(USERS[0], 85)
+	booking2 = request2.items[0].booking
+	pay_html, pay_text = mail_text(USERS[0], booking2, "html"), mail_text(USERS[0], booking2)
+	R.check(
+		"kn configured: the approval mail has the link to the order page (and nothing technical)",
+		bool(re.search(rf'<a\b[^>]*\bhref="[^"]*/orders/{so2.name}"[^>]*>[^<]+</a>', pay_html)),
+		pay_html[:300],
+	)
+	R.check(
+		"kn ... and its text part has the address of the order page, so a client without HTML can pay",
+		bool(re.search(rf"https?://\S*/orders/{so2.name}\b", pay_text)),
+		pay_text[-400:],
+	)
+
+	# ---- the press, the refusals and the payment: the portal payment path of ERPNext 15.126 and later --------------
+	if not _portal_payment_path():
+		import erpnext
+
+		R.skip(
+			"kn the press, the refusals and the payment",
+			f"ERPNext < 15.126 has no portal payment path (this one is {erpnext.__version__})",
+		)
+		return
+
 	# refusals: no Payment Request may come of them
 	token = form["csrf_token"]
 	other_token = other[1]  # the token of the other customer's own session
@@ -2100,7 +2141,12 @@ def scenario_kn():
 		answer = call()
 		R.check(
 			f"kn the POST is refused for {label}: no redirect, no Payment Request",
-			answer.status >= 400 and not _requests(so1.name) and not _requests(request1.name),
+			answer.status >= 400
+			and (
+				label != "another customer" or answer.status == 403
+			)  # ERPNext's PermissionError, not a missing right
+			and not _requests(so1.name)
+			and not _requests(request1.name),
 			(answer.status, answer.text[:160]),
 		)
 
@@ -2136,15 +2182,23 @@ def scenario_kn():
 		gateway_page.status,
 	)
 
-	# the consequences of an unpaid press
+	# the consequences of an unpaid press: a second press cancels the unpaid request and makes a new one for the same amount
+	# (`make_payment_request` calls `cancel_old_payment_requests` for a Shopping Cart order with no request in an
+	# advanced stage); nothing was paid, so no Payment Entry
+	first_request = made[0].name if made else None
 	again = _press(first, "Sales Order", so1.name, token)
 	requests = _requests(so1.name)
+	current = [row for row in requests if row.docstatus == 1]
 	R.check(
-		"kn pressing Pay again replaces the unpaid request (the old one is cancelled, one stays submitted)",
+		"kn pressing Pay again cancels the unpaid request and makes a new one for the same amount",
 		again.status == 302
-		and sorted(row.docstatus for row in requests) == [1, 2]
+		and len(requests) == 2
+		and [row.name for row in requests if row.docstatus == 2] == [first_request]
+		and len(current) == 1
+		and current[0].name != first_request
+		and abs(current[0].grand_total - expected) < 0.005
 		and not _entries_of(so1.name),
-		(again.status, [(row.name, row.docstatus) for row in requests]),
+		(again.status, [(row.name, row.docstatus, row.grand_total) for row in requests]),
 	)
 	refused = refusal(lambda: frappe.get_doc("Sales Order", so1.name).cancel())
 	R.check(
@@ -2162,16 +2216,7 @@ def scenario_kn():
 		frappe.db.get_value("Sales Order", so1.name, "docstatus") == 2,
 	)
 
-	# ---- an order approved while payment is configured: the mail links it, the payment books it ----------------
-	request2, so2 = _kn_order(USERS[0], 85)
-	booking2 = request2.items[0].booking
-	R.check(
-		"kn configured: the approval mail names the order page (and nothing technical)",
-		bool(
-			re.search(rf'<a href="[^"]*/orders/{so2.name}">[^<]+</a>', mail_text(USERS[0], booking2, "html"))
-		),
-		mail_text(USERS[0], booking2, "html")[:300],
-	)
+	# ---- the payment of an order approved while payment is configured ---------------------------------------------
 	page2 = _order_page(first, "orders", so2.name)
 	press = _press(first, "Sales Order", so2.name, _pay_form(page2.text).get("csrf_token", ""))
 	pending = next((row for row in _requests(so2.name) if row.docstatus == 1), None)
@@ -2197,14 +2242,21 @@ def scenario_kn():
 	answer = _simulate_payment(pending.name)
 	entries, invoices = _entries_of(so2.name), _invoices_of(so2.name)
 	paid = frappe.get_doc("Sales Order", so2.name)
+	owed = round(float(paid.rounded_total or paid.grand_total), 2)
 	R.check(
-		"kn the simulated payment books a Payment Entry for the request and sends the payer to the order",
+		"kn the simulated payment books one Payment Entry (found through the automatic invoice) for the order amount, "
+		"and the Payment Request is Paid",
 		len(entries) == 1
 		and entries[0].reference_no == pending.name
-		and abs(entries[0].paid_amount - pending.grand_total) < 0.005
-		and str(answer or "").endswith(f"/orders/{so2.name}")
+		and abs(entries[0].paid_amount - owed) < 0.005
+		and abs(pending.grand_total - owed) < 0.005
 		and frappe.db.get_value("Payment Request", pending.name, "status") == "Paid",
-		(answer, entries),
+		(entries, owed, frappe.db.get_value("Payment Request", pending.name, "status")),
+	)
+	R.check(
+		"kn ... and the payer is sent where Webshop Settings say (Payment Success Url Orders: the list of orders)",
+		answer == "/orders",
+		answer,
 	)
 	R.check(
 		"kn ... and the automatic Sales Invoice of a cart order, paid by that entry; the booking stays Confirmed",

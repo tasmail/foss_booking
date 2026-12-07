@@ -26,7 +26,9 @@ def render_template(source, context):
 	return ENV.from_string(source).render(context)
 
 
-def sample_context(kind, language, *, rental=False, booker=None, token="preview", business="Acme Studio"):
+def sample_context(
+	kind, language, *, rental=False, booker=None, token="preview", business="Acme Studio", pay_link=""
+):
 	"""The context of `kind` for a booking tomorrow at 10:00 Kyiv time; the booker sits in London, the staff read the
 	business zone. The links carry a fixed word, never a real token."""
 	name, service, resource = SAMPLE.get(language, SAMPLE["en"])
@@ -67,6 +69,7 @@ def sample_context(kind, language, *, rental=False, booker=None, token="preview"
 			billed_hours=minutes // 60 if kind == "owner_rental_new" else 0,
 			total_text=TOTAL if rental and kind in content.AMOUNT_KINDS else "",
 			decide_by=start - timedelta(hours=12) if kind == "owner_rental_new" else None,
+			pay_link=pay_link,
 		)
 	)
 	return templates.context(

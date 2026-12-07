@@ -185,20 +185,28 @@ the head, so it also holds while Webshop's own page is drawn). After an approval
 - The payer: ERPNext's portal payment rebuilds the request from the order and drops the address of the payer, so the Payment Request
   would take the OWNER of the order (a staff user) as `email_to` and send it to the gateway as the payer. The `before_insert` hook of
   Payment Request (`payment.payer_email`, only when ERPNext flags it `portal_payment`) sets `email_to` to the customer who pressed Pay.
+  ERPNext 15.126 and later set that flag (the portal branch of `make_payment_request`, `get_portal_payment_args`); on 15.124 there is no
+  such branch (a customer needs the right to create a Payment Request, a stock Customer has none), the flag never exists and the hook
+  does nothing. The unit test keeps it; the integration check of the payer is part of the 15.126+ half of `kn`.
 - The mail: the confirmation mail of an approved shop rental gets one summary row, "Pay online" with the address of the order page
-  (`/orders/<name>`), only when the order can be paid online now (`payment.order_link`: the state rule of `order_payable` and
-  ERPNext's `get_amount` above zero); texts in uk, ru, en, no technical words. The row is "Payment" with the link text "Pay online"
-  ("Сплатити онлайн", "Оплатить онлайн"), never the raw address and NEVER an amount: the "Total (without VAT)" row of the mail is
+  (`/orders/<name>`), only when the order can be paid online now (`payment.order_link`: the state rule of `order_payable`, ERPNext's
+  `get_amount` above zero and `payment.order_page_wins`: the page `order` the site serves is ours, the same test as
+  `install.check_cart_templates`, looked up once per request; with Webshop's page the link would land on its dead GET Pay); texts in
+  uk, ru, en, no technical words. The row is the words "Pay online" ("Сплатити онлайн", "Оплатить онлайн") as its label and the
+  address as its value and link: Frappe's text part keeps the words of a link and drops its address, so a client that shows
+  only the text must find the address in the row itself (as the video-room row does). NEVER an amount: the "Total (without VAT)" row of the mail is
   the net amount of the request, while Pay charges ERPNext's `get_amount` (the rounded total less the advance, WITH VAT), so an amount in
-  the pay row would contradict it; the order page shows the sum to pay. The calendar file's text takes the label and the link text of the row (no address).
+  the pay row would contradict it; the order page shows the sum to pay. The calendar file's text takes the label and the value of the row.
   An Email Template that the owner edited keeps its text and still shows the row (it is a summary row, not a placeholder).
   `order_payable` is kept for the two things ERPNext's `get_payment_details` does not know (the Sales Order is not billed or Closed,
   and the site is configured); the page takes the permission and the amount from `get_payment_details`, the mail takes the amount
   from `get_amount`: nothing of ERPNext is repeated.
 - After payment (ERPNext's): the Payment Entry is made and submitted against the Sales Order (the advance) and, because the Sales Order of
   a shop request has `order_type` "Shopping Cart" (an integration check asserts it), ERPNext also makes and submits a Sales Invoice for
-  the whole order with the advance allocated (accepted, owner decision Q4); a Sales Order made on the Desk (`order_type` "Sales") gets the
-  Payment Entry only. The customer lands on `/orders/<name>`. The booking is confirmed at the Sales Order submit and payment changes
+  the whole order with the advance allocated (accepted, owner decision Q4), after which the entry references that invoice (look the
+  entry up through the invoice); a Sales Order made on the Desk (`order_type` "Sales") gets the Payment Entry only. The customer lands
+  where Webshop Settings "Payment Success Url" says: Orders (the default of a fresh Webshop) `/orders`, Invoices `/invoices`, My Account
+  `/me`; with the field empty `/orders/<name>`. The booking is confirmed at the Sales Order submit and payment changes
   nothing in it. Webshop's override of `on_payment_authorized` books NOTHING when the session user is a Guest or Webshop's shop is
   disabled. Which user runs it is gateway-specific. Read in the sources: Stripe (`finalize_request`), PayPal (`confirm_payment`,
   allow_guest) and Razorpay (`order_payment_success`, allow_guest) call it in the payer's own browser request (a payer who is not
@@ -212,7 +220,10 @@ the head, so it also holds while Webshop's own page is drawn). After an approval
   payment. A Booking cancelled on the Desk does not touch the documents.
 - Gateways, keys and the Webshop checkout switch are the owner's settings on a site and are not made by this app or its tests; the
   integration scenario `kn` uses the offline `wayforpay_app` as a test-only dependency (never bundled with this MIT app) and reports
-  its paid half as `NOT RUN` (a count of its own in the summary, neither a pass nor a failure) when it or a company currency it knows is missing. Webshop checkout may be switched on ONLY with a Payment Gateway Account of an enabled
+  its paid half as `NOT RUN` (a count of its own in the summary, neither a pass nor a failure) when it or a company currency it knows is missing.
+  The press, the refusals and the payment run only on ERPNext 15.126 or later (`get_portal_payment_args` exists; the scenario grants the
+  customers nothing beyond the role Customer, so the refusal of another customer is ERPNext's own); on an older one they print
+  `NOT RUN kn the press, the refusals and the payment: ERPNext < 15.126 has no portal payment path` and the summary counts it. Webshop checkout may be switched on ONLY with a Payment Gateway Account of an enabled
   gateway: the Webshop Settings form switches it off itself without one, a value forced by SQL makes Webshop's `get_party` fail and
   breaks every login, and `qa_verify` `kit.shop.checkout` FAILs it. That the default Payment Gateway Account equals the one chosen
   in Webshop Settings is a separate check for `qa_verify` of `tasmail/erpnext-infra`, not made here.

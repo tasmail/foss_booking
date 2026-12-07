@@ -16,6 +16,7 @@ from types import SimpleNamespace
 
 import jinja2
 import pytest
+from mail_sample import Mail, sample_mail
 from strings import PACKAGE
 
 from foss_booking import hooks, payment
@@ -80,6 +81,8 @@ class Site:
 		self.records = {("WayForPay Settings", "Test")}
 		self.permitted = True
 		self.doc = order()
+		self.page_winner = "foss_booking"  # the app whose page `order` the site serves
+		self.page_lookups = 0
 
 
 class Db:
@@ -171,7 +174,17 @@ def install_fakes(monkeypatch, frappe, site):
 	erpnext_page.get_context, erpnext_page.get_payment_details = erpnext_context, get_payment_details
 	webshop_page = types.ModuleType("webshop.templates.pages.order")
 	webshop_page.get_context = webshop_context
-	for module in (request, erpnext_page, webshop_page):
+
+	class TemplatePage:
+		def __init__(self, path):
+			assert path == "order"
+			site.page_lookups += 1
+			self.app = site.page_winner
+
+	routes = types.ModuleType("frappe.website.page_renderers.template_page")
+	routes.TemplatePage = TemplatePage
+	monkeypatch.setattr(frappe.local, "fb_order_page_wins", None, raising=False)  # the cache of a request
+	for module in (request, erpnext_page, webshop_page, routes):
 		monkeypatch.setitem(sys.modules, module.__name__, module)
 	return SimpleNamespace(erpnext=erpnext_page, webshop=webshop_page)
 
@@ -534,6 +547,27 @@ def test_the_link_is_left_out_of_an_order_that_cannot_be_paid(site, label, doc):
 	assert payment.order_link("SAL-ORD-1") == "" and site.frappe.logged == []
 
 
+@pytest.mark.parametrize("winner", ["webshop", "fossdoc_shop"])
+def test_the_link_is_left_out_when_the_order_page_of_another_app_wins_the_route(site, winner):
+	site.frappe.docs[("Sales Order", "SAL-ORD-1")] = site.doc
+	site.page_winner = winner  # Webshop installed after this app: its page has a dead GET Pay
+
+	assert payment.order_link("SAL-ORD-1") == "" and site.frappe.logged == []
+
+
+def test_the_route_is_looked_up_once_per_request_and_not_when_payment_is_not_configured(site):
+	site.frappe.docs[("Sales Order", "SAL-ORD-1")] = site.doc
+	site.webshop["enable_checkout"] = 0
+	payment.order_link("SAL-ORD-1")
+
+	assert site.page_lookups == 0
+	site.webshop["enable_checkout"] = 1
+	payment.order_link("SAL-ORD-1")
+	payment.order_link("SAL-ORD-1")
+
+	assert site.page_lookups == 1
+
+
 def test_a_failure_of_the_link_never_costs_the_mail(site):
 	assert payment.order_link("NO-SUCH-ORDER") == ""
 	assert [entry["title"] for entry in site.frappe.logged] == [
@@ -549,16 +583,23 @@ def test_the_summary_of_the_mail_has_the_pay_row_only_with_the_link(language):
 	label = wording.words(language)["label"]
 
 	assert with_link[:-1] == without
-	assert with_link[-1] == (
-		label["pay"],
-		label["pay_link"],
-		link,
-	)  # the link text is a word, not the address
-	assert (label["pay"], label["pay_link"]) == {
-		"uk": ("Оплата", "Сплатити онлайн"),
-		"ru": ("Оплата", "Оплатить онлайн"),
-		"en": ("Payment", "Pay online"),
-	}[language]
+	assert with_link[-1] == (label["pay_link"], link, link)  # the words as the label, the address as the link
+	assert (
+		label["pay_link"] == {"uk": "Сплатити онлайн", "ru": "Оплатить онлайн", "en": "Pay online"}[language]
+	)
+
+
+@pytest.mark.parametrize("language", ["uk", "ru", "en"])
+def test_the_text_part_of_the_approval_mail_has_the_address_to_pay(language):
+	"""Frappe's text part keeps the words of a link, not its address (`Mail.text` does the same): a client that shows
+	the text part alone must still find the address."""
+	link = "https://shop.example/orders/SAL-ORD-1"
+	paying = Mail(*sample_mail("confirmation", language, rental=True, pay_link=link))
+	label = wording.words(language)["label"]["pay_link"]
+
+	assert f"{label} {link}" in " ".join(paying.text.split())
+	assert paying.rows[label] == link
+	assert link not in Mail(*sample_mail("confirmation", language, rental=True)).text
 
 
 def rows_args():
@@ -601,7 +642,7 @@ def test_only_the_confirmation_mail_carries_the_pay_row(site, monkeypatch):
 	site.frappe.docs[("Sales Order", "SAL-ORD-1")] = site.doc
 	link = "https://shop.example/orders/SAL-ORD-1"
 
-	assert pay_rows(summary_of(site, monkeypatch, "confirmation")) == [("Payment", "Pay online", link)]
+	assert pay_rows(summary_of(site, monkeypatch, "confirmation")) == [("Pay online", link, link)]
 	for kind in ("reminder", "cancelled", "rescheduled", "owner_new", "owner_cancelled", "owner_update"):
 		assert pay_rows(summary_of(site, monkeypatch, kind)) == [], kind
 
@@ -619,11 +660,12 @@ def test_the_confirmation_has_no_pay_row_when_payment_is_not_configured_or_there
 
 
 def test_the_pay_row_names_no_amount():
-	row = wording.summary_rows("en", pay_link="https://shop.example/orders/SAL-ORD-1", **rows_args())[-1]
+	link = "https://shop.example/orders/SAL-ORD-1"
+	row = wording.summary_rows("en", pay_link=link, **rows_args())[-1]
 
-	assert row == ("Payment", "Pay online", "https://shop.example/orders/SAL-ORD-1")
+	assert row == ("Pay online", link, link)
 	assert not any(
-		char.isdigit() for char in row[0] + row[1]
+		char.isdigit() for char in row[0]
 	)  # the mail's total is without VAT, the page's sum with it
 
 
