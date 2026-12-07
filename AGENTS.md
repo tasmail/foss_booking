@@ -161,15 +161,22 @@ the head, so it also holds while Webshop's own page is drawn). After an approval
 
 - Not configured (the default): the flow is EXACTLY the plain request (Quotation, approval, Sales Order, the owner invoices or sends a
   standard Payment Request from the Desk): no "Pay", no error, no order link in the mail. Configured means ALL of
-  (`payment.configured`): Webshop installed with its shop (`enabled`) AND its checkout (`enable_checkout`) on; the Payments app
-  installed; ERPNext's `get_gateway_details({company})` finds a Payment Gateway Account (the DEFAULT one of the company, else any
-  default: it is the account the payment is really made through, NOT `Webshop Settings.payment_gateway_account`) and its Payment
-  Gateway has its settings record, found as the Payments app finds it (`get_payment_gateway_controller`): with a controller named,
-  the record `gateway_settings` / `gateway_controller` must exist; with none (Razorpay, PayPal, Paytm, Paymob: single records) the
-  DocType `<gateway> Settings` must exist (no call to a gateway). A gateway that has neither never shows a dead "Pay".
+  (`payment.configured`):
+  1. Webshop is installed with its shop (`enabled`) AND its checkout (`enable_checkout`) on;
+  2. the Payments app is installed;
+  3. the portal payment path of ERPNext exists (`payment.portal_payment_path`: `get_portal_payment_args` can be imported from
+     `payment_request`, ERPNext 15.126 and later; found by the function, never by a version string). Before it a customer needs the
+     right to create a Payment Request (ERPNext 15.125: `get_payment_details` asks `frappe.has_permission("Payment Request",
+     "create")` and `make_payment_request` has no portal branch), a stock Customer has none, so Pay cannot work and the site stays
+     the plain request, page and mail alike;
+  4. ERPNext's `get_gateway_details({company})` finds a Payment Gateway Account (the DEFAULT one of the company, else any default: it
+     is the account the payment is really made through, NOT `Webshop Settings.payment_gateway_account`) and its Payment Gateway has
+     its settings record, found as the Payments app finds it (`get_payment_gateway_controller`): with a controller named, the record
+     `gateway_settings` / `gateway_controller` must exist; with none (Razorpay, PayPal, Paytm, Paymob: single records) the DocType
+     `<gateway> Settings` must exist (no call to a gateway). A gateway that has neither never shows a dead "Pay".
 - The page (`templates/pages/order.py`, `.html`): it calls the page controller of Webshop (of ERPNext when Webshop is not installed),
   sets `enabled_checkout = False` (Webshop's "Pay" is a plain link, GET, to ERPNext's POST-only `make_payment_request`
-  (`@frappe.whitelist(methods=["POST"])`, 15.126 and later), which refuses it with "Not permitted": it never worked) and, only
+  (`@frappe.whitelist(methods=["POST"])`), which refuses it with "Not permitted": it never worked) and, only
   when `payment.order_payable(doc)` and ERPNext's `get_payment_details(doc)` (website permission, amount over zero) both say yes,
   sets `pay_form`, `pay_amount` and `csrf_token`; the template then draws ERPNext's own POST form (CSRF token, `dn`, `dt`,
   `submit_doc=1`, `order_type=Shopping Cart`) above Webshop's page. Without the form the output is the base page byte for byte ONLY
@@ -185,9 +192,9 @@ the head, so it also holds while Webshop's own page is drawn). After an approval
 - The payer: ERPNext's portal payment rebuilds the request from the order and drops the address of the payer, so the Payment Request
   would take the OWNER of the order (a staff user) as `email_to` and send it to the gateway as the payer. The `before_insert` hook of
   Payment Request (`payment.payer_email`, only when ERPNext flags it `portal_payment`) sets `email_to` to the customer who pressed Pay.
-  ERPNext 15.126 and later set that flag (the portal branch of `make_payment_request`, `get_portal_payment_args`); on 15.124 there is no
-  such branch (a customer needs the right to create a Payment Request, a stock Customer has none), the flag never exists and the hook
-  does nothing. The unit test keeps it; the integration check of the payer is part of the 15.126+ half of `kn`.
+  ERPNext 15.126 and later set that flag (the portal branch of `make_payment_request`, `get_portal_payment_args`); before that the
+  app offers no payment (`configured`), so the hook is never reached with a customer. The unit test keeps it; the integration
+  check of the payer is part of the 15.126+ half of `kn`.
 - The mail: the confirmation mail of an approved shop rental gets one summary row, "Pay online" with the address of the order page
   (`/orders/<name>`), only when the order can be paid online now (`payment.order_link`: the state rule of `order_payable`, ERPNext's
   `get_amount` above zero and `payment.order_page_wins`: the page `order` the site serves is ours, the same test as
@@ -198,13 +205,17 @@ the head, so it also holds while Webshop's own page is drawn). After an approval
   the net amount of the request, while Pay charges ERPNext's `get_amount` (the rounded total less the advance, WITH VAT), so an amount in
   the pay row would contradict it; the order page shows the sum to pay. The calendar file's text takes the label and the value of the row.
   An Email Template that the owner edited keeps its text and still shows the row (it is a summary row, not a placeholder).
-  `order_payable` is kept for the two things ERPNext's `get_payment_details` does not know (the Sales Order is not billed or Closed,
-  and the site is configured); the page takes the permission and the amount from `get_payment_details`, the mail takes the amount
-  from `get_amount`: nothing of ERPNext is repeated.
+  `order_payable` is the ONE rule of the page and of the mail: the state of the order (not billed or Closed), the site is configured
+  (including the portal path) and `get_amount` above zero; the mail link is `order_payable` plus the route test, the page is
+  `order_payable` plus ERPNext's `get_payment_details` for the customer's own session (the mail is made in the session of the staff
+  and has no customer to ask): the app copies no rule of ERPNext, it calls `get_amount` (twice on the page: in `order_payable` and in `get_payment_details`).
+  Known limit: the mail cannot ask whether the recipient may see the order, so for a recipient who may not see the order the link
+  leads to a page without the form (a unit test keeps this divergence).
 - After payment (ERPNext's): the Payment Entry is made and submitted against the Sales Order (the advance) and, because the Sales Order of
   a shop request has `order_type` "Shopping Cart" (an integration check asserts it), ERPNext also makes and submits a Sales Invoice for
   the whole order with the advance allocated (accepted, owner decision Q4), after which the entry references that invoice (look the
-  entry up through the invoice); a Sales Order made on the Desk (`order_type` "Sales") gets the Payment Entry only. The customer lands
+  entry up through the invoice); a Sales Order made on the Desk (`order_type` "Sales") gets the Payment Entry only: it is payable all the same, but
+  ERPNext's `make_invoice` reads the `order_type` of the Sales Order itself, so no automatic Sales Invoice is made for it. The customer lands
   where Webshop Settings "Payment Success Url" says: Orders (the default of a fresh Webshop) `/orders`, Invoices `/invoices`, My Account
   `/me`; with the field empty `/orders/<name>`. The booking is confirmed at the Sales Order submit and payment changes
   nothing in it. Webshop's override of `on_payment_authorized` books NOTHING when the session user is a Guest or Webshop's shop is
@@ -221,9 +232,10 @@ the head, so it also holds while Webshop's own page is drawn). After an approval
 - Gateways, keys and the Webshop checkout switch are the owner's settings on a site and are not made by this app or its tests; the
   integration scenario `kn` uses the offline `wayforpay_app` as a test-only dependency (never bundled with this MIT app) and reports
   its paid half as `NOT RUN` (a count of its own in the summary, neither a pass nor a failure) when it or a company currency it knows is missing.
-  The press, the refusals and the payment run only on ERPNext 15.126 or later (`get_portal_payment_args` exists; the scenario grants the
-  customers nothing beyond the role Customer, so the refusal of another customer is ERPNext's own); on an older one they print
-  `NOT RUN kn the press, the refusals and the payment: ERPNext < 15.126 has no portal payment path` and the summary counts it. Webshop checkout may be switched on ONLY with a Payment Gateway Account of an enabled
+  The Pay form, the press, the refusals and the payment run only on ERPNext 15.126 or later (`payment.portal_payment_path`, the same
+  detection as the app; the scenario grants the customers nothing beyond the role Customer, so the refusal of another customer is
+  ERPNext's own); on an older one `kn` (with the test gateway installed, since nothing is configured without a gateway) checks that, with everything else configured, the page has no Pay and the mail no link, then prints
+  `NOT RUN kn the Pay form, the mail link, the press, the refusals and the payment: ERPNext < 15.126 has no portal payment path` and the summary counts it. Webshop checkout may be switched on ONLY with a Payment Gateway Account of an enabled
   gateway: the Webshop Settings form switches it off itself without one, a value forced by SQL makes Webshop's `get_party` fail and
   breaks every login, and `qa_verify` `kit.shop.checkout` FAILs it. That the default Payment Gateway Account equals the one chosen
   in Webshop Settings is a separate check for `qa_verify` of `tasmail/erpnext-infra`, not made here.
