@@ -1998,8 +1998,9 @@ def _q_place():
 		translations=[{"language": "ru", "field": "location_text", "text": "Наша студия"}],
 		resources=[{"resource": N["mail_a"]}],
 	)
+	frappe.db.commit()  # `book` starts a request with no earlier writes
 	who = booker("q8", language="ru")
-	made = service.book(offer.name, local_slot(14, 9), who, resource=N["mail_a"])
+	made = service.book(offer.name, local_slot(5, 11), who, resource=N["mail_a"])
 	service.activate_booking(made["name"], token=made["token"])
 	mails = read_mails(made["name"])
 	bk = to_booker(mails, who["email"])
