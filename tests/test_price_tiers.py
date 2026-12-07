@@ -1176,6 +1176,8 @@ def test_the_new_words_are_translated_into_ukrainian_and_russian():
 
 def test_the_product_page_passes_the_cards_to_the_picker_and_the_cards_never_break_the_page():
 	source = (PACKAGE / "shop.py").read_text(encoding="utf-8")
-	assert "rules.picker_html(doc.item_code, config, words, _tier_cards(doc.item_code))" in source
+	assert (
+		"rules.picker_html(doc.item_code, config, words, _tier_cards(doc.item_code), shows_price)" in source
+	)
 	body = source[source.index("def _tier_cards") : source.index("def _shop_price")]
 	assert "except Exception" in body and "frappe.log_error" in body and "return ()" in body

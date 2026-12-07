@@ -581,6 +581,15 @@ def scenario_ka():
 		and body.index('class="product-description"') < body.index("data-fb-rental-picker"),
 	)
 	R.check(
+		"ka the shop shows a price: one muted line says the prices are without VAT, under the price, before the picker",
+		body.count("data-fb-vat-note") == 1
+		and body.count("Prices are shown without VAT.") == 1
+		and body.index('class="product-price"')
+		< body.index("data-fb-vat-note")
+		< body.index("data-fb-rental-picker"),
+		body.count("data-fb-vat-note"),
+	)
+	R.check(
 		"ka the picker brings the booking stylesheet (its fields are visible whatever the kit does)",
 		'<link rel="stylesheet" href="/assets/foss_booking/css/booking.css">' in body
 		and body.index("booking.css") < body.index("data-fb-rental-picker"),
@@ -620,6 +629,11 @@ def scenario_ka():
 			and "ZZ translated uk" not in en.text,
 			(uk.status, "ZZ translated uk" in uk.text, source in en.text),
 		)
+		R.check(
+			"ka the line about VAT follows the language of the page",
+			"Ціни вказано без ПДВ." in uk.text and "Prices are shown without VAT." not in uk.text,
+			re.findall(r"data-fb-vat-note>[^<]*", uk.text),
+		)
 	finally:
 		frappe.delete_doc("Translation", translation.name, force=True, ignore_permissions=True)
 		frappe.db.set_value("Language", "uk", "enabled", was_enabled)
@@ -645,9 +659,20 @@ def scenario_ka():
 		"ka a plain product keeps Webshop's own Add to Cart and gets no picker",
 		plain.status == 200 and "data-fb-rental-picker" not in plain.text and "btn-add-to-cart" in plain.text,
 	)
+	shop(show_price=0)
+	clear_website_cache()
+	no_price = m4.http_call("GET", f"/{route}")
+	R.check(
+		"ka the shop shows no price: no line about VAT, the picker is there",
+		no_price.status == 200
+		and "data-fb-rental-picker" in no_price.text
+		and "data-fb-vat-note" not in no_price.text
+		and "without VAT" not in no_price.text
+		and 'class="product-price"' not in no_price.text,
+		(no_price.status, no_price.text.count("data-fb-vat-note")),
+	)
+	shop(show_price=1)
 	booking_settings(enabled=0)
-	from frappe.website.utils import clear_website_cache
-
 	clear_website_cache()
 	off = m4.http_call("GET", f"/{route}")
 	R.check(
@@ -1401,6 +1426,39 @@ def scenario_ki():
 		taken.status == 200 and again.status == 409 and "This period is not available" in again.text,
 		(taken.status, again.status, again.text[:200]),
 	)
+	_page_language(session)
+
+
+def _page_language(session):
+	"""The picker sends `_lang`: the quote row and the language of the booker follow the page, not the profile."""
+	later = period(local_slot(84, 9), local_slot(84, 12))
+	frappe.db.set_value("User", USERS[0], "language", "en")
+	was_enabled = frappe.db.get_value("Language", "uk", "enabled")
+	frappe.db.set_value("Language", "uk", "enabled", 1)
+	frappe.db.commit()
+	try:
+		own = _post(session, "foss_booking.shop.quote", {"item_code": CRANE, **later}).json()
+		page = _post(session, "foss_booking.shop.quote", {"item_code": CRANE, **later, "_lang": "uk"}).json()
+		billed = lambda answer: next(
+			(t for t in answer.get("lines", []) if t.startswith(("Billed", "До оплати"))), ""
+		)
+		R.check(
+			"ki the quote of a profile in English follows the page language: English without it, Ukrainian with _lang uk",
+			billed(own).startswith("Billed: 3 h at") and billed(page).startswith("До оплати: 3 год по"),
+			(billed(own), billed(page)),
+		)
+		added = _post(session, "foss_booking.shop.add_to_cart", {"item_code": CRANE, **later, "_lang": "uk"})
+		frappe.db.rollback()
+		cart = cart_of(USERS[0])
+		held = booking(line(cart, CRANE).booking) if cart and line(cart, CRANE) else None
+		R.check(
+			"ki add_to_cart with _lang uk: the booker of a profile in English is a Ukrainian speaker (the mails follow)",
+			added.status == 200 and held and held.booker_language == "uk",
+			(added.status, held and held.booker_language),
+		)
+	finally:
+		frappe.db.set_value("Language", "uk", "enabled", was_enabled)
+		frappe.db.commit()
 
 
 # --- kj: two customers race --------------------------------------------------------------------------------------

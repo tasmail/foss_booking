@@ -121,6 +121,36 @@ def test_the_limits_of_the_rental_are_said_in_the_language_of_the_page():
 	assert "Минимальная аренда: 8" in picker("ru") and "31 " in picker("en", maximum=744)
 
 
+def test_the_vat_note_stands_under_the_shop_price_only_when_the_shop_shows_a_price():
+	for language, note in (
+		("en", "Prices are shown without VAT."),
+		("uk", "Ціни вказано без ПДВ."),
+		("ru", "Цены указаны без НДС."),
+	):
+		words = rules.picker_words(translator(language), language, 8, 0, PLACES[language])
+		on = rules.picker_html("CRANE-25", {**CONFIG, "lang": language}, words, price_shown=True)
+		off = rules.picker_html("CRANE-25", {**CONFIG, "lang": language}, words)
+		assert words["vat_note"] == note
+		assert on.count("data-fb-vat-note") == 1 and f">{note}</p>" in on
+		assert "vat-note" not in off and note not in off
+		assert on.index("data-fb-vat-note") < on.index(
+			"data-fb-rental-picker"
+		)  # under the price, before the picker
+		assert not MONEY.search(TAG.sub(" ", on))  # still no amount of money of ours
+	# the product page asks for it where the template of Webshop shows its price: `show_price` and a price
+	assert rules.price_shown({"show_price": 1}, {"price": {"formatted_price": "1"}})
+	assert not rules.price_shown({"show_price": 0}, {"price": {"formatted_price": "1"}})
+	assert not rules.price_shown({"show_price": 1}, {"price": {}})  # hidden for a guest, or no price list
+	assert not rules.price_shown({"show_price": 1}, {}) and not rules.price_shown({"show_price": 1}, None)
+	assert "shows_price = rules.price_shown(cart_settings, cart.get(" in read("shop.py")
+
+
+def test_the_vat_note_is_escaped():
+	words = {**WORDS, "vat_note": '<b onclick="x">&'}
+	html = rules.picker_html("CRANE-25", CONFIG, words, price_shown=True)
+	assert "&lt;b onclick=&quot;x&quot;&gt;&amp;</p>" in html and '<b onclick="x">' not in html
+
+
 def test_the_zone_is_a_thin_line_in_the_page_language_and_only_the_script_shows_it():
 	assert "data-fb-zone hidden></div>" in picker(
 		"en"
@@ -283,6 +313,8 @@ def test_the_picker_script_writes_answers_as_text_only():
 	assert "innerHTML" not in script and "textContent" in script and "DOMParser" in script
 	assert "foss_booking.shop.quote" in script and "foss_booking.shop.add_to_cart" in script
 	assert "X-Frappe-CSRF-Token" in script and "/login?redirect-to=" in script
+	# both POSTs (quote, add to cart) carry the page language: the server answers in it, not in the profile language
+	assert script.count("_lang: cfg.lang") == 1 and "post(method, args)" in script
 
 
 def test_the_product_page_names_the_zone_by_its_place_in_the_page_language_not_by_offset_or_city():
@@ -292,7 +324,7 @@ def test_the_product_page_names_the_zone_by_its_place_in_the_page_language_not_b
 	assert "zone_label" not in body and "rsplit" not in body  # no offset, no English city on uk and ru
 	assert (
 		"rules.picker_words(_, lang," in body
-		and "rules.picker_html(doc.item_code, config, words, _tier_cards(doc.item_code))" in body
+		and "rules.picker_html(doc.item_code, config, words, _tier_cards(doc.item_code), shows_price)" in body
 	)
 
 

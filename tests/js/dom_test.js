@@ -252,6 +252,7 @@ async function main() {
 		assert.strictEqual(quotes.length, 1);
 		assert.deepStrictEqual(JSON.parse(quotes[0].options.body), {
 			item_code: "CRANE-25",
+			_lang: "en",
 			start_date: "2026-12-07",
 			start_time: "10:00",
 			end_date: "2026-12-09",

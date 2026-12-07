@@ -771,6 +771,13 @@ html:not(.fb-js) .fb-shell .fb-print {
 	background: var(--fb-surface);
 }
 
+/* The one line under the shop's price (`shop_logic.picker_html`): prices are shown without VAT. */
+.fb-shell.fb-vat-note {
+	margin: var(--fb-space-1) 0 0;
+	color: var(--fb-muted);
+	font-size: 0.875rem;
+}
+
 /* The price tiers of a rental product (`shop_logic.price_tiers_html`): up to three cards in front of the picker, outside it. */
 .fb-shell.fb-tiers {
 	display: grid;

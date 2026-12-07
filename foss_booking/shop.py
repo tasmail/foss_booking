@@ -209,7 +209,8 @@ def product_page(context):
 	doc = context.get("doc")
 	if not doc or getattr(doc, "doctype", None) != "Website Item":
 		return
-	cart_settings = (context.get("shopping_cart") or {}).get("cart_settings")
+	cart = context.get("shopping_cart") or {}
+	cart_settings = cart.get("cart_settings")
 	if not cart_settings or not cart_settings.get("enabled"):
 		return
 	offer = rental_offer(doc.get("item_code"))
@@ -226,7 +227,9 @@ def product_page(context):
 	place = wording.zone_place(_business_zone(), datetime.now(UTC), lang, after=True)
 	words = rules.picker_words(_, lang, offer.rental_min_hours or 1, maximum, place)
 	config = {"lang": lang, "zone": _settings().business_time_zone, "max_hours": maximum}
-	picker = rules.picker_html(doc.item_code, config, words, _tier_cards(doc.item_code))
+	# the line "without VAT" stands only where the template of Webshop shows its price (`item_add_to_cart.html`)
+	shows_price = rules.price_shown(cart_settings, cart.get("product_info"))
+	picker = rules.picker_html(doc.item_code, config, words, _tier_cards(doc.item_code), shows_price)
 	# Webshop prints `_(web_long_description)`: with the picker in front, that string would match no Translation, so the
 	# text is translated here (the same lookup, in the language of the request) and the picker is put in front of it
 	text = own if strip_html(own).strip() else (doc.get("description") or "")
