@@ -1286,6 +1286,12 @@ def _post(session, method, form=None):
 	)
 
 
+def _breadcrumb(html):
+	"""The names in the breadcrumb of a page, in order."""
+	found = re.search(r'<ol class="breadcrumb".*?</ol>', html, re.S)
+	return re.findall(r'itemprop="name">([^<]*)<', found.group(0)) if found else []
+
+
 @guarded
 def scenario_ki():
 	import m4
@@ -1341,6 +1347,20 @@ def scenario_ki():
 		and sent.json() in request_page.text,
 		(request_page.status, re.findall(r".{60}pay-for-order.{40}", request_page.text)[:3]),
 	)
+	R.check(
+		"ki the quotation page draws Webshop's script without a template error (the page has a customer)",
+		"no such element" not in request_page.text and "customer: ''" in request_page.text,
+		re.findall(r".{60}no such element.{60}", request_page.text)[:2],
+	)
+	for language, label in (("en", "Quotations"), ("uk", "Пропозиції")):
+		page = m4.http_call(
+			"GET", f"/quotations/{sent.json()}?_lang={language}", headers={"Cookie": session[0]}
+		)
+		R.check(
+			f"ki the breadcrumb of the quotation page follows the page language ({language}: {label})",
+			page.status == 200 and _breadcrumb(page.text)[:1] == [label],
+			(page.status, _breadcrumb(page.text)),
+		)
 	shop(enable_checkout=0, payment_gateway_account="")
 	plain = _session(USERS[1])
 	_post(plain, "webshop.webshop.shopping_cart.cart.update_cart", {"item_code": NUT, "qty": 2})
