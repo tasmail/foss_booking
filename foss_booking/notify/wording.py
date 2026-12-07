@@ -27,6 +27,7 @@ STRINGS = {
 			"duration": "Тривалість",
 			"place": "Місце проведення",
 			"number": "Номер запису",
+			"pay": "Оплатити онлайн",
 			"from": "Від",
 			"until": "До",
 			"billed": "До оплати, год",
@@ -80,6 +81,7 @@ STRINGS = {
 			"duration": "Длительность",
 			"place": "Место проведения",
 			"number": "Номер записи",
+			"pay": "Оплатить онлайн",
 			"from": "С",
 			"until": "До",
 			"billed": "К оплате, ч",
@@ -133,6 +135,7 @@ STRINGS = {
 			"duration": "Duration",
 			"place": "Place",
 			"number": "Booking number",
+			"pay": "Pay online",
 			"from": "From",
 			"until": "Until",
 			"billed": "Billed hours",
@@ -325,11 +328,13 @@ def summary_rows(
 	billed_hours=0,
 	total_text="",
 	decide_by=None,
+	pay_link="",
 ):
 	"""The rows `(label, value, href)` of the booking summary of a mail, in the language: the service, the resources
 	(a rental's unit is a machine), the time in the booker's zone (and in the business zone when the wall time
 	differs), the length, the place (a link only for an https video room), for the owner of a rental the billed hours,
-	the total and the decision deadline, and the booking number. `start`, `end`, `decide_by` are aware."""
+	the total and the decision deadline, the booking number and, when the order can be paid online, its address
+	(`pay_link`). `start`, `end`, `decide_by` are aware."""
 	label = words(language)["label"]
 	rows = []
 	if service:
@@ -361,4 +366,6 @@ def summary_rows(
 		)
 	if number:
 		rows.append((label["number"], number, ""))
+	if pay_link:
+		rows.append((label["pay"], pay_link, pay_link))
 	return rows

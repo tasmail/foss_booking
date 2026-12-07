@@ -18,6 +18,15 @@ kl the cart page (GET /cart and Webshop's update_cart with_items) of a plain-onl
 km the price tiers (FB-5): day, week and month prices in the Item's UOM table, the quote, the cart line, the request, the
 	Sales Order and the cards of the product page agree; a Pricing Rule on top of the tier price (cart and Desk); the hourly
 	price edited in the Desk stays the price Webshop shows.
+kn the online payment of an approved order (K3, variant B): with payment not configured the order page has no Pay and no
+	error (checkout off, a gateway without its settings record, a gateway that is not the default one) and the approval
+	mail has no order link; configured (the offline WayForPay test app as the gateway, `wayforpay_app`, a test-only
+	dependency that is never bundled with this MIT app), the customer's own Sales Order page has a Pay form whose POST is a
+	302 to the gateway page with one Payment Request for the outstanding amount, the payer's address is the customer's,
+	another customer, a Quotation and a POST without the CSRF token are refused, a repeated press replaces the unpaid request
+	and an unpaid Payment Request blocks cancelling the order until it is cancelled; a simulated payment books a Payment
+	Entry and the automatic Sales Invoice (booked for nobody when the payer is a Guest or Webshop is disabled), the page then
+	offers no Pay; a Sales Invoice is paid the same way.
 Everything is named `ZZ ...`, the settings are put back and the data removed at the end. Needs ERPNext and Webshop.
 """
 
@@ -40,6 +49,8 @@ USERS = ("zz-shop-a@example.com", "zz-shop-b@example.com")
 OWNER = "zz-shop-owner@example.com"
 PRICES = "ZZ Shop Prices"
 GATEWAY = "ZZ Shop Gateway"
+WAYFORPAY_NAME = "ZZ-KN"  # the settings record of the offline gateway of `kn` (the app `wayforpay_app`)
+WAYFORPAY = f"WayForPay-{WAYFORPAY_NAME}"  # its Payment Gateway
 PASSWORDS = {}
 BOOKING_SETTINGS = {
 	"enabled": 1,
@@ -232,6 +243,79 @@ def _gateway():
 	return name
 
 
+def _cancel_all(documents):
+	"""Cancel the submitted `(doctype, name)` documents in an order that the links allow: a document that is still
+	linked to another is tried again after the others (a Payment Entry may have to go before its invoice, or after)."""
+	pending = list(documents)
+	for _round in range(4):
+		left = []
+		for doctype, name in pending:
+			doc = frappe.get_doc(doctype, name)
+			if doc.docstatus != 1:
+				continue
+			try:
+				doc.cancel()
+				frappe.db.commit()
+			except frappe.ValidationError:
+				frappe.db.rollback()
+				left.append((doctype, name))
+		pending = left
+		if not pending:
+			return
+
+
+def _payment_documents(orders):
+	"""Cancel and delete what the payment of the test orders made: the Payment Entries, the Sales Invoices, the Payment
+	Requests with their Integration Requests (and the ledger rows of the cancelled vouchers, which only they made)."""
+	orders = list(orders) or [""]
+	requests = frappe.get_all("Payment Request", filters={"reference_name": ["in", orders]}, pluck="name")
+	invoices = sorted(
+		set(frappe.get_all("Sales Invoice Item", filters={"sales_order": ["in", orders]}, pluck="parent"))
+	)
+	entries = set(
+		frappe.get_all(
+			"Payment Entry Reference", filters={"reference_name": ["in", orders + invoices]}, pluck="parent"
+		)
+	) | set(frappe.get_all("Payment Entry", filters={"reference_no": ["in", requests or [""]]}, pluck="name"))
+	documents = (
+		[("Payment Entry", name) for name in sorted(entries)]
+		+ [("Sales Invoice", name) for name in invoices]
+		+ [("Payment Request", name) for name in requests]
+	)
+	_cancel_all(documents)
+	vouchers = [name for _doctype, name in documents]
+	for table in ("GL Entry", "Payment Ledger Entry"):
+		if vouchers:
+			frappe.db.sql(f"delete from `tab{table}` where voucher_no in %s", (tuple(vouchers),))
+	for doctype, name in documents:
+		if frappe.db.exists(doctype, name):
+			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
+	for name in frappe.get_all(
+		"Integration Request",
+		filters={"reference_doctype": "Payment Request", "reference_docname": ["in", requests or [""]]},
+		pluck="name",
+	):
+		frappe.delete_doc("Integration Request", name, force=True, ignore_permissions=True)
+	frappe.db.commit()
+
+
+def _wayforpay_teardown():
+	"""The offline gateway of `kn`: its Payment Gateway Account, Payment Gateway, settings record and bank account."""
+	for name in frappe.get_all(
+		"Payment Gateway Account", filters={"payment_gateway": WAYFORPAY}, pluck="name"
+	):
+		frappe.delete_doc("Payment Gateway Account", name, force=True, ignore_permissions=True)
+	if frappe.db.exists("Payment Gateway", WAYFORPAY):
+		frappe.delete_doc("Payment Gateway", WAYFORPAY, force=True, ignore_permissions=True)
+	if frappe.db.exists("DocType", "WayForPay Settings") and frappe.db.exists(
+		"WayForPay Settings", WAYFORPAY_NAME
+	):
+		frappe.delete_doc("WayForPay Settings", WAYFORPAY_NAME, force=True, ignore_permissions=True)
+	for name in frappe.get_all("Account", filters={"account_name": WAYFORPAY}, pluck="name"):
+		frappe.db.sql("delete from `tabGL Entry` where account = %s", (name,))
+		frappe.delete_doc("Account", name, force=True, ignore_permissions=True)
+
+
 def teardown():
 	from foss_booking.booking_core import cells
 
@@ -243,6 +327,7 @@ def teardown():
 		frappe.get_all("Quotation", filters={"party_name": ["in", list(customers) or [""]]}, pluck="name")
 	)
 	orders = set(frappe.get_all("Sales Order Item", filters={"item_code": ["in", ITEMS]}, pluck="parent"))
+	_payment_documents(orders)
 	for doctype, names in (("Sales Order", orders), ("Quotation", quotations)):
 		for name in sorted(names, reverse=True):
 			doc = frappe.get_doc(doctype, name)
@@ -292,6 +377,10 @@ def teardown():
 		frappe.delete_doc("Payment Gateway Account", name, force=True, ignore_permissions=True)
 	if frappe.db.exists("Payment Gateway", GATEWAY):
 		frappe.delete_doc("Payment Gateway", GATEWAY, force=True, ignore_permissions=True)
+	_wayforpay_teardown()
+	for name in SAVED.pop("defaults", []):  # the default Payment Gateway Accounts of the site, put back
+		if frappe.db.exists("Payment Gateway Account", name):
+			frappe.db.set_value("Payment Gateway Account", name, "is_default", 1)
 	if frappe.db.exists("Price List", PRICES):
 		frappe.delete_doc("Price List", PRICES, force=True, ignore_permissions=True)
 	frappe.db.commit()
@@ -1632,3 +1721,420 @@ def scenario_km():
 				frappe.delete_doc("UOM", uom, force=True, ignore_permissions=True)
 		MADE_UNITS.clear()
 		frappe.db.commit()
+
+
+# --- kn: the online payment of an approved order -----------------------------------------------------------------
+
+ORDER_PAGE_WARNING = "Booking: Webshop order page wins over the payment page"
+PAY_METHOD = "erpnext.accounts.doctype.payment_request.payment_request.make_payment_request"
+
+
+def _kn_order(user, week):
+	"""A rental request of `user` approved by the owner: `(request, Sales Order)`, the order submitted (Create > Sales
+	Order + Submit, as `kf`)."""
+	from erpnext.selling.doctype.quotation.quotation import make_sales_order
+
+	add(user, CRANE, local_slot(week, 9), local_slot(week, 12))
+	request = send_request(user)
+	so = make_sales_order(request.name)
+	so.delivery_date = so.delivery_date or frappe.utils.nowdate()
+	so.insert()
+	so.submit()
+	frappe.db.commit()
+	return request, so
+
+
+def _defaults_off():
+	"""No Payment Gateway Account is the default one of the site (they are put back by `teardown`)."""
+	names = frappe.get_all("Payment Gateway Account", filters={"is_default": 1}, pluck="name")
+	saved = SAVED.setdefault("defaults", [])
+	saved.extend(name for name in names if name not in saved)
+	for name in names:
+		frappe.db.set_value("Payment Gateway Account", name, "is_default", 0)
+	frappe.db.commit()
+
+
+def _offline_gateway():
+	"""The offline gateway: a WayForPay Settings record with a throw-away secret made here (it is never printed, logged
+	or stored anywhere else). Saving it makes the Payment Gateway and, through ERPNext's hook, its bank account and its
+	default Payment Gateway Account. Returns the name of that account (None when it was not made)."""
+	settings = frappe.get_doc(
+		{
+			"doctype": "WayForPay Settings",
+			"gateway_name": WAYFORPAY_NAME,
+			"merchant_account": "zz_kn_merchant",
+			"merchant_domain_name": "shop.example",
+			"merchant_secret_key": secrets.token_urlsafe(24),
+		}
+	)
+	settings.flags.ignore_mandatory = True
+	settings.insert(ignore_permissions=True)
+	frappe.db.commit()
+	name = frappe.db.get_value("Payment Gateway Account", {"payment_gateway": WAYFORPAY})
+	if name:
+		frappe.db.set_value("Payment Gateway Account", name, "is_default", 1)
+		frappe.db.commit()
+	return name
+
+
+def _pay_form(html):
+	import m4
+
+	return m4.hidden(html, "data-fb-pay")
+
+
+def _has_pay(html):
+	return "pay-for-order" in html or "make_payment_request" in html or "data-fb-pay" in html
+
+
+def _requests(reference):
+	frappe.db.rollback()
+	return frappe.get_all(
+		"Payment Request",
+		filters={"reference_name": reference},
+		fields=[
+			"name",
+			"docstatus",
+			"status",
+			"grand_total",
+			"email_to",
+			"payment_gateway",
+			"reference_doctype",
+			"party",
+		],
+		order_by="creation",
+	)
+
+
+def _press(session, doctype, name, csrf="", **extra):
+	"""The POST of the Pay form of a browser: the form fields only, the session cookie and no header."""
+	import m4
+
+	form = {"dn": name, "dt": doctype, "submit_doc": "1", "order_type": "Shopping Cart", **extra}
+	if csrf:
+		form["csrf_token"] = csrf
+	return m4.http_call("POST", f"/api/method/{PAY_METHOD}", form=form, headers={"Cookie": session[0]})
+
+
+def _order_page(session, route, name):
+	import m4
+
+	return m4.http_call("GET", f"/{route}/{name}", headers={"Cookie": session[0]})
+
+
+def _simulate_payment(request_name, user="Administrator"):
+	"""The gateway's good news about a Payment Request (what its controller calls), as `user`; the answer of the
+	method (Webshop's redirect) or None. The data is committed."""
+	frappe.db.rollback()
+	frappe.set_user(user)
+	try:
+		return frappe.get_doc("Payment Request", request_name).run_method(
+			"on_payment_authorized", "Completed"
+		)
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.commit()
+
+
+def _entries_of(order):
+	frappe.db.rollback()
+	parents = frappe.get_all("Payment Entry Reference", filters={"reference_name": order}, pluck="parent")
+	return frappe.get_all(
+		"Payment Entry",
+		filters={"name": ["in", parents or [""]], "docstatus": 1},
+		fields=["name", "paid_amount", "reference_no"],
+	)
+
+
+def _invoices_of(order):
+	frappe.db.rollback()
+	parents = frappe.get_all("Sales Invoice Item", filters={"sales_order": order}, pluck="parent")
+	return frappe.get_all(
+		"Sales Invoice",
+		filters={"name": ["in", parents or [""]], "docstatus": 1},
+		fields=["name", "grand_total", "outstanding_amount"],
+	)
+
+
+@guarded
+def scenario_kn():
+	from urllib.parse import urlsplit
+
+	import m4
+
+	fixtures()
+	m4.start_server()
+	currency = frappe.db.get_value(
+		"Company", frappe.defaults.get_global_default("company"), "default_currency"
+	)
+	# the sessions first: with checkout on and no gateway a login of Webshop fails (AGENTS.md), a session already made does not
+	first, other = _session(USERS[0]), _session(USERS[1])
+	errors = frappe.db.count("Error Log", {"method": ORDER_PAGE_WARNING})
+	from foss_booking import install
+
+	install.check_cart_templates()
+	R.check(
+		"kn our order page wins over Webshop's on this site (no warning logged)",
+		frappe.db.count("Error Log", {"method": ORDER_PAGE_WARNING}) == errors,
+	)
+
+	# ---- payment NOT configured: the plain request flow, no Pay, no error, no link in the mail --------------------
+	request1, so1 = _kn_order(USERS[0], 83)
+	booking1 = request1.items[0].booking
+	R.check(
+		"kn the Sales Order of the approved request is a Shopping Cart order (the automatic invoice depends on it)",
+		so1.order_type == "Shopping Cart" and so1.docstatus == 1,
+		(so1.order_type, so1.docstatus),
+	)
+	R.check(
+		"kn payment not configured: the approval mail names no order",
+		"/orders/" not in mail_text(USERS[0], booking1) and bool(mail_text(USERS[0], booking1)),
+		mail_text(USERS[0], booking1)[:200],
+	)
+	states = (
+		("checkout off", {"enable_checkout": 0, "payment_gateway_account": ""}, None),
+		("checkout on, a gateway without its settings record", {"enable_checkout": 1}, "no settings"),
+		("checkout on, the gateway account is not the default one", {"enable_checkout": 1}, "not default"),
+	)
+	for label, values, how in states:
+		if how:
+			account = _gateway()
+			values = {**values, "payment_gateway_account": account}
+			_defaults_off()
+			if how == "no settings":
+				frappe.db.set_value("Payment Gateway Account", account, "is_default", 1)
+				frappe.db.commit()
+		shop(**values)
+		page = _order_page(first, "orders", so1.name)
+		R.check(
+			f"kn {label}: the order page is the plain page (200), no Pay, no form, no error",
+			page.status == 200 and so1.name in page.text and not _has_pay(page.text),
+			(page.status, re.findall(r".{60}pay-for-order.{40}", page.text)[:2]),
+		)
+	R.check(
+		"kn ... and the POST of a Pay form is not offered a Payment Request by our page (none made)",
+		not _requests(so1.name),
+	)
+
+	# ---- payment configured: the offline gateway --------------------------------------------------------------
+	if "wayforpay" not in frappe.get_installed_apps() or currency not in ("UAH", "USD", "EUR"):
+		R.check(
+			"kn the paid half needs the test app wayforpay and a company in UAH, USD or EUR",
+			True,
+			f"skipped ({currency})",
+		)
+		return
+	_defaults_off()
+	account = _offline_gateway()
+	R.check("kn the offline gateway made its default Payment Gateway Account", bool(account), account)
+	if not account:
+		return
+	shop(enable_checkout=1, payment_gateway_account=account)
+
+	page = _order_page(first, "orders", so1.name)
+	form = _pay_form(page.text)
+	R.check(
+		"kn configured: the customer's own Sales Order page has ONE Pay form that posts to the endpoint of ERPNext",
+		page.status == 200
+		and page.text.count("data-fb-pay") == 1
+		and form.get("dn") == so1.name
+		and form.get("dt") == "Sales Order"
+		and form.get("submit_doc") == "1"
+		and form.get("order_type") == "Shopping Cart"
+		and bool(form.get("csrf_token"))
+		and f'action="/api/method/{PAY_METHOD}" method="post"' in page.text
+		and f"{PAY_METHOD}?" not in page.text,
+		(page.status, form),
+	)
+	quotation_page = _order_page(first, "quotations", request1.name)
+	R.check(
+		"kn ... the Quotation of the request shows no Pay (hidden, never a form)",
+		quotation_page.status == 200
+		and "data-fb-pay" not in quotation_page.text
+		and (
+			"pay-for-order" not in quotation_page.text or "#pay-for-order{display:none" in quotation_page.text
+		),
+		quotation_page.status,
+	)
+	foreign = _order_page(other, "orders", so1.name)
+	R.check(
+		"kn ... another customer is refused the page of this order (403), no form",
+		foreign.status == 403 and not _has_pay(foreign.text),
+		foreign.status,
+	)
+
+	# refusals: no Payment Request may come of them
+	token = form["csrf_token"]
+	other_token = other[1]  # the token of the other customer's own session
+	for label, call in (
+		("another customer", lambda: _press(other, "Sales Order", so1.name, other_token)),
+		("a Quotation", lambda: _press(first, "Quotation", request1.name, token)),
+		("no CSRF token (the session has rendered a page)", lambda: _press(first, "Sales Order", so1.name)),
+	):
+		answer = call()
+		R.check(
+			f"kn the POST is refused for {label}: no redirect, no Payment Request",
+			answer.status >= 400 and not _requests(so1.name) and not _requests(request1.name),
+			(answer.status, answer.text[:160]),
+		)
+
+	# the press: a 302 to the page of the gateway, one Payment Request for the whole outstanding amount
+	answer = _press(first, "Sales Order", so1.name, token)
+	made = _requests(so1.name)
+	expected = round(float(so1.rounded_total or so1.grand_total) - float(so1.advance_paid or 0), 2)
+	R.check(
+		"kn the press of Pay is a 302 to the checkout page of the gateway of this site",
+		answer.status == 302 and "/wayforpay_checkout?order=" in answer.headers.get("location", ""),
+		(answer.status, answer.headers.get("location")),
+	)
+	R.check(
+		"kn ... one submitted Payment Request for exactly the outstanding amount, of this customer and gateway",
+		len(made) == 1
+		and made[0].docstatus == 1
+		and abs(made[0].grand_total - expected) < 0.005
+		and made[0].payment_gateway == WAYFORPAY
+		and made[0].reference_doctype == "Sales Order"
+		and made[0].party == so1.customer,
+		(made, expected),
+	)
+	R.check(
+		"kn ... the payer is the customer who pressed Pay, not the staff user who made the order",
+		bool(made) and made[0].email_to == USERS[0] and so1.owner != USERS[0],
+		(made[0].email_to if made else None, so1.owner),
+	)
+	where = urlsplit(answer.headers.get("location", ""))
+	gateway_page = m4.http_call("GET", f"{where.path}?{where.query}", headers={"Cookie": first[0]})
+	R.check(
+		"kn ... the checkout page of the gateway opens (200) and sends the payer to the gateway",
+		gateway_page.status == 200 and "wayforpay" in gateway_page.text.lower(),
+		gateway_page.status,
+	)
+
+	# the consequences of an unpaid press
+	again = _press(first, "Sales Order", so1.name, token)
+	requests = _requests(so1.name)
+	R.check(
+		"kn pressing Pay again replaces the unpaid request (the old one is cancelled, one stays submitted)",
+		again.status == 302
+		and sorted(row.docstatus for row in requests) == [1, 2]
+		and not _entries_of(so1.name),
+		(again.status, [(row.name, row.docstatus) for row in requests]),
+	)
+	refused = refusal(lambda: frappe.get_doc("Sales Order", so1.name).cancel())
+	R.check(
+		"kn an unpaid Payment Request blocks cancelling the Sales Order",
+		refused is not None and frappe.db.get_value("Sales Order", so1.name, "docstatus") == 1,
+		refused,
+	)
+	open_request = next(row for row in _requests(so1.name) if row.docstatus == 1)
+	frappe.get_doc("Payment Request", open_request.name).cancel()
+	frappe.db.commit()
+	frappe.get_doc("Sales Order", so1.name).cancel()
+	frappe.db.commit()
+	R.check(
+		"kn ... after the request is cancelled the order can be cancelled",
+		frappe.db.get_value("Sales Order", so1.name, "docstatus") == 2,
+	)
+
+	# ---- an order approved while payment is configured: the mail links it, the payment books it ----------------
+	request2, so2 = _kn_order(USERS[0], 85)
+	booking2 = request2.items[0].booking
+	R.check(
+		"kn configured: the approval mail names the order page (and nothing technical)",
+		f"/orders/{so2.name}" in mail_text(USERS[0], booking2),
+		mail_text(USERS[0], booking2)[:300],
+	)
+	page2 = _order_page(first, "orders", so2.name)
+	press = _press(first, "Sales Order", so2.name, _pay_form(page2.text).get("csrf_token", ""))
+	pending = next((row for row in _requests(so2.name) if row.docstatus == 1), None)
+	R.check(
+		"kn the press on the second order is a 302 and one Payment Request", press.status == 302 and pending
+	)
+	if not pending:
+		return
+	for label, user, switch in (
+		("the payer is a Guest", "Guest", None),
+		("Webshop is disabled", "Administrator", {"enabled": 0}),
+	):
+		if switch:
+			shop(**switch)
+		answer = _simulate_payment(pending.name, user)
+		if switch:
+			shop(enabled=1)
+		R.check(
+			f"kn caveat: when {label} the gateway's news books nothing (no Payment Entry, no invoice)",
+			answer is None and not _entries_of(so2.name) and not _invoices_of(so2.name),
+			(answer, _entries_of(so2.name)),
+		)
+	answer = _simulate_payment(pending.name)
+	entries, invoices = _entries_of(so2.name), _invoices_of(so2.name)
+	paid = frappe.get_doc("Sales Order", so2.name)
+	R.check(
+		"kn the simulated payment books a Payment Entry for the request and sends the payer to the order",
+		len(entries) == 1
+		and entries[0].reference_no == pending.name
+		and abs(entries[0].paid_amount - pending.grand_total) < 0.005
+		and str(answer or "").endswith(f"/orders/{so2.name}")
+		and frappe.db.get_value("Payment Request", pending.name, "status") == "Paid",
+		(answer, entries),
+	)
+	R.check(
+		"kn ... and the automatic Sales Invoice of a cart order, paid by that entry; the booking stays Confirmed",
+		len(invoices) == 1
+		and abs(invoices[0].grand_total - paid.grand_total) < 0.005
+		and invoices[0].outstanding_amount == 0
+		and booking(booking2).status == "Confirmed",
+		(invoices, booking(booking2).status),
+	)
+	after = _order_page(first, "orders", so2.name)
+	R.check(
+		"kn ... the order page offers no Pay any more",
+		after.status == 200 and not _has_pay(after.text),
+		after.status,
+	)
+	invoice_page = _order_page(first, "invoices", invoices[0].name) if invoices else None
+	R.check(
+		"kn ... nor does the paid invoice (nothing outstanding)",
+		invoice_page is not None and invoice_page.status == 200 and not _has_pay(invoice_page.text),
+		invoice_page and invoice_page.status,
+	)
+	repeat = _press(first, "Sales Order", so2.name, token)
+	R.check(
+		"kn a second POST for the paid order is refused: nothing is outstanding, no new request",
+		repeat.status >= 400
+		and "already created" in repeat.text
+		and len([row for row in _requests(so2.name) if row.docstatus == 1]) == 1,
+		(repeat.status, repeat.text[:160]),
+	)
+
+	# ---- a Sales Invoice made by the owner is paid the same way, and the order stops offering Pay ----------------
+	from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
+
+	_request3, so3 = _kn_order(USERS[0], 86)
+	invoice = make_sales_invoice(so3.name)
+	invoice.insert()
+	invoice.submit()
+	frappe.db.commit()
+	order_page = _order_page(first, "orders", so3.name)
+	invoice_page = _order_page(first, "invoices", invoice.name)
+	form = _pay_form(invoice_page.text)
+	R.check(
+		"kn the invoiced Sales Order no longer offers Pay; its Sales Invoice offers it (whole outstanding amount)",
+		order_page.status == 200
+		and not _has_pay(order_page.text)
+		and invoice_page.status == 200
+		and form.get("dt") == "Sales Invoice"
+		and form.get("dn") == invoice.name,
+		(order_page.status, invoice_page.status, form),
+	)
+	pressed = _press(first, "Sales Invoice", invoice.name, form.get("csrf_token", ""))
+	made = _requests(invoice.name)
+	R.check(
+		"kn ... the press on the invoice is a 302 with one Payment Request for its outstanding amount",
+		pressed.status == 302
+		and len(made) == 1
+		and made[0].reference_doctype == "Sales Invoice"
+		and abs(made[0].grand_total - float(invoice.outstanding_amount)) < 0.005
+		and made[0].email_to == USERS[0],
+		(pressed.status, made),
+	)

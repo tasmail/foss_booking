@@ -1,0 +1,80 @@
+"""Online payment of an approved order (owner decision K3, variant B): the rules of when it is offered.
+
+Payment is "configured" on a site only when ALL of these hold; otherwise the shop stays the plain request flow
+(Quotation, approval, Sales Order, the owner invoices) with no Pay button and no error:
+
+1. Webshop is installed and its shop (`enabled`) and its checkout (`enable_checkout`) are on;
+2. the Payments app is installed;
+3. ERPNext's `get_gateway_details` finds a Payment Gateway Account for the company (the account the payment will
+   really be made through: the DEFAULT one, not `Webshop Settings.payment_gateway_account`) and the Payment Gateway
+   of it has its settings record (`gateway_settings` and `gateway_controller` set, the record present).
+
+The order page (`templates/pages/order.py`) adds ERPNext's own `get_payment_details` (website permission, amount > 0);
+the approval mail (`order_link`) adds nothing of its own. Needs a site: covered by `tests/integration/shop.py` (`kn`).
+"""
+
+from urllib.parse import quote
+
+import frappe
+
+CLOSED = ("Closed", "On Hold")
+
+
+def configured(company):
+	"""Whether online payment is set up on this site for `company` (see the module text)."""
+	apps = frappe.get_installed_apps()
+	if "webshop" not in apps or "payments" not in apps:
+		return False
+	if not all(
+		frappe.db.get_single_value("Webshop Settings", field) for field in ("enabled", "enable_checkout")
+	):
+		return False
+	from erpnext.accounts.doctype.payment_request.payment_request import get_gateway_details
+
+	account = get_gateway_details(frappe._dict(company=company))
+	if not account:
+		return False
+	gateway = frappe.db.get_value(
+		"Payment Gateway", account.payment_gateway, ["gateway_settings", "gateway_controller"], as_dict=True
+	)
+	return bool(
+		gateway
+		and gateway.gateway_settings
+		and gateway.gateway_controller
+		and frappe.db.exists(gateway.gateway_settings, gateway.gateway_controller)
+	)
+
+
+def order_payable(doc):
+	"""Whether `doc` may be paid online now: a submitted Sales Order that is not billed yet (and not closed or on hold)
+	or a Sales Invoice with an outstanding amount, on a site where payment is configured. Never a Quotation."""
+	if doc.docstatus != 1:
+		return False
+	if doc.doctype == "Sales Order":
+		state = frappe.utils.flt(doc.per_billed) <= 0 and doc.status not in CLOSED
+	elif doc.doctype == "Sales Invoice":
+		state = frappe.utils.flt(doc.outstanding_amount) > 0
+	else:
+		return False
+	return bool(state and configured(doc.company))
+
+
+def order_link(name):
+	"""The portal address of the Sales Order `name` where the customer pays, when it can be paid online now, else ''."""
+	if not name:
+		return ""
+	try:
+		if not order_payable(frappe.get_doc("Sales Order", name)):
+			return ""
+	except Exception:  # noqa: BLE001 - the confirmation mail must go out without the link
+		frappe.log_error(title="Booking: the payment link of the mail failed", message=frappe.get_traceback())
+		return ""
+	return frappe.utils.get_url(f"/orders/{quote(name)}")
+
+
+def payer_email(doc, method=None):
+	"""`before_insert` of a Payment Request: the portal payment of ERPNext drops the address of the payer and takes the
+	owner of the order (the staff user who made it), and that address goes to the gateway as the payer. The customer
+	who presses Pay is the session user."""
+	if doc.flags.portal_payment:
+		doc.email_to = frappe.session.user

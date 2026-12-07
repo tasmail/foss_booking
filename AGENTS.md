@@ -27,7 +27,9 @@ state of the code; "Scope and status" gives the details of each part. A new chan
   declines with "Set as Lost". The app creates no Customer and no Sales Order of its own.
 - **Rental has one entry: the Webshop product page.** A rental Offer has no public page, is not in the list or the embed, and is
   requested only through the period picker of its product (cart, request, owner approval).
-- **No payment code.** The app takes no online payment and no text may promise it (see "Payment" below).
+- **Online payment is ERPNext's, offered only when configured.** The app has no payment code of its own (no gateway, no
+  amount, no booking of money); it adds ONE page, the order page `templates/pages/order.py` and `.html`, that shows a working
+  "Pay" on the approved Sales Order when the site is set up for online payment, and nothing otherwise (see "Payment" below).
 - **Embed.** The embed for other sites stays the one standalone page (own small stylesheet, no header or footer, `frame-ancestors` from the
   allowed origins).
 
@@ -55,7 +57,9 @@ Shop rental (PR6): `shop.py` (rules in `shop_logic.py`), `public/js/rental_picke
 rental line (its +/- hidden) or the rental button; no Webshop markup is copied (Webshop is GPL-3, this app MIT). Webshop's templates are
 overridden only while this app is installed AFTER Webshop (Frappe's loader takes the last installed app unless `template_apps` is set):
 `install.check_cart_templates` (after install and migrate) writes an Error Log row when Webshop's templates win; our templates carry
-`data-fb-cart-template`. The product page of a published rental Item gets the period picker through `update_website_context` (root
+`data-fb-cart-template`. The order page `templates/pages/order.html` is the same kind of override: the route of a page follows the
+installation order alone (`template_apps` does not change it), so the check logs "install foss_booking after webshop" when Webshop's
+order page wins. The product page of a published rental Item gets the period picker through `update_website_context` (root
 `data-fb-rental-picker`, the quote only inside its `data-fb-quote`, empty as served, no price of its own: the contract `qa_verify`
 `booking_shell.product` of `tasmail/erpnext-infra` checks). The quote's rate is ERPNext's `get_item_details` for a cart Quotation, the
 function that prices the cart line, so pricing rules apply to both alike. The cart is the Webshop Quotation (`order_type` "Shopping
@@ -131,18 +135,53 @@ booking summary. Only a PUBLIC file (`/files/...`) is ever shown (`pages.logic.p
 Offer has no public page, so its image is for the Desk and the Item only. The demo attaches drawn illustrations (`public/images/demo`, SVG
 source and the PNG that is attached) as registered public Files; `_detach_real_files` also covers Booking Offer and Booking Resource.
 
-Payment (K3): the app has no payment code of its own and takes no online payment; no text (README, docs, pages, mails) may promise it. A
-waiting request is a Quotation and ERPNext accepts no payment against a Quotation: the app hides Webshop's "Pay" on a rental Quotation
-(`shop.order_page`). After an approval the order is an ordinary Sales Order: the owner invoices it or sends the customer a standard Payment
-Request from the Desk (it needs the Payments app and a Payment Gateway Account). ERPNext 15.126 and later: `make_payment_request` is POST-only
-(`@frappe.whitelist(methods=["POST"])`) and for a portal customer accepts only a Sales Order or a Sales Invoice (`PORTAL_PAYABLE_DOCTYPES`)
-that is the customer's own, submitted and has website permission, never a Quotation. Webshop's order page (`templates/pages/order.html`) draws
-"Pay" as a GET link to that endpoint whenever its checkout is on, which the POST-only endpoint refuses ("Not permitted"), so Webshop's stock
-"Pay" does not work on current v15. This is derived from the sources of ERPNext v15.128 and Webshop, not run on a live site. A working "Pay" on
-the approved Sales Order, shown only when online payment is configured on the site and otherwise a plain request, is planned (K3), not built;
-a site that needs it today uses an override like `fossdoc_shop`'s `make_payment_request` (`fossdoc_shop/overrides.py`). Webshop checkout may be
-switched on ONLY with a Payment Gateway Account of an enabled gateway: the Webshop Settings form switches it off itself without one, a value
-forced by SQL makes Webshop's `get_party` fail and breaks every login, and `qa_verify` `kit.shop.checkout` FAILs it.
+Payment (K3, owner decision "variant B"): ERPNext's online payment of the approved order, offered ONLY when the site is set up for it;
+the app has no payment code of its own and no text may promise payment where it is not set up. A waiting request is a Quotation and
+ERPNext accepts no payment against a Quotation: the app hides Webshop's "Pay" on a rental Quotation (`shop.order_page`, a style in
+the head, so it also holds while Webshop's own page is drawn). After an approval the order is an ordinary Sales Order.
+
+- Not configured (the default): the flow is EXACTLY the plain request (Quotation, approval, Sales Order, the owner invoices or sends a
+  standard Payment Request from the Desk): no "Pay", no error, no order link in the mail. Configured means ALL of
+  (`payment.configured`): Webshop installed with its shop (`enabled`) AND its checkout (`enable_checkout`) on; the Payments app
+  installed; ERPNext's `get_gateway_details({company})` finds a Payment Gateway Account (the DEFAULT one of the company, else any
+  default: it is the account the payment is really made through, NOT `Webshop Settings.payment_gateway_account`) and its Payment
+  Gateway has `gateway_settings` and `gateway_controller` set and that settings record present (an old single-record gateway with no
+  controller is not offered: it never shows a dead "Pay").
+- The page (`templates/pages/order.py`, `.html`): it calls the page controller of Webshop (of ERPNext when Webshop is not installed),
+  sets `enabled_checkout = False` (Webshop's "Pay" is a plain link, GET, to ERPNext's POST-only `make_payment_request`
+  (`@frappe.whitelist(methods=["POST"])`, 15.126 and later), which refuses it with "Not permitted": it never worked) and, only
+  when `payment.order_payable(doc)` and ERPNext's `get_payment_details(doc)` (website permission, amount over zero) both say yes,
+  sets `pay_form`, `pay_amount` and `csrf_token`; the template then draws ERPNext's own POST form (CSRF token, `dn`, `dt`,
+  `submit_doc=1`, `order_type=Shopping Cart`) above Webshop's page. Without the form the output is the base page byte for byte.
+  A Sales Order gets "Pay" while `per_billed` is 0 and its status is not Closed or On Hold; a Sales Invoice with an outstanding amount;
+  never a Quotation; the amount is the WHOLE outstanding amount (grand total less the advance, as ERPNext computes it; no deposit, no
+  partial payment). K1: without Webshop the page of ERPNext is rendered as it is (it draws its own form) and nothing is added. The check
+  of the payment settings never breaks the page: a failure is logged and the page is the plain one. The loyalty points of Webshop are
+  not supported (the form is ERPNext's whole-amount form).
+- The payer: ERPNext's portal payment rebuilds the request from the order and drops the address of the payer, so the Payment Request
+  would take the OWNER of the order (a staff user) as `email_to` and send it to the gateway as the payer. The `before_insert` hook of
+  Payment Request (`payment.payer_email`, only when ERPNext flags it `portal_payment`) sets `email_to` to the customer who pressed Pay.
+- The mail: the confirmation mail of an approved shop rental gets one summary row, "Pay online" with the address of the order page
+  (`/orders/<name>`), only when the order can be paid online now (`payment.order_link`); texts in uk, ru, en, no technical words.
+  An Email Template that the owner edited keeps its text and still shows the row (it is a summary row, not a placeholder).
+- After payment (ERPNext's): the Payment Entry is made and submitted against the Sales Order (the advance) and, because the Sales Order of
+  a shop request has `order_type` "Shopping Cart" (an integration check asserts it), ERPNext also makes and submits a Sales Invoice for
+  the whole order with the advance allocated (accepted, owner decision Q4); a Sales Order made on the Desk (`order_type` "Sales") gets the
+  Payment Entry only. The customer lands on `/orders/<name>`. The booking is confirmed at the Sales Order submit and payment changes
+  nothing in it. Stripe finalizes the payment in the payer's own browser session; Webshop's override of `on_payment_authorized` books
+  NOTHING when the session user is a Guest or Webshop's shop is disabled (the gateways that call back from their server run as
+  Administrator).
+- Cancellation and refund are by hand, nothing is built. After a payment the order is cancelled in this order: cancel the Payment Entry,
+  then the Sales Invoice, then the Payment Request, then the Sales Order (an unpaid Payment Request, made by an earlier press of "Pay",
+  also blocks cancelling the Sales Order until it is cancelled; pressing "Pay" again cancels an old unpaid request and makes a new
+  one for the whole amount); the money is returned in the gateway. The window "Cancel + Amend before billing" of an order closes at
+  payment. A Booking cancelled on the Desk does not touch the documents.
+- Gateways, keys and the Webshop checkout switch are the owner's settings on a site and are not made by this app or its tests; the
+  integration scenario `kn` uses the offline `wayforpay_app` as a test-only dependency (never bundled with this MIT app) and skips
+  its paid half when it is not installed. Webshop checkout may be switched on ONLY with a Payment Gateway Account of an enabled
+  gateway: the Webshop Settings form switches it off itself without one, a value forced by SQL makes Webshop's `get_party` fail and
+  breaks every login, and `qa_verify` `kit.shop.checkout` FAILs it. That the default Payment Gateway Account equals the one chosen
+  in Webshop Settings is a separate check for `qa_verify` of `tasmail/erpnext-infra`, not made here.
 
 Unused fields (nothing in this code reads or writes them; do not build on them). Booking Settings: `payment_gateway_account_doctype`,
 `payment_gateway_account`, `currency`, `refund_policy_text`, `create_invoice_for_paid`, `use_guard_when_available`, `calendar_mode`. Booking: no
@@ -170,7 +209,7 @@ Calendar view of Booking (`booking_calendar.js`, colours by status, UTC kept). `
 
 `foss_booking` ("Online Booking") is our own scheduler for Frappe and ERPNext v15, MIT licence. `required_apps = ["frappe", "erpnext"]`
 (since PR1; the Item of an Offer is a Link to ERPNext's Item); Webshop is optional and detected at run time (`frappe_guard` is not integrated, see the hook `foss_booking_form_checks`
-under "Anti-abuse of the form"; the app has no code for `payments` or `wayforpay`). The booking
+under "Anti-abuse of the form"; the app has no gateway code: `payment.py` only reads ERPNext's and Webshop's settings). The booking
 (`Booking`) is our DocType and the source of truth, stored as UTC instants; the ERPNext `Event` is a mirror.
 
 Built: the skeleton (milestone M0): hooks, the module, `Booking Settings` with `enabled`, the roles `Booking Manager` and

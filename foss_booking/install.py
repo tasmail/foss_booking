@@ -273,12 +273,14 @@ def after_migrate():
 
 
 def check_cart_templates():
-	"""`after_install` and `after_migrate`: Webshop's cart templates are overridden by the app installed last; when
-	Webshop was installed after this app its templates win and a rental cart shows no period (the guards still refuse
-	a direct order). Logged once per migrate as an Error Log row."""
+	"""`after_install` and `after_migrate`: Webshop's cart templates and its order page are overridden by the app
+	installed last; when Webshop was installed after this app its templates win, a rental cart shows no period (the
+	guards still refuse a direct order) and the order page has no working Pay. Each is logged once per migrate as an
+	Error Log row."""
 	if "webshop" not in frappe.get_installed_apps():
 		return
 	from frappe.utils.jinja import get_jenv
+	from frappe.website.page_renderers.template_page import TemplatePage
 
 	frappe.local.jloader = (
 		None  # a loader cached earlier in this process may not know this app yet (install-app)
@@ -292,4 +294,11 @@ def check_cart_templates():
 				message=f"templates/includes/cart/{name} resolves to {path}: install foss_booking after webshop, or "
 				"list the apps in the hook template_apps.",
 			)
-			return
+			break
+	# the route of a page is decided by the installation order alone (`template_apps` does not change it)
+	winner = getattr(TemplatePage("order"), "app", None)
+	if winner != "foss_booking":
+		frappe.log_error(
+			title="Booking: Webshop order page wins over the payment page",
+			message=f"The page `order` resolves to the app {winner}: install foss_booking after webshop.",
+		)

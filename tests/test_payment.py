@@ -1,0 +1,601 @@
+"""Online payment of an approved order (K3, variant B), without a site: when Pay is offered (`payment.py`), the order
+page (`templates/pages/order.py` and `.html`), the payer's address of the Payment Request, the link of the approval
+mail and the check of the page route.
+
+The fakes transcribe what the code runs against (ERPNext 15.128, Webshop a355cda): ERPNext's `get_payment_details`,
+`get_amount` and `get_gateway_details`, the context of the two order pages and the way each of them draws Pay. The
+payment itself (POST, gateway, Payment Entry) runs on a site: `tests/integration/shop.py`, scenario `kn`.
+Set UPDATE_GOLDEN=1 to rewrite the golden pages after a wanted change."""
+
+import importlib
+import os
+import sys
+import types
+from pathlib import Path
+from types import SimpleNamespace
+
+import jinja2
+import pytest
+from strings import PACKAGE
+
+from foss_booking import hooks, payment
+from foss_booking.notify import wording
+
+GOLDEN = Path(__file__).parent / "golden" / "order"
+PAY_URL = "/api/method/erpnext.accounts.doctype.payment_request.payment_request.make_payment_request"
+WEBSHOP_BASE = "webshop/templates/pages/order.html"
+ERPNEXT_BASE = "erpnext/templates/pages/order.html"
+
+
+class Dict(dict):
+	"""`frappe._dict`: attributes are items, a missing one is None."""
+
+	__getattr__ = dict.get
+
+	def __setattr__(self, name, value):
+		self[name] = value
+
+
+def order(doctype="Sales Order", **values):
+	found = {
+		"name": "SAL-ORD-1",
+		"doctype": doctype,
+		"docstatus": 1,
+		"status": "To Deliver and Bill",
+		"company": "Z",
+		"currency": "UAH",
+		"grand_total": 1200,
+		"rounded_total": 0,
+		"advance_paid": 0,
+		"per_billed": 0,
+		"outstanding_amount": 0,
+		"party_account_currency": "UAH",
+		"conversion_rate": 1,
+	}
+	if doctype == "Sales Invoice":
+		found.update(name="SINV-1", status="Unpaid", per_billed=100, outstanding_amount=1200)
+	return Dict(found, **values)
+
+
+class Site:
+	"""A configured site: Webshop with checkout on, Payments, one default Payment Gateway Account whose gateway has its
+	settings record. A test changes one thing."""
+
+	def __init__(self):
+		self.apps = ["frappe", "erpnext", "payments", "webshop", "foss_booking"]
+		self.webshop = {"enabled": 1, "enable_checkout": 1}
+		self.accounts = [
+			Dict(
+				name="WayForPay - UAH - Z",
+				payment_gateway="WayForPay-Test",
+				payment_account="Acc",
+				message="",
+				is_default=1,
+				company="Z",
+			)
+		]
+		self.gateways = {
+			"WayForPay-Test": Dict(gateway_settings="WayForPay Settings", gateway_controller="Test")
+		}
+		self.records = {("WayForPay Settings", "Test")}
+		self.permitted = True
+		self.doc = order()
+
+
+class Db:
+	def __init__(self, site):
+		self.site = site
+
+	def get_single_value(self, doctype, field):
+		assert doctype == "Webshop Settings"
+		return self.site.webshop.get(field)
+
+	def get_value(self, doctype, name, fields, as_dict=False):
+		assert doctype == "Payment Gateway" and as_dict
+		found = self.site.gateways.get(name)
+		return Dict({field: found.get(field) for field in fields}) if found else None
+
+	def exists(self, doctype, name):
+		return (doctype, name) in self.site.records
+
+
+def get_amount(doc):
+	"""`payment_request.get_amount` of ERPNext 15.128, the two doctypes the portal pays."""
+	if doc.doctype == "Sales Order":
+		total = (doc.rounded_total or doc.grand_total) - doc.advance_paid
+	else:
+		total = doc.outstanding_amount
+	return round(total, 2) if total > 0 else 0
+
+
+def install_fakes(monkeypatch, frappe, site):
+	"""`frappe`, ERPNext, Webshop and Payments as the code meets them."""
+	monkeypatch.setattr(frappe, "db", Db(site), raising=False)
+	monkeypatch.setattr(frappe, "get_installed_apps", lambda: site.apps)
+	monkeypatch.setattr(frappe, "_dict", Dict, raising=False)
+	monkeypatch.setattr(frappe, "log_error", lambda **kwargs: frappe.logged.append(kwargs), raising=False)
+	monkeypatch.setattr(frappe, "get_traceback", lambda: "traceback", raising=False)
+	frappe.logged = []
+	frappe.session.user = "customer@example.com"
+	utils = types.ModuleType("frappe.utils")
+	utils.flt = lambda value, precision=None: float(value or 0)
+	utils.get_url = lambda path="": f"https://shop.example{path}"
+	utils.fmt_money = lambda amount, currency=None: f"{amount:,.2f} {currency}"
+	sessions = types.ModuleType("frappe.sessions")
+	sessions.get_csrf_token = lambda: "csrf-of-the-session"
+	monkeypatch.setattr(frappe, "utils", utils, raising=False)
+	monkeypatch.setitem(sys.modules, "frappe.utils", utils)
+	monkeypatch.setitem(sys.modules, "frappe.sessions", sessions)
+
+	def get_gateway_details(args):
+		wanted = args.get("payment_gateway_account", {"is_default": 1, "company": args.company})
+		for default_only in (wanted, {"is_default": 1}):
+			for account in site.accounts:
+				if all(account.get(key) == value for key, value in default_only.items()):
+					return Dict({key: account[key] for key in ("name", "payment_gateway", "payment_account")})
+		return None
+
+	request = types.ModuleType("erpnext.accounts.doctype.payment_request.payment_request")
+	request.get_gateway_details = get_gateway_details
+
+	def get_payment_details(doc):
+		if (
+			"payments" not in site.apps
+			or doc.doctype not in ("Sales Order", "Sales Invoice")
+			or doc.docstatus != 1
+			or not site.permitted
+		):
+			return False, 0
+		amount = get_amount(doc)
+		return (True, amount) if amount > 0 else (False, 0)
+
+	def erpnext_context(context):
+		if not site.permitted:
+			raise frappe.PermissionError
+		context.no_cache = 1
+		context.doc = site.doc
+		context.show_pay_button, context.pay_amount = get_payment_details(site.doc)
+		if context.show_pay_button:
+			context.csrf_token = "csrf-of-the-session"
+
+	def webshop_context(context):
+		if not site.permitted:
+			raise frappe.PermissionError
+		context.no_cache = 1
+		context.doc = site.doc
+		context.enabled_checkout = site.webshop.get("enable_checkout")
+
+	erpnext_page = types.ModuleType("erpnext.templates.pages.order")
+	erpnext_page.get_context, erpnext_page.get_payment_details = erpnext_context, get_payment_details
+	webshop_page = types.ModuleType("webshop.templates.pages.order")
+	webshop_page.get_context = webshop_context
+	for module in (request, erpnext_page, webshop_page):
+		monkeypatch.setitem(sys.modules, module.__name__, module)
+	return SimpleNamespace(erpnext=erpnext_page, webshop=webshop_page)
+
+
+@pytest.fixture
+def site(frappe, monkeypatch):
+	one = Site()
+	one.fakes = install_fakes(monkeypatch, frappe, one)
+	one.frappe = frappe
+	return one
+
+
+def page_module():
+	return importlib.import_module("foss_booking.templates.pages.order")
+
+
+def context_of(site):
+	context = Dict()
+	page_module().get_context(context)
+	return context
+
+
+# --- the pages as the two apps draw them: a minimal transcription of where each puts Pay --------------------------
+
+WEBSHOP_PAGE = (
+	"{% block header_actions %}{% if enabled_checkout %}"
+	f'<a href="{PAY_URL}?dn={{{{ doc.name }}}}&dt={{{{ doc.doctype }}}}" id="pay-for-order">Pay</a>'
+	"{% endif %}{% endblock %}\n"
+	"{% block page_content %}<div>WEBSHOP ORDER {{ doc.name }}</div>{% endblock %}\n"
+)
+ERPNEXT_PAGE = (
+	"{% block header_actions %}{% if show_pay_button %}"
+	f'<form action="{PAY_URL}" method="post"><button id="pay-for-order">Pay {{{{ pay_amount }}}}</button></form>'
+	"{% endif %}{% endblock %}\n"
+	"{% block page_content %}<div>ERPNEXT ORDER {{ doc.name }}</div>{% endblock %}\n"
+)
+
+
+def render(template, **context):
+	env = jinja2.Environment(
+		loader=jinja2.DictLoader(
+			{
+				"ours": (PACKAGE / "templates" / "pages" / "order.html").read_text(encoding="utf-8"),
+				WEBSHOP_BASE: WEBSHOP_PAGE,
+				ERPNEXT_BASE: ERPNEXT_PAGE,
+			}
+		)
+	)
+	env.globals["_"] = lambda message, lang=None, context=None: message
+	return env.get_template(template).render(**context)
+
+
+def drawn(site):
+	"""The page of our template for the context our controller makes."""
+	context = context_of(site)
+	return context, render("ours", **context)
+
+
+# --- when Pay is offered: the state matrix ---------------------------------------------------------------------
+
+
+def settings(**values):
+	return lambda site: site.webshop.update(values)
+
+
+def no_default(site):
+	site.accounts[0].is_default = 0
+
+
+def no_settings_record(site):
+	site.records.clear()
+
+
+def no_controller(site):
+	site.gateways["WayForPay-Test"].gateway_controller = None
+
+
+def drop_payments(site):
+	site.apps.remove("payments")
+
+
+def set_doc(doc):
+	return lambda site: setattr(site, "doc", doc)
+
+
+OFFERED = [
+	("a Sales Order that is not billed", lambda site: None),
+	("a Sales Order partly paid in advance", set_doc(order(advance_paid=200))),
+	("a Sales Invoice with an outstanding amount", set_doc(order("Sales Invoice"))),
+]
+NOT_OFFERED = [
+	("checkout of Webshop off", settings(enable_checkout=0)),
+	("the shop of Webshop off", settings(enabled=0)),
+	("no Payments app", drop_payments),
+	("no default Payment Gateway Account", no_default),
+	("a gateway account whose gateway has no settings record", no_settings_record),
+	("a gateway with no controller named", no_controller),
+	("a Sales Order that is invoiced", set_doc(order(per_billed=100))),
+	("a Sales Order that is partly invoiced", set_doc(order(per_billed=40))),
+	("a Sales Order that is Closed", set_doc(order(status="Closed"))),
+	("a Sales Order that is On Hold", set_doc(order(status="On Hold"))),
+	("a Sales Order paid in full in advance", set_doc(order(advance_paid=1200))),
+	("a Sales Order that is only a draft", set_doc(order(docstatus=0))),
+	("a Sales Invoice with nothing outstanding", set_doc(order("Sales Invoice", outstanding_amount=0))),
+	("a Quotation", set_doc(order("Quotation"))),
+	("a Delivery Note", set_doc(order("Delivery Note"))),
+]
+
+
+@pytest.mark.parametrize(("label", "change"), OFFERED, ids=[label for label, _ in OFFERED])
+def test_pay_is_offered_on_a_configured_site(site, label, change):
+	change(site)
+	context, html = drawn(site)
+
+	assert context.pay_form is True and context.enabled_checkout is False
+	assert context.csrf_token == "csrf-of-the-session" and context.order_base_template == WEBSHOP_BASE
+	assert html.count('id="pay-for-order"') == 1 and "<form" in html
+	assert f"{PAY_URL}?" not in html  # never the GET link of Webshop
+
+
+@pytest.mark.parametrize(("label", "change"), NOT_OFFERED, ids=[label for label, _ in NOT_OFFERED])
+def test_pay_is_not_offered_when_one_thing_is_missing(site, label, change):
+	change(site)
+	context, html = drawn(site)
+
+	assert not context.pay_form and context.enabled_checkout is False
+	assert "pay-for-order" not in html and PAY_URL not in html and "<form" not in html
+	assert "WEBSHOP ORDER" in html and site.frappe.logged == []  # the plain order page, no error
+	assert html == render(WEBSHOP_BASE, **{**context, "enabled_checkout": False})  # nothing added
+
+
+def test_the_amount_is_the_whole_outstanding_amount_of_the_order(site):
+	site.doc = order(advance_paid=200, rounded_total=1300)
+	context, html = drawn(site)
+
+	assert context.pay_amount == "1,100.00 UAH" and "Pay 1,100.00 UAH" in html
+
+
+def test_a_customer_who_may_not_see_the_order_gets_the_refusal_of_the_page(site):
+	site.permitted = False
+
+	with pytest.raises(site.frappe.PermissionError):
+		context_of(site)
+
+
+def test_a_failure_of_the_payment_check_leaves_the_plain_page_and_is_logged(site, monkeypatch):
+	def broken(company):
+		raise RuntimeError("gateway table is gone")
+
+	monkeypatch.setattr(payment, "configured", broken)
+	context, html = drawn(site)
+
+	assert not context.pay_form and "pay-for-order" not in html and "WEBSHOP ORDER" in html
+	assert [entry["title"] for entry in site.frappe.logged] == [
+		"Booking: the Pay button of the order page failed"
+	]
+
+
+def test_an_erpnext_without_the_portal_payment_gives_the_plain_page(site, monkeypatch):
+	monkeypatch.delattr(site.fakes.erpnext, "get_payment_details")
+	context, html = drawn(site)
+
+	assert not context.pay_form and "pay-for-order" not in html and site.frappe.logged == []
+
+
+def test_the_page_of_a_site_with_pay_on_and_off_is_the_golden_page(site):
+	pages = {}
+	pages["pay-on"] = drawn(site)[1]
+	site.webshop["enable_checkout"] = 0
+	pages["pay-off"] = drawn(site)[1]
+	for name, html in pages.items():
+		path = GOLDEN / f"{name}.html"
+		if os.environ.get("UPDATE_GOLDEN"):
+			path.parent.mkdir(parents=True, exist_ok=True)
+			path.write_text(html, encoding="utf-8")
+		assert html == path.read_text(encoding="utf-8"), name
+	assert "csrf-of-the-session" in pages["pay-on"] and "pay-for-order" not in pages["pay-off"]
+
+
+def test_the_form_is_the_post_of_erpnext_with_the_token_of_the_session(site):
+	_, html = drawn(site)
+	form = html[html.index("<form") : html.index("</form>")]
+
+	assert f'action="{PAY_URL}"' in form and 'method="post"' in form
+	for name, value in (
+		("csrf_token", "csrf-of-the-session"),
+		("dn", "SAL-ORD-1"),
+		("dt", "Sales Order"),
+		("submit_doc", "1"),
+		("order_type", "Shopping Cart"),
+	):
+		assert f'<input type="hidden" name="{name}" value="{value}">' in form, name
+	assert (
+		'<button type="submit" class="btn btn-primary btn-sm" id="pay-for-order">Pay 1,200.00 UAH</button>'
+		in form
+	)
+
+
+def test_a_value_of_the_order_is_escaped_in_the_form(site):
+	site.doc = order(name='SAL"><script>')
+	_, html = drawn(site)
+	form = html[html.index("<form") : html.index("</form>")]
+
+	assert "<script>" not in form and form.count("&#34;&gt;&lt;script&gt;") == 1
+
+
+# --- a site without Webshop: the page of ERPNext, nothing added -------------------------------------------------
+
+
+def no_webshop(site):
+	site.apps[:] = ["frappe", "erpnext", "payments", "foss_booking"]
+
+	def refuse(context):
+		raise AssertionError("Webshop is not installed")
+
+	site.fakes.webshop.get_context = refuse
+
+
+@pytest.mark.parametrize("payments", [True, False], ids=["with Payments", "without Payments"])
+def test_without_webshop_the_page_is_the_page_of_erpnext(site, payments):
+	no_webshop(site)
+	if not payments:
+		site.apps.remove("payments")
+	context, html = drawn(site)
+	alone = Dict()
+	site.fakes.erpnext.get_context(alone)
+
+	assert context.order_base_template == ERPNEXT_BASE
+	assert {key: value for key, value in context.items() if key != "order_base_template"} == alone
+	assert html == render(ERPNEXT_BASE, **alone)  # byte for byte, also the form of ERPNext, drawn once
+	assert html.count("pay-for-order") == (1 if payments else 0) and "ERPNEXT ORDER" in html
+
+
+def test_without_webshop_an_unconfigured_site_adds_no_check_of_its_own(site, monkeypatch):
+	no_webshop(site)
+	monkeypatch.setattr(payment, "configured", lambda company: pytest.fail("no check without Webshop"))
+
+	drawn(site)
+
+
+# --- the rules in one place -------------------------------------------------------------------------------------
+
+
+def test_a_quotation_is_never_payable_whatever_the_site(site):
+	assert payment.order_payable(order("Quotation")) is False
+	assert payment.order_payable(order()) is True
+
+
+def test_a_site_without_webshop_or_payments_is_not_configured(site):
+	assert payment.configured("Z") is True
+	site.apps.remove("webshop")
+	assert payment.configured("Z") is False
+	site.apps.append("webshop")
+	site.apps.remove("payments")
+	assert payment.configured("Z") is False
+
+
+def test_the_default_account_of_another_company_is_what_erpnext_charges_so_it_counts(site):
+	site.accounts[0].company = "Other"
+
+	assert payment.configured("Z") is True  # get_gateway_details falls back to any default account
+
+
+# --- the payer of the gateway ----------------------------------------------------------------------------------
+
+
+def request(portal):
+	return SimpleNamespace(flags=SimpleNamespace(portal_payment=portal), email_to="staff@example.com")
+
+
+def test_the_customer_who_pays_on_the_portal_is_the_payer_not_the_staff_user(site):
+	pr = request(portal=True)
+	payment.payer_email(pr)
+
+	assert pr.email_to == "customer@example.com"
+
+
+def test_a_payment_request_of_the_staff_keeps_its_address(site):
+	pr = request(portal=False)
+	payment.payer_email(pr)
+
+	assert pr.email_to == "staff@example.com"
+	assert hooks.doc_events["Payment Request"] == {"before_insert": "foss_booking.payment.payer_email"}
+
+
+# --- the link of the approval mail -----------------------------------------------------------------------------
+
+
+def test_the_approval_mail_names_the_order_only_when_payment_is_configured(site):
+	site.frappe.docs[("Sales Order", "SAL-ORD-1")] = site.doc
+
+	assert payment.order_link("SAL-ORD-1") == "https://shop.example/orders/SAL-ORD-1"
+	assert payment.order_link("") == "" and payment.order_link(None) == ""
+	site.webshop["enable_checkout"] = 0
+	assert payment.order_link("SAL-ORD-1") == ""
+
+
+def test_the_link_is_left_out_of_a_billed_or_closed_order(site):
+	for doc in (order(per_billed=100), order(status="Closed")):
+		site.frappe.docs[("Sales Order", "SAL-ORD-1")] = doc
+		assert payment.order_link("SAL-ORD-1") == ""
+
+
+def test_a_failure_of_the_link_never_costs_the_mail(site):
+	assert payment.order_link("NO-SUCH-ORDER") == ""
+	assert [entry["title"] for entry in site.frappe.logged] == [
+		"Booking: the payment link of the mail failed"
+	]
+
+
+@pytest.mark.parametrize("language", ["uk", "ru", "en"])
+def test_the_summary_of_the_mail_has_the_pay_row_only_with_the_link(language):
+	rows = {
+		"service": "Crane",
+		"resources": (),
+		"start": wording_time(),
+		"end": wording_time(),
+		"booker_zone": "Europe/Kyiv",
+		"business_zone": "Europe/Kyiv",
+		"rental": True,
+	}
+	link = "https://shop.example/orders/SAL-ORD-1"
+	with_link = wording.summary_rows(language, pay_link=link, **rows)
+	without = wording.summary_rows(language, **rows)
+
+	assert with_link[:-1] == without and with_link[-1] == (
+		wording.words(language)["label"]["pay"],
+		link,
+		link,
+	)
+	assert (
+		wording.words(language)["label"]["pay"]
+		== {
+			"uk": "Оплатити онлайн",
+			"ru": "Оплатить онлайн",
+			"en": "Pay online",
+		}[language]
+	)
+
+
+def wording_time():
+	from datetime import datetime, timezone
+
+	return datetime(2027, 3, 1, 12, 0, tzinfo=timezone.utc)
+
+
+# --- the page route and the words ------------------------------------------------------------------------------
+
+
+def run_check(monkeypatch, frappe, *, apps, cart_winner="foss_booking", page_winner="foss_booking"):
+	"""`install.check_cart_templates` with the template loader and the page lookup faked; the Error Log titles."""
+	from foss_booking import install
+
+	class Env:
+		def get_template(self, name):
+			return SimpleNamespace(filename=f"/bench/apps/{cart_winner}/{cart_winner}/{name}")
+
+	class TemplatePage:
+		def __init__(self, path):
+			assert path == "order"
+			self.app = page_winner
+
+	jinja = types.ModuleType("frappe.utils.jinja")
+	jinja.get_jenv = lambda: Env()
+	page = types.ModuleType("frappe.website.page_renderers.template_page")
+	page.TemplatePage = TemplatePage
+	for module in (jinja, page):
+		monkeypatch.setitem(sys.modules, module.__name__, module)
+	logged = []
+	monkeypatch.setattr(frappe, "get_installed_apps", lambda: apps)
+	monkeypatch.setattr(frappe, "log_error", lambda **kwargs: logged.append(kwargs), raising=False)
+	install.check_cart_templates()
+	return logged
+
+
+def test_the_check_is_quiet_when_our_templates_and_our_order_page_win(frappe, monkeypatch):
+	assert run_check(monkeypatch, frappe, apps=["frappe", "erpnext", "webshop", "foss_booking"]) == []
+	assert run_check(monkeypatch, frappe, apps=["frappe", "erpnext", "foss_booking"], page_winner="x") == []
+
+
+def test_the_check_names_the_order_page_that_loses_and_says_to_install_after_webshop(frappe, monkeypatch):
+	logged = run_check(
+		monkeypatch, frappe, apps=["erpnext", "foss_booking", "webshop"], page_winner="webshop"
+	)
+
+	assert [entry["title"] for entry in logged] == ["Booking: Webshop order page wins over the payment page"]
+	message = logged[0]["message"]
+	assert "install foss_booking after webshop" in message and "webshop" in message
+	assert "template_apps" not in message  # the route of a page does not follow it
+
+
+def test_the_check_still_names_the_cart_templates_and_the_order_page_apart(frappe, monkeypatch):
+	logged = run_check(
+		monkeypatch,
+		frappe,
+		apps=["erpnext", "foss_booking", "webshop"],
+		cart_winner="webshop",
+		page_winner="webshop",
+	)
+
+	assert [entry["title"] for entry in logged] == [
+		"Booking: Webshop cart templates win over the rental cart",
+		"Booking: Webshop order page wins over the payment page",
+	]
+
+
+# --- the files --------------------------------------------------------------------------------------------------
+
+
+def test_the_page_is_made_of_the_template_the_controller_and_two_empty_package_files():
+	pages = PACKAGE / "templates" / "pages"
+
+	assert (PACKAGE / "templates" / "__init__.py").read_text() == (pages / "__init__.py").read_text() == ""
+	source = (pages / "order.html").read_text(encoding="utf-8")
+	assert "{% extends order_base_template %}" in source and "{{ super() }}" in source
+	assert "{% if pay_form -%}" in source and "href" not in source  # a form, never a link
+	assert (pages / "order.py").is_file()
+
+
+def test_pay_has_its_translations_in_uk_and_ru():
+	import csv
+
+	for language, word in (("uk", "Сплатити"), ("ru", "Оплатить")):
+		with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
+			rows = [row for row in csv.reader(handle) if row[0] == "Pay"]
+		assert rows == [["Pay", word, "Amount"]]  # ERPNext's own word: the context "Amount"
+	assert '_("Pay", None, "Amount")' in (PACKAGE / "templates" / "pages" / "order.html").read_text(
+		encoding="utf-8"
+	)

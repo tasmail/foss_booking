@@ -78,6 +78,8 @@ doc_events = {
 		"on_trash": "foss_booking.orders.release_all",
 		"on_update_after_submit": "foss_booking.orders.after_submit_change",
 	},
+	# the customer who pays an order on the portal is the payer of the gateway, not the staff user who made the order
+	"Payment Request": {"before_insert": "foss_booking.payment.payer_email"},
 }
 update_website_context = ["foss_booking.shop.product_page", "foss_booking.shop.order_page"]
 

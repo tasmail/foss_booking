@@ -1,0 +1,18 @@
+{#- Online Booking (order.py): the page of Webshop (or of ERPNext without Webshop) and, when online payment is configured,
+    the form that pays the order. No markup of Webshop or ERPNext is copied; the base is named by `order_base_template`.
+    Without the form the output is the output of the base page, byte for byte. -#}
+{% extends order_base_template %}
+
+{% block page_content -%}
+{% if pay_form -%}
+<form class="text-right mb-3" action="/api/method/erpnext.accounts.doctype.payment_request.payment_request.make_payment_request" method="post" data-fb-pay>
+	<input type="hidden" name="csrf_token" value="{{ csrf_token | e }}">
+	<input type="hidden" name="dn" value="{{ doc.name | e }}">
+	<input type="hidden" name="dt" value="{{ doc.doctype | e }}">
+	<input type="hidden" name="submit_doc" value="1">
+	<input type="hidden" name="order_type" value="Shopping Cart">
+	<button type="submit" class="btn btn-primary btn-sm" id="pay-for-order">{{ _("Pay", None, "Amount") }} {{ pay_amount | e }}</button>
+</form>
+{% endif -%}
+{{ super() }}
+{%- endblock %}
