@@ -338,3 +338,20 @@ def test_the_breadcrumbs_of_a_portal_page_are_translated_into_a_new_list():
 	assert shared == [{"label": "Quotations", "route": "quotations"}]  # the shared defaults are not changed
 	assert order_page("Quotation", Doc()).parents == []
 	assert order_page(None, Doc(), shared).parents is shared  # a page that is no document: untouched
+	assert order_page("Quotation", Doc(), shared, name=None).parents is shared  # a list page: untouched
+
+
+def test_a_breadcrumb_entry_without_a_label_is_left_as_it_is():
+	# the list pages of Frappe and the pages of Webshop use `title` or `name`; a `label` is not guaranteed
+	entries = [
+		{"route": "me", "title": "My Account"},
+		{"name": "Home", "route": "/"},
+		{"label": "", "route": "x"},
+		{"label": None, "route": "y"},
+		"Home",
+		None,
+		{"label": "Orders", "route": "orders"},
+	]
+	context = order_page("Sales Order", Doc(), entries)
+	assert context.parents == [*entries[:6], {"label": "uk:Orders", "route": "orders"}]
+	assert entries[-1] == {"label": "Orders", "route": "orders"}

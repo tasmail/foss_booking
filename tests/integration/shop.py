@@ -1361,6 +1361,19 @@ def scenario_ki():
 			page.status == 200 and _breadcrumb(page.text)[:1] == [label],
 			(page.status, _breadcrumb(page.text)),
 		)
+	lists = {
+		path: m4.http_call("GET", path, headers={"Cookie": session[0]}).status
+		for path in ("/quotations", "/orders", "/invoices")
+	}
+	route = frappe.db.get_value("Website Item", {"item_code": CRANE}, "route")
+	lists[f"/{route}?doctype=x"] = m4.http_call(
+		"GET", f"/{route}?doctype=x", headers={"Cookie": session[0]}
+	).status
+	R.check(
+		"ki the list pages of the portal and a product page with a doctype in the URL are served (their breadcrumb has no label)",
+		set(lists.values()) == {200},
+		lists,
+	)
 	shop(enable_checkout=0, payment_gateway_account="")
 	plain = _session(USERS[1])
 	_post(plain, "webshop.webshop.shopping_cart.cart.update_cart", {"item_code": NUT, "qty": 2})
