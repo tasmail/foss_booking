@@ -16,7 +16,8 @@
   Lost"; the customer cancels a waiting request from the manage link of the mail (the request is set Lost,
   "Cancelled by customer"). A request that expired cannot be approved any more (the customer was told).
 
-Online payment is not here: it is the standard Webshop order page after approval (K3, see AGENTS.md).
+Online payment is not in this module: it is the order page of the app after approval, `templates/pages/order.py`
+(K3, see AGENTS.md); a site without a configured payment shows no Pay.
 Needs a site: covered by `tests/integration/shop.py`; the pure rules are in `shop_logic.py`.
 """
 
@@ -238,8 +239,9 @@ HIDE_PAY = "<style>#pay-for-order{display:none !important}</style>"
 def order_page(context):
 	"""`update_website_context` of the portal page of a Quotation (`/quotations/<name>`): a shop rental request shows no
 	"Pay" button (Webshop shows it while checkout is on, and ERPNext refuses a payment against a Quotation; payment
-	comes after approval, on the Sales Order). The hook runs before the page's own context (which sets
-	`enabled_checkout`), so the button is hidden by a style in the head."""
+	comes after approval, on the Sales Order). The hooks run AFTER the page's own context (which sets
+	`enabled_checkout`) and before the template is drawn; the button is hidden by a style in the head so that it is
+	hidden also while Webshop's own order page is the one drawn (this app installed before Webshop)."""
 	form = frappe.form_dict or {}
 	if form.get("doctype") != "Quotation" or not form.get("name"):
 		return

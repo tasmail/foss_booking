@@ -1,3 +1,5 @@
+import os
+
 import frappe
 
 from foss_booking.booking_core.cells import ensure_schema
@@ -273,12 +275,16 @@ def after_migrate():
 
 
 def check_cart_templates():
-	"""`after_install` and `after_migrate`: Webshop's cart templates are overridden by the app installed last; when
-	Webshop was installed after this app its templates win and a rental cart shows no period (the guards still refuse
-	a direct order). Logged once per migrate as an Error Log row."""
+	"""`after_install` and `after_migrate`: Webshop's cart templates and its order page are overridden by the app
+	installed last; when Webshop was installed after this app its templates win, a rental cart shows no period (the
+	guards still refuse a direct order) and the order page has no working Pay. When the page `order` of ANOTHER app
+	(not ERPNext, not Webshop) is the one this app replaces, that is named too. Each is logged once per migrate as an
+	Error Log row."""
 	if "webshop" not in frappe.get_installed_apps():
 		return
 	from frappe.utils.jinja import get_jenv
+
+	from foss_booking.payment import order_page_app
 
 	frappe.local.jloader = (
 		None  # a loader cached earlier in this process may not know this app yet (install-app)
@@ -289,7 +295,30 @@ def check_cart_templates():
 		if "foss_booking" not in path:
 			frappe.log_error(
 				title="Booking: Webshop cart templates win over the rental cart",
-				message=f"templates/includes/cart/{name} resolves to {path}: install foss_booking after webshop, or "
-				"list the apps in the hook template_apps.",
+				message=f"templates/includes/cart/{name} resolves to {path}: install foss_booking after webshop.",
 			)
-			return
+			break
+	# the route of a page follows the installation order alone: `template_apps` changes the template, not the route
+	winner = order_page_app()
+	if winner != "foss_booking":
+		frappe.log_error(
+			title="Booking: the order page of another app wins over the payment page",
+			message=f"The page `order` resolves to the app {winner}, so there is no Pay of foss_booking on it: install "
+			"foss_booking after webshop (the order page of another app, if that is the one, is used as it is).",
+		)
+		return
+	replaced = [
+		app
+		for app in frappe.get_installed_apps()
+		if app not in ("frappe", "erpnext", "webshop", "foss_booking")
+		and any(
+			os.path.isfile(frappe.get_app_path(app, "templates", "pages", f"order.{ext}"))
+			for ext in ("html", "py")
+		)
+	]
+	if replaced:
+		frappe.log_error(
+			title="Booking: the order page of another app is replaced by the payment page",
+			message=f"The app {', '.join(replaced)} ships its own page `order`; the page of foss_booking replaces it "
+			"(it was installed earlier). Install foss_booking before it if that page is the one to keep.",
+		)

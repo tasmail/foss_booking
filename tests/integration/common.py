@@ -304,7 +304,13 @@ def run_workers(site, sites_path, n, jobs):
 
 class Report:
 	def __init__(self):
-		self.lines, self.failed = [], 0
+		self.lines, self.failed, self.not_run = [], 0, 0
+
+	def skip(self, name, reason):
+		"""Checks that could not be made on this site: neither a pass nor a failure (counted apart in the summary)."""
+		self.lines.append(f"NOT RUN {name}: {reason}")
+		print(self.lines[-1], flush=True)
+		self.not_run += 1
 
 	def check(self, name, ok, detail=""):
 		self.lines.append(f"{'PASS' if ok else 'FAIL'} {name}{': ' + str(detail) if detail != '' else ''}")

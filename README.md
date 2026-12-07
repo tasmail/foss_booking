@@ -62,17 +62,22 @@ A rental has no page on the booking site: it is not in the list or the embed, an
    Booking Settings caps, per product, the requests and holds that are still open (the holds of carts too; an expired
    hold is not counted).
 
-The app has no payment code of its own. A waiting request is a Quotation, and ERPNext accepts no payment against a
-Quotation (the app hides Webshop's "Pay" on a rental Quotation). After approval the order is an ordinary Sales Order:
-the owner invoices it or sends the customer a standard Payment Request from the Desk (this needs the Payments app and a
-Payment Gateway Account). ERPNext's `make_payment_request` (15.126 and later) is POST-only and accepts only a Sales
-Order or a Sales Invoice of the customer's own, submitted and visible on the website, never a Quotation. Webshop's order
-page draws "Pay" as a plain link (GET) when checkout is on, and the POST-only endpoint refuses it ("Not permitted"), so
-Webshop's stock "Pay" does not work on current v15 (read from the sources, not run on a live site). A working "Pay" on
-the approved Sales Order, shown only when online payment is configured on the site and otherwise a plain request, is
-planned (K3). Webshop's checkout may be switched on only with a Payment Gateway Account: the Webshop Settings form
-switches it off itself without one, and a value forced by SQL breaks the login of every customer. Install this app after
-Webshop: its cart templates win only then, and a migrate logs an Error Log row otherwise.
+Online payment of an approved order is ERPNext's own, offered only when the site is set up for it. A waiting request is a
+Quotation, and ERPNext accepts no payment against a Quotation (the app hides Webshop's "Pay" on a rental Quotation). After
+approval the order is an ordinary Sales Order. While online payment is NOT configured on the site the flow is exactly the
+plain request: approval, a Sales Order, the owner invoices it; no "Pay" button and no error. Online payment is configured
+when Webshop's shop and its checkout are on, the Payments app is installed, and the company has a default Payment Gateway
+Account whose gateway has its settings record (a gateway app such as Stripe, PayPal, Razorpay or WayForPay); then the approved Sales Order
+page of the customer (and a Sales Invoice with an amount outstanding) has a working "Pay" for the whole outstanding amount,
+and the approval mail has a "Pay online" link to the order page. Pay goes to the gateway; a payment makes a Payment Entry and, for an order that
+came from the shop cart, ERPNext's automatic Sales Invoice. A cancellation or a refund is done by hand (see AGENTS.md).
+Webshop's own "Pay" is a plain link (GET) to ERPNext's POST-only `make_payment_request` (15.126 and later), which refuses
+it, so the app's order page replaces it with ERPNext's POST form. The order page is the page of Webshop byte for byte only
+while Webshop's checkout is off; with the checkout on and payment not configured the page loses Webshop's dead "Pay" link and
+its loyalty-points panel, for every order and invoice, goods orders included (accepted by the owner). Webshop's checkout may be switched on only with a Payment
+Gateway Account: the Webshop Settings form switches it off itself without one, and a value forced by SQL breaks the login
+of every customer. Install this app after Webshop: its cart templates and its order page win only then, and a migrate logs
+an Error Log row otherwise.
 
 ### Price tiers
 
@@ -150,7 +155,8 @@ booking, order or quotation uses a demo service, resource or rental Item.
 
 ## Not included
 
-Online payment (this version has no payment code; the Payments section of Booking Settings has nothing behind it),
+Payments of its own (online payment is ERPNext's, see above; the Payments section of Booking Settings has nothing behind
+it), refunds and a deposit instead of the whole amount,
 Google and Microsoft calendar connections (only a read-only ICS busy-time feed and the calendar file in the mails exist),
 and SMS.
 

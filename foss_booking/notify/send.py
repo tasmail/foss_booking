@@ -33,6 +33,7 @@ from html import escape
 
 import frappe
 
+from foss_booking import payment
 from foss_booking.booking_core import logic
 from foss_booking.engine.tokens import issue_token
 from foss_booking.notify import content, templates, wording
@@ -250,6 +251,8 @@ def _summary(doc, kind, language, names, zones):
 			if rental and kind == "owner_rental_new" and doc.owner_pending_since and doc.hold_expires_at
 			else None
 		),
+		# the approved order of a shop rental: its page, only when the site takes online payment
+		pay_link=payment.order_link(doc.get("sales_order")) if kind == "confirmation" else "",
 	)
 
 
