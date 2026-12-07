@@ -1288,7 +1288,7 @@ def _post(session, method, form=None):
 
 def _breadcrumb(html):
 	"""The names in the breadcrumb of a page, in order."""
-	found = re.search(r'<ol class="breadcrumb".*?</ol>', html, re.S)
+	found = re.search(r'<ol class="breadcrumb".*?</ol>', html, re.DOTALL)
 	return re.findall(r'itemprop="name">([^<]*)<', found.group(0)) if found else []
 
 
