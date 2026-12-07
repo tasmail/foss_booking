@@ -72,7 +72,7 @@ Cart", which `orders.py` leaves to `shop.py`); its rental line holds the period 
 `owner_decision_hours` (0: no deadline) and the "request received" (per rental line) and owner mails (opening the Quotation) go out; the
 Sales Order submit of `orders.py` confirms; "Set as Lost" or the customer's cancel from the mail's manage link releases. The customer may
 not move a request's Booking, and may not cancel or move one that a Sales Order took (contact the business); the manage page offers the cancel and reschedule buttons and the cancel/reschedule sentence only when the server would allow them (one rule, `booking_core.logic.order_keeps_booking` and the cutoff) and otherwise tells a confirmed booking's holder to contact the business. After the decision deadline
-the customer is told the request expired, but `/quotations/<name>` shows it open until ERPNext's job marks it Expired after `valid_till`.
+the customer is told the request expired, but `/quotations/<name>` shows it open until ERPNext's job marks it Expired after `valid_till`. Customer mails follow the page language at hold time (the picker sends it as `_lang`, kept as the Booking's `booker_language`); owner mails follow Booking Settings `default_language`.
 
 The picker is a date-time component (FB-4), not native fields: each end of the period is a date button that opens a month calendar
 (range: the end calendar knows the chosen start) and a time list. Days the product cannot be rented on are grey and not selectable; the

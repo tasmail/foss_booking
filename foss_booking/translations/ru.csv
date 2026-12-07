@@ -745,6 +745,7 @@ This period is not available. Please choose another period.,Этот перио�
 Row {row}: the rental request has expired and the customer was told; it cannot be approved any more. Make a new quotation.,"Строка {row}: срок запроса на аренду истёк, клиент уведомлён; его уже нельзя подтвердить. Создайте новое коммерческое предложение."
 Log in to send a rental request.,"Войдите, чтобы отправить запрос на аренду."
 Add the period to the cart,Добавить период в корзину
+Prices are shown without VAT.,Цены указаны без НДС.
 Request expired,Срок запроса истёк
 Send rental request,Отправить запрос на аренду
 This period is no longer held for you.,Этот период больше не удерживается для вас.

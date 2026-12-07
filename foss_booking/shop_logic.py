@@ -132,6 +132,7 @@ def picker_words(_, lang, minimum, maximum, place):
 		"zone_mine": _("My time"),
 		"zone_show": _("Show times in"),
 		"button": _("Add the period to the cart"),
+		"vat_note": _("Prices are shown without VAT."),
 		"failed": _("Something went wrong. Please try again."),
 	}
 
@@ -152,10 +153,11 @@ def _when(side, legend, words):
 	)
 
 
-def picker_html(item_code, config, words, tiers=()):
+def picker_html(item_code, config, words, tiers=(), price_shown=False):
 	"""The picker that replaces "Add to Cart" on the product page of a rental Item: the date and the time of the start and of
 	the end (the script fills the days and the times from `rental_days`), the empty quote, the error line and the button;
-	in front of its form the price tiers (`price_tiers_html(tiers)`, outside the picker root).
+	in front of its form the price tiers (`price_tiers_html(tiers)`, outside the picker root). `price_shown`: the shop shows
+	its price on this page, and one muted line under it says that prices are without VAT (`words["vat_note"]`).
 	`config`: `lang`, `zone` (the business zone), `max_hours` (0 = the longest rental there is). `words`: every translated
 	text (`title`, `from`, `to`, `minimum`, `maximum`, `start_date`, `end_date`, `start_time`, `end_time`, `button`,
 	`failed` and the `SCRIPT_WORDS`). Every value is escaped; the script gets its words as one escaped attribute."""
@@ -164,7 +166,12 @@ def picker_html(item_code, config, words, tiers=()):
 	return (
 		f"{HIDE_ADD_TO_CART}"
 		f'<link rel="stylesheet" href="{STYLE}">'
-		f"{price_tiers_html(tiers)}"
+		+ (
+			f'<p class="fb-shell fb-vat-note" data-fb-vat-note>{escape(words["vat_note"])}</p>'
+			if price_shown
+			else ""
+		)
+		+ f"{price_tiers_html(tiers)}"
 		f'<form class="fb-shell fb-rental-picker fb-rent" data-fb-rental-picker data-item-code="{escape(item_code)}" '
 		f'data-lang="{escape(config["lang"])}" data-zone="{escape(config["zone"])}" '
 		f'data-max-hours="{int(config["max_hours"])}" data-days-url="{DAYS_URL}" '

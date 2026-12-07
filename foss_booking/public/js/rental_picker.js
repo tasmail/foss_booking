@@ -839,8 +839,10 @@
 
 	/* --- the quote and the cart --- */
 
+	/* the fields of the period, and the language of the page: the server answers (the quote rows, the language of the
+	   booker's mails) in the page language, not in the one of the signed-in user's profile */
 	function values() {
-		var out = { item_code: cfg.item };
+		var out = { item_code: cfg.item, _lang: cfg.lang };
 		NAMES.forEach(function (name) {
 			out[name] = root.elements[name].value;
 		});
