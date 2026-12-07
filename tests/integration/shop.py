@@ -74,6 +74,7 @@ SHOP_SETTINGS = (
 	"payment_gateway_account",
 )
 SAVED = {}
+DEFAULTS_KEY = "foss_booking_kn_default_gateway_accounts"  # the default gateway accounts `kn` switched off
 
 
 def bind(report, names, site, sites_path):
@@ -378,9 +379,10 @@ def teardown():
 	if frappe.db.exists("Payment Gateway", GATEWAY):
 		frappe.delete_doc("Payment Gateway", GATEWAY, force=True, ignore_permissions=True)
 	_wayforpay_teardown()
-	for name in SAVED.pop("defaults", []):  # the default Payment Gateway Accounts of the site, put back
+	for name in _saved_defaults():  # the default Payment Gateway Accounts of the site, put back
 		if frappe.db.exists("Payment Gateway Account", name):
 			frappe.db.set_value("Payment Gateway Account", name, "is_default", 1)
+	frappe.defaults.clear_default(DEFAULTS_KEY)
 	if frappe.db.exists("Price List", PRICES):
 		frappe.delete_doc("Price List", PRICES, force=True, ignore_permissions=True)
 	frappe.db.commit()
@@ -479,7 +481,7 @@ def mails(address, bookings):
 	return [str(email.message_from_string(message, policy=policy.SMTP)["Subject"]) for (message,) in rows]
 
 
-def mail_text(address, booking_name):
+def mail_text(address, booking_name, part="plain"):
 	import email
 	from email import policy
 
@@ -491,7 +493,7 @@ def mail_text(address, booking_name):
 	if not rows:
 		return ""
 	msg = email.message_from_string(rows[0][0], policy=policy.SMTP)
-	return msg.get_body(("plain",)).get_content()
+	return msg.get_body((part,)).get_content()
 
 
 def send_request(user):
@@ -1725,7 +1727,7 @@ def scenario_km():
 
 # --- kn: the online payment of an approved order -----------------------------------------------------------------
 
-ORDER_PAGE_WARNING = "Booking: Webshop order page wins over the payment page"
+ORDER_PAGE_WARNING = "Booking: the order page of another app wins over the payment page"
 PAY_METHOD = "erpnext.accounts.doctype.payment_request.payment_request.make_payment_request"
 
 
@@ -1744,11 +1746,17 @@ def _kn_order(user, week):
 	return request, so
 
 
+def _saved_defaults():
+	return json.loads(frappe.defaults.get_global_default(DEFAULTS_KEY) or "[]")
+
+
 def _defaults_off():
-	"""No Payment Gateway Account is the default one of the site (they are put back by `teardown`)."""
+	"""No Payment Gateway Account is the default one of the site. The names are kept in a Default of the site (durable:
+	a run that died before its `teardown` is repaired by the `teardown` at the start of the next one)."""
 	names = frappe.get_all("Payment Gateway Account", filters={"is_default": 1}, pluck="name")
-	saved = SAVED.setdefault("defaults", [])
+	saved = _saved_defaults()
 	saved.extend(name for name in names if name not in saved)
+	frappe.defaults.set_global_default(DEFAULTS_KEY, json.dumps(saved))
 	for name in names:
 		frappe.db.set_value("Payment Gateway Account", name, "is_default", 0)
 	frappe.db.commit()
@@ -1784,7 +1792,10 @@ def _pay_form(html):
 
 
 def _has_pay(html):
-	return "pay-for-order" in html or "make_payment_request" in html or "data-fb-pay" in html
+	"""A Pay control in the page: Webshop's button, our form or a link that calls the endpoint. Webshop inlines its
+	order.js into every order page and that script names `make_payment_request` (the loyalty points), and the style
+	that hides the button names `#pay-for-order`: only the markup `id="pay-for-order"` and the call `...?` count."""
+	return 'id="pay-for-order"' in html or "data-fb-pay" in html or "make_payment_request?" in html
 
 
 def _requests(reference):
@@ -1888,7 +1899,9 @@ def scenario_kn():
 	)
 	R.check(
 		"kn payment not configured: the approval mail names no order",
-		"/orders/" not in mail_text(USERS[0], booking1) and bool(mail_text(USERS[0], booking1)),
+		"/orders/" not in mail_text(USERS[0], booking1)
+		and "/orders/" not in mail_text(USERS[0], booking1, "html")
+		and bool(mail_text(USERS[0], booking1)),
 		mail_text(USERS[0], booking1)[:200],
 	)
 	states = (
@@ -1918,10 +1931,10 @@ def scenario_kn():
 
 	# ---- payment configured: the offline gateway --------------------------------------------------------------
 	if "wayforpay" not in frappe.get_installed_apps() or currency not in ("UAH", "USD", "EUR"):
-		R.check(
-			"kn the paid half needs the test app wayforpay and a company in UAH, USD or EUR",
-			True,
-			f"skipped ({currency})",
+		R.skip(
+			"kn the paid half (the Pay form, the press, the payment)",
+			f"needs the test app wayforpay (installed: {'wayforpay' in frappe.get_installed_apps()}) "
+			f"and a company in UAH, USD or EUR (this one: {currency})",
 		)
 		return
 	_defaults_off()
@@ -2041,8 +2054,10 @@ def scenario_kn():
 	booking2 = request2.items[0].booking
 	R.check(
 		"kn configured: the approval mail names the order page (and nothing technical)",
-		f"/orders/{so2.name}" in mail_text(USERS[0], booking2),
-		mail_text(USERS[0], booking2)[:300],
+		bool(
+			re.search(rf'<a href="[^"]*/orders/{so2.name}">[^<]+</a>', mail_text(USERS[0], booking2, "html"))
+		),
+		mail_text(USERS[0], booking2, "html")[:300],
 	)
 	page2 = _order_page(first, "orders", so2.name)
 	press = _press(first, "Sales Order", so2.name, _pay_form(page2.text).get("csrf_token", ""))

@@ -7,10 +7,13 @@ Payment is "configured" on a site only when ALL of these hold; otherwise the sho
 2. the Payments app is installed;
 3. ERPNext's `get_gateway_details` finds a Payment Gateway Account for the company (the account the payment will
    really be made through: the DEFAULT one, not `Webshop Settings.payment_gateway_account`) and the Payment Gateway
-   of it has its settings record (`gateway_settings` and `gateway_controller` set, the record present).
+   of it has its settings record, found as the Payments app finds it (`get_payment_gateway_controller`): the record
+   `gateway_settings` / `gateway_controller` when the controller is named, else the single record `<gateway> Settings`
+   (Razorpay, PayPal, Paytm, Paymob: no controller) when that DocType exists. No call to a gateway is made.
 
 The order page (`templates/pages/order.py`) adds ERPNext's own `get_payment_details` (website permission, amount > 0);
-the approval mail (`order_link`) adds nothing of its own. Needs a site: covered by `tests/integration/shop.py` (`kn`).
+the approval mail (`order_link`) adds ERPNext's `get_amount` (amount > 0), the one rule the page takes from
+`get_payment_details`. Needs a site: covered by `tests/integration/shop.py` (`kn`).
 """
 
 from urllib.parse import quote
@@ -37,12 +40,14 @@ def configured(company):
 	gateway = frappe.db.get_value(
 		"Payment Gateway", account.payment_gateway, ["gateway_settings", "gateway_controller"], as_dict=True
 	)
-	return bool(
-		gateway
-		and gateway.gateway_settings
-		and gateway.gateway_controller
-		and frappe.db.exists(gateway.gateway_settings, gateway.gateway_controller)
-	)
+	if not gateway:
+		return False
+	if gateway.gateway_controller:
+		return bool(
+			gateway.gateway_settings
+			and frappe.db.exists(gateway.gateway_settings, gateway.gateway_controller)
+		)
+	return bool(frappe.db.exists("DocType", f"{account.payment_gateway} Settings"))  # a single-record gateway
 
 
 def order_payable(doc):
@@ -64,7 +69,10 @@ def order_link(name):
 	if not name:
 		return ""
 	try:
-		if not order_payable(frappe.get_doc("Sales Order", name)):
+		from erpnext.accounts.doctype.payment_request.payment_request import get_amount
+
+		doc = frappe.get_doc("Sales Order", name)
+		if not order_payable(doc) or get_amount(doc) <= 0:  # the page offers no Pay without an amount either
 			return ""
 	except Exception:  # noqa: BLE001 - the confirmation mail must go out without the link
 		frappe.log_error(title="Booking: the payment link of the mail failed", message=frappe.get_traceback())

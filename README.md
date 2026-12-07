@@ -66,12 +66,14 @@ Quotation, and ERPNext accepts no payment against a Quotation (the app hides Web
 approval the order is an ordinary Sales Order. While online payment is NOT configured on the site the flow is exactly the
 plain request: approval, a Sales Order, the owner invoices it; no "Pay" button and no error. Online payment is configured
 when Webshop's shop and its checkout are on, the Payments app is installed, and the company has a default Payment Gateway
-Account whose gateway has its settings record (a gateway app such as Stripe or WayForPay); then the approved Sales Order
+Account whose gateway has its settings record (a gateway app such as Stripe, PayPal, Razorpay or WayForPay); then the approved Sales Order
 page of the customer (and a Sales Invoice with an amount outstanding) has a working "Pay" for the whole outstanding amount,
-and the approval mail names the order page. Pay goes to the gateway; a payment makes a Payment Entry and, for an order that
+and the approval mail has a "Pay online" link to the order page. Pay goes to the gateway; a payment makes a Payment Entry and, for an order that
 came from the shop cart, ERPNext's automatic Sales Invoice. A cancellation or a refund is done by hand (see AGENTS.md).
 Webshop's own "Pay" is a plain link (GET) to ERPNext's POST-only `make_payment_request` (15.126 and later), which refuses
-it, so the app's order page replaces it with ERPNext's POST form. Webshop's checkout may be switched on only with a Payment
+it, so the app's order page replaces it with ERPNext's POST form. The order page is the page of Webshop byte for byte only
+while Webshop's checkout is off; with the checkout on and payment not configured the page loses Webshop's dead "Pay" link and
+its loyalty-points panel, for every order and invoice, goods orders included (accepted by the owner). Webshop's checkout may be switched on only with a Payment
 Gateway Account: the Webshop Settings form switches it off itself without one, and a value forced by SQL breaks the login
 of every customer. Install this app after Webshop: its cart templates and its order page win only then, and a migrate logs
 an Error Log row otherwise.

@@ -2623,7 +2623,10 @@ def main(argv):
 		teardown(since)
 		visibility.cleanup()
 		m4.cleanup(since)
-	print(f"\n{len(R.lines) - R.failed} passed, {R.failed} failed in {time.time() - started:.0f}s")
+	not_run = f", {R.not_run} NOT RUN" if R.not_run else ""
+	print(
+		f"\n{len(R.lines) - R.failed - R.not_run} passed, {R.failed} failed{not_run} in {time.time() - started:.0f}s"
+	)
 	return 1 if R.failed else 0
 
 

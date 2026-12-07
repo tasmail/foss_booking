@@ -57,9 +57,13 @@ Shop rental (PR6): `shop.py` (rules in `shop_logic.py`), `public/js/rental_picke
 rental line (its +/- hidden) or the rental button; no Webshop markup is copied (Webshop is GPL-3, this app MIT). Webshop's templates are
 overridden only while this app is installed AFTER Webshop (Frappe's loader takes the last installed app unless `template_apps` is set):
 `install.check_cart_templates` (after install and migrate) writes an Error Log row when Webshop's templates win; our templates carry
-`data-fb-cart-template`. The order page `templates/pages/order.html` is the same kind of override: the route of a page follows the
-installation order alone (`template_apps` does not change it), so the check logs "install foss_booking after webshop" when Webshop's
-order page wins. The product page of a published rental Item gets the period picker through `update_website_context` (root
+`data-fb-cart-template`. The order page `templates/pages/order.html` is the same kind of override: the route of a page (its
+controller) follows the installation order alone, `template_apps` changes only the template source. With `template_apps` listing this
+app first but Webshop installed later, the route is Webshop's (its controller sets no `order_base_template`) and the template is ours:
+it then extends Webshop's page (`{% extends order_base_template or "webshop/templates/pages/order.html" %}`), so /orders, /invoices
+and /quotations keep working but there is no Pay form. The check logs the app whose `order` page wins when it is not this one
+(install foss_booking after webshop) and, when this app's page wins, names every other app (not ERPNext, not Webshop) whose own
+`templates/pages/order.*` it replaces (for example `fossdoc_shop`: install this app before it to keep that page). The product page of a published rental Item gets the period picker through `update_website_context` (root
 `data-fb-rental-picker`, the quote only inside its `data-fb-quote`, empty as served, no price of its own: the contract `qa_verify`
 `booking_shell.product` of `tasmail/erpnext-infra` checks). The quote's rate is ERPNext's `get_item_details` for a cart Quotation, the
 function that prices the cart line, so pricing rules apply to both alike. The cart is the Webshop Quotation (`order_type` "Shopping
@@ -145,14 +149,19 @@ the head, so it also holds while Webshop's own page is drawn). After an approval
   (`payment.configured`): Webshop installed with its shop (`enabled`) AND its checkout (`enable_checkout`) on; the Payments app
   installed; ERPNext's `get_gateway_details({company})` finds a Payment Gateway Account (the DEFAULT one of the company, else any
   default: it is the account the payment is really made through, NOT `Webshop Settings.payment_gateway_account`) and its Payment
-  Gateway has `gateway_settings` and `gateway_controller` set and that settings record present (an old single-record gateway with no
-  controller is not offered: it never shows a dead "Pay").
+  Gateway has its settings record, found as the Payments app finds it (`get_payment_gateway_controller`): with a controller named,
+  the record `gateway_settings` / `gateway_controller` must exist; with none (Razorpay, PayPal, Paytm, Paymob: single records) the
+  DocType `<gateway> Settings` must exist (no call to a gateway). A gateway that has neither never shows a dead "Pay".
 - The page (`templates/pages/order.py`, `.html`): it calls the page controller of Webshop (of ERPNext when Webshop is not installed),
   sets `enabled_checkout = False` (Webshop's "Pay" is a plain link, GET, to ERPNext's POST-only `make_payment_request`
   (`@frappe.whitelist(methods=["POST"])`, 15.126 and later), which refuses it with "Not permitted": it never worked) and, only
   when `payment.order_payable(doc)` and ERPNext's `get_payment_details(doc)` (website permission, amount over zero) both say yes,
   sets `pay_form`, `pay_amount` and `csrf_token`; the template then draws ERPNext's own POST form (CSRF token, `dn`, `dt`,
-  `submit_doc=1`, `order_type=Shopping Cart`) above Webshop's page. Without the form the output is the base page byte for byte.
+  `submit_doc=1`, `order_type=Shopping Cart`) above Webshop's page. Without the form the output is the base page byte for byte ONLY
+  while Webshop's checkout is off (and on a site without Webshop). With the checkout on and payment not configured, `enabled_checkout =
+  False` also removes the dead GET link of the base page and hides its loyalty-points panel for EVERY Sales Order and Sales Invoice,
+  plain goods orders included (the panel shows an input only for a customer with a loyalty program, and its script rewrites the
+  same GET link, so it could never work). The owner accepts this side effect (K3).
   A Sales Order gets "Pay" while `per_billed` is 0 and its status is not Closed or On Hold; a Sales Invoice with an outstanding amount;
   never a Quotation; the amount is the WHOLE outstanding amount (grand total less the advance, as ERPNext computes it; no deposit, no
   partial payment). K1: without Webshop the page of ERPNext is rendered as it is (it draws its own form) and nothing is added. The check
@@ -162,23 +171,33 @@ the head, so it also holds while Webshop's own page is drawn). After an approval
   would take the OWNER of the order (a staff user) as `email_to` and send it to the gateway as the payer. The `before_insert` hook of
   Payment Request (`payment.payer_email`, only when ERPNext flags it `portal_payment`) sets `email_to` to the customer who pressed Pay.
 - The mail: the confirmation mail of an approved shop rental gets one summary row, "Pay online" with the address of the order page
-  (`/orders/<name>`), only when the order can be paid online now (`payment.order_link`); texts in uk, ru, en, no technical words.
+  (`/orders/<name>`), only when the order can be paid online now (`payment.order_link`: the state rule of `order_payable` and
+  ERPNext's `get_amount` above zero); texts in uk, ru, en, no technical words. The row is "Payment" with the link text "Pay online"
+  ("Сплатити онлайн", "Оплатить онлайн"), never the raw address and NEVER an amount: the "Total (without VAT)" row of the mail is
+  the net amount of the request, while Pay charges ERPNext's `get_amount` (the rounded total less the advance, WITH VAT), so an amount in
+  the pay row would contradict it; the order page shows the sum to pay. The calendar file's text takes the label and the link text of the row (no address).
   An Email Template that the owner edited keeps its text and still shows the row (it is a summary row, not a placeholder).
+  `order_payable` is kept for the two things ERPNext's `get_payment_details` does not know (the Sales Order is not billed or Closed,
+  and the site is configured); the page takes the permission and the amount from `get_payment_details`, the mail takes the amount
+  from `get_amount`: nothing of ERPNext is repeated.
 - After payment (ERPNext's): the Payment Entry is made and submitted against the Sales Order (the advance) and, because the Sales Order of
   a shop request has `order_type` "Shopping Cart" (an integration check asserts it), ERPNext also makes and submits a Sales Invoice for
   the whole order with the advance allocated (accepted, owner decision Q4); a Sales Order made on the Desk (`order_type` "Sales") gets the
   Payment Entry only. The customer lands on `/orders/<name>`. The booking is confirmed at the Sales Order submit and payment changes
-  nothing in it. Stripe finalizes the payment in the payer's own browser session; Webshop's override of `on_payment_authorized` books
-  NOTHING when the session user is a Guest or Webshop's shop is disabled (the gateways that call back from their server run as
-  Administrator).
+  nothing in it. Webshop's override of `on_payment_authorized` books NOTHING when the session user is a Guest or Webshop's shop is
+  disabled. Which user runs it is gateway-specific. Read in the sources: Stripe (`finalize_request`), PayPal (`confirm_payment`,
+  allow_guest) and Razorpay (`order_payment_success`, allow_guest) call it in the payer's own browser request (a payer who is not
+  logged in is a Guest and nothing is booked; their webhooks, PayPal `ipn_handler` and `razorpay_subscription_callback`, only handle
+  subscriptions); `wayforpay_app` calls it from the gateway's server call and sets the user to Administrator first (`kn` simulates
+  that). Paytm, Paymob and other gateways are not read.
 - Cancellation and refund are by hand, nothing is built. After a payment the order is cancelled in this order: cancel the Payment Entry,
   then the Sales Invoice, then the Payment Request, then the Sales Order (an unpaid Payment Request, made by an earlier press of "Pay",
   also blocks cancelling the Sales Order until it is cancelled; pressing "Pay" again cancels an old unpaid request and makes a new
   one for the whole amount); the money is returned in the gateway. The window "Cancel + Amend before billing" of an order closes at
   payment. A Booking cancelled on the Desk does not touch the documents.
 - Gateways, keys and the Webshop checkout switch are the owner's settings on a site and are not made by this app or its tests; the
-  integration scenario `kn` uses the offline `wayforpay_app` as a test-only dependency (never bundled with this MIT app) and skips
-  its paid half when it is not installed. Webshop checkout may be switched on ONLY with a Payment Gateway Account of an enabled
+  integration scenario `kn` uses the offline `wayforpay_app` as a test-only dependency (never bundled with this MIT app) and reports
+  its paid half as `NOT RUN` (a count of its own in the summary, neither a pass nor a failure) when it or a company currency it knows is missing. Webshop checkout may be switched on ONLY with a Payment Gateway Account of an enabled
   gateway: the Webshop Settings form switches it off itself without one, a value forced by SQL makes Webshop's `get_party` fail and
   breaks every login, and `qa_verify` `kit.shop.checkout` FAILs it. That the default Payment Gateway Account equals the one chosen
   in Webshop Settings is a separate check for `qa_verify` of `tasmail/erpnext-infra`, not made here.
