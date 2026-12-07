@@ -647,6 +647,70 @@ def scenario_kb():
 		finally:
 			frappe.delete_doc("Pricing Rule", rule.name, force=True, ignore_permissions=True)
 			frappe.db.commit()
+	# a price list in a currency other than the company's: the quote is the cart line (the list rate is not converted)
+	company_currency = frappe.db.get_value(
+		"Company", frappe.defaults.get_global_default("company"), "default_currency"
+	)
+	foreign = "USD" if company_currency == "EUR" else "EUR"
+	was_enabled = frappe.db.get_value("Currency", foreign, "enabled")
+	known = frappe.db.exists(
+		"Currency Exchange",
+		{"date": frappe.utils.nowdate(), "from_currency": foreign, "to_currency": company_currency},
+	)
+	exchange = (
+		None
+		if known
+		else frappe.get_doc(
+			{
+				"doctype": "Currency Exchange",
+				"date": frappe.utils.nowdate(),
+				"from_currency": foreign,
+				"to_currency": company_currency,
+				"exchange_rate": 40,
+				"for_selling": 1,
+				"for_buying": 1,
+			}
+		).insert(ignore_permissions=True)
+	)
+	list_name = "ZZ Shop Foreign"
+	frappe.db.set_value("Currency", foreign, "enabled", 1)
+	frappe.get_doc(
+		{
+			"doctype": "Price List",
+			"price_list_name": list_name,
+			"currency": foreign,
+			"selling": 1,
+			"enabled": 1,
+		}
+	).insert(ignore_permissions=True)
+	frappe.get_doc(
+		{"doctype": "Item Price", "item_code": CRANE, "price_list": list_name, "price_list_rate": 12.5}
+	).insert(ignore_permissions=True)
+	shop(price_list=list_name)
+	frappe.db.commit()
+	try:
+		quoted = as_user(USERS[0], app.quote, CRANE, **period(start, end))
+		add(USERS[0], CRANE, start, end)
+		cart = cart_of(USERS[0])
+		row = line(cart, CRANE)
+		billed = next(text for text in quoted["lines"] if text.startswith("Billed"))
+		R.check(
+			f"kb a {foreign} price list on a {company_currency} company: the quote shows the rate and the amount of the cart line",
+			cart.currency == foreign
+			and (row.rate, row.amount) == (12.5, 37.5)
+			and frappe.utils.fmt_money(row.rate, currency=cart.currency) in billed
+			and frappe.utils.fmt_money(row.amount, currency=cart.currency) in billed,
+			(billed, cart.currency, row.rate, row.amount),
+		)
+	finally:
+		shop(price_list=PRICES)
+		for name in frappe.get_all("Item Price", filters={"price_list": list_name}, pluck="name"):
+			frappe.delete_doc("Item Price", name, force=True, ignore_permissions=True)
+		frappe.delete_doc("Price List", list_name, force=True, ignore_permissions=True)
+		if exchange:
+			frappe.delete_doc("Currency Exchange", exchange.name, force=True, ignore_permissions=True)
+		frappe.db.set_value("Currency", foreign, "enabled", was_enabled)
+		frappe.db.commit()
 
 
 # --- kc: add to cart ---------------------------------------------------------------------------------------------

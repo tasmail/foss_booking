@@ -350,6 +350,12 @@ def too_late_to_change(start, now, cutoff_hours):
 	return now >= start - timedelta(hours=cutoff_hours or 0)
 
 
+def order_keeps_booking(sales_order, quotation, reschedule):
+	"""True when a booker may not cancel or move a booking whatever the time: a Sales Order took it, or (moving only) it
+	is the period of a shop request. The one rule of the server (`service._cutoff`) and of the manage page."""
+	return bool(sales_order or (reschedule and quotation))
+
+
 def check_cutoff(start, now, cutoff_hours):
 	if too_late_to_change(start, now, cutoff_hours):
 		raise BookingError(MSG_CUTOFF)

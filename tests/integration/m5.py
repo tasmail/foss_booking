@@ -1998,7 +1998,7 @@ def scenario_rm():
 		customer = [m for m in got if "zz-mail-renter@example.com" in m["to"]]
 		owner = [m for m in got if "zz-owner@example.com" in m["to"]]
 		R.check(
-			"rm the customer gets 'request received' with From and Until, nothing promised and no price",
+			"rm the customer gets 'request received' with From and Until, the total without VAT in the shop money format, nothing promised",
 			len(customer) == 1
 			and "rental request is received" in customer[0]["subject"]
 			and "From" in summary(customer[0])
@@ -2007,8 +2007,8 @@ def scenario_rm():
 			and "nothing is confirmed" in customer[0]["plain"].lower()
 			and "Machine" in summary(customer[0])
 			and "Resource" not in summary(customer[0])
-			and "Total (without VAT)" not in summary(customer[0])
-			and "VAT" not in customer[0]["plain"]
+			and "34,650.00" in summary(customer[0]).get("Total (without VAT)", "")  # 77 h x 450, net
+			and "VAT" not in customer[0]["plain"].replace("Total (without VAT)", "")
 			and "Reschedule" not in customer[0]["plain"],
 			[m["subject"] for m in got],
 		)
@@ -2356,7 +2356,7 @@ def scenario_rp():
 		plain = (owner[-1]["plain"] if owner else "").replace(" ", " ")
 		R.check(
 			"rp a new quote follows the new Item Price, the notice of the request keeps the price of the request",
-			quoted == 27000 and "21 000" in plain and "27 000" not in plain,
+			quoted == 27000 and "Total (without VAT) ₴ 21,000.00" in plain and "27,000" not in plain,
 			(quoted, plain[-300:]),
 		)
 		bare = product("ZZ Rate Bare")

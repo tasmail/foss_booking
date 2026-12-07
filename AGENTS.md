@@ -57,13 +57,13 @@ overridden only while this app is installed AFTER Webshop (Frappe's loader takes
 `install.check_cart_templates` (after install and migrate) writes an Error Log row when Webshop's templates win; our templates carry
 `data-fb-cart-template`. The product page of a published rental Item gets the period picker through `update_website_context` (root
 `data-fb-rental-picker`, the quote only inside its `data-fb-quote`, empty as served, no price of its own: the contract `qa_verify`
-`booking_shell.product` of `tasmail/erpnext-infra` checks). The quote's rate is ERPNext's `get_item_details` for a cart Quotation, the
+`booking_shell.product` of `tasmail/erpnext-infra` checks). The quote's rate is ERPNext's `get_item_details` for a cart Quotation (the cart's currency rates: the list's currency to the company's, so a price list in another currency is quoted as the cart line), the
 function that prices the cart line, so pricing rules apply to both alike. The cart is the Webshop Quotation (`order_type` "Shopping
 Cart", which `orders.py` leaves to `shop.py`); its rental line holds the period as an "Order line" Booking ("Pending confirmation",
 `hold_minutes_unpaid`); "Send rental request" always submits it (also with `save_quotations_as_draft`), the holds then wait for
 `owner_decision_hours` (0: no deadline) and the "request received" (per rental line) and owner mails (opening the Quotation) go out; the
 Sales Order submit of `orders.py` confirms; "Set as Lost" or the customer's cancel from the mail's manage link releases. The customer may
-not move a request's Booking, and may not cancel or move one that a Sales Order took (contact the business). After the decision deadline
+not move a request's Booking, and may not cancel or move one that a Sales Order took (contact the business); the manage page offers the cancel and reschedule buttons and the cancel/reschedule sentence only when the server would allow them (one rule, `booking_core.logic.order_keeps_booking` and the cutoff) and otherwise tells a confirmed booking's holder to contact the business. After the decision deadline
 the customer is told the request expired, but `/quotations/<name>` shows it open until ERPNext's job marks it Expired after `valid_till`.
 
 The picker is a date-time component (FB-4), not native fields: each end of the period is a date button that opens a month calendar
