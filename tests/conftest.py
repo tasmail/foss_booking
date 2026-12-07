@@ -71,6 +71,11 @@ class _Db:
 		return name in self.roles
 
 	def get_value(self, doctype, name, field):
+		if isinstance(
+			field, (list, tuple)
+		):  # a tuple of the values, None when none is set (no such document)
+			found = tuple(self.fake.values.get((doctype, name, one)) for one in field)
+			return found if any(value is not None for value in found) else None
 		return self.fake.values.get((doctype, name, field))
 
 	def get_single_value(self, doctype, field):

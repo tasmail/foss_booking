@@ -9,7 +9,7 @@ import os
 import re
 import struct
 import xml.etree.ElementTree as ET
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -17,6 +17,8 @@ from jinja2 import Environment, FileSystemLoader
 from strings import PACKAGE
 
 from foss_booking import demo, demo_rentals
+from foss_booking.engine.tz import load_zone
+from foss_booking.notify.wording import zone_label
 from foss_booking.pages import logic
 
 GOLDEN = Path(__file__).parent / "golden" / "pages" / "unit"
@@ -185,6 +187,11 @@ def list_page(language, pictures):
 	return env(language).get_template("booking/list.html").render(**base(language), services=rows)
 
 
+def kyiv(language):
+	"""The label of the zone the pages build (`wording.zone_label`): in the language of the page."""
+	return zone_label(load_zone("Europe/Kyiv"), datetime(2027, 1, 15, tzinfo=timezone.utc), language)
+
+
 def picker(language):
 	return {
 		"slug": "haircut",
@@ -203,7 +210,7 @@ def picker(language):
 		"has_slots": False,
 		"next_free": None,
 		"zone": "Europe/Kyiv",
-		"zone_label": "Kyiv, UTC+2",
+		"zone_label": kyiv(language),
 		"zone_after": "",
 		"business_zone_name": "",
 		"post": None,
@@ -235,7 +242,7 @@ def service_page(language, pictures, image=True):
 		"resources": people,
 		"resource": "olena-kovalenko",
 		"team": "",
-		"zones": [("Europe/Kyiv", "Kyiv, UTC+2")],
+		"zones": [("Europe/Kyiv", kyiv(language))],
 		"zones_all": True,
 		"zones_href": "",
 		"desc_head": "",

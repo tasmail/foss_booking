@@ -7,7 +7,6 @@ import hashlib
 import hmac
 import re
 from datetime import date, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from urllib.parse import quote, urlparse
 
 from foss_booking.engine.tz import UTC, first_instant, load_zone
@@ -218,14 +217,14 @@ COMMON_ZONES = (
 )
 
 
-def zone_options(names, instant, current):
+def zone_options(names, instant, current, language="en"):
 	"""`[(name, label)]` for the zone select: the region zones plus UTC, sorted by label, with the current one
-	included even when it is an unusual name."""
+	included even when it is an unusual name; the labels are in the language of the page."""
 	chosen = {
 		name for name in names if name.split("/")[0] in REGIONS and name not in ALIASES and name not in LEGACY
 	}
 	chosen |= {"UTC", current}
-	rows = [(name, zone_label(load_zone(name), instant)) for name in chosen if valid_zone(name)]
+	rows = [(name, zone_label(load_zone(name), instant, language)) for name in chosen if valid_zone(name)]
 	return sorted(rows, key=lambda row: (row[1].lower(), row[0]))
 
 
@@ -549,27 +548,6 @@ def duration_text(minutes, language):
 		+ ([text["minutes"].format(n=rest)] if rest or not (hours or days) else [])
 	)
 	return " ".join(parts)
-
-
-def money_text(amount, currency):
-	"""`182 000 UAH`, `12.50 EUR`: a total with the thousands apart (a non-breaking space) and two decimals only when it
-	has cents, rounded half up from its decimal text (never through a float); empty when there is nothing to pay or the
-	value is not a finite number. For the rental quote; the plain `price_text` of Release 1 is left as it was."""
-	try:
-		value = Decimal(str(amount))
-	except (InvalidOperation, ValueError, TypeError):
-		return ""
-	if not value.is_finite():
-		return ""
-	try:
-		value = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-	except InvalidOperation:  # too many digits to be money
-		return ""
-	if value <= 0:
-		return ""
-	digits = ",.0f" if value == value.to_integral_value() else ",.2f"
-	number = format(value, digits).replace(",", "\u00a0")
-	return f"{number} {currency or ''}".strip()
 
 
 def price_text(price, currency):

@@ -588,6 +588,7 @@ def site(monkeypatch, frappe):
 				default_customer_group="All",
 			),
 			db=SimpleNamespace(get_value=lambda doctype, name, field: "UAH"),
+			get_cached_value=lambda doctype, name, field: "UAH",
 			log_error=lambda **kw: None,
 			get_traceback=lambda: "trace",
 		),
@@ -606,9 +607,62 @@ def site(monkeypatch, frappe):
 def item_details(site, monkeypatch, price_list_rate, **rule):
 	module = ModuleType("erpnext.stock.get_item_details")
 	module.get_item_details = lambda args: {"price_list_rate": price_list_rate, **rule}
-	for name in ("erpnext", "erpnext.stock"):
+	utils = ModuleType("erpnext.setup.utils")
+	utils.get_exchange_rate = lambda source, target, date=None, args=None: 1 if source == target else 0
+	for name in ("erpnext", "erpnext.stock", "erpnext.setup"):
 		monkeypatch.setitem(sys.modules, name, ModuleType(name))
 	monkeypatch.setitem(sys.modules, "erpnext.stock.get_item_details", module)
+	monkeypatch.setitem(sys.modules, "erpnext.setup.utils", utils)
+
+
+EXCHANGE = {("EUR", "UAH"): 40.0, ("USD", "EUR"): 0.5}
+
+
+def erpnext_currencies(site, monkeypatch, raw, list_currency, company_currency, exchange=None):
+	"""ERPNext's currency handling on the faked pieces, as it is written in `get_item_details` (`validate_conversion_rate`
+	looks the rate up when the rate given is 1 and the currency is not the company's; the list rate is `rate x plc rate /
+	conversion rate`) and `Quotation.set_price_list_currency` (the cart's rates). Returns the rate of the cart line."""
+	exchange = EXCHANGE if exchange is None else exchange
+
+	def get_exchange_rate(source, target, date=None, args=None):
+		return 1 if source == target else exchange.get((source, target), 0)
+
+	def get_item_details(args):
+		conversion = args["conversion_rate"]
+		if conversion == 1 and args["currency"] != company_currency:
+			conversion = get_exchange_rate(args["currency"], company_currency) or 1.0
+		return {"price_list_rate": raw * args["plc_conversion_rate"] / conversion}
+
+	utils = ModuleType("erpnext.setup.utils")
+	utils.get_exchange_rate = get_exchange_rate
+	item_details(site, monkeypatch, raw)
+	monkeypatch.setitem(sys.modules, "erpnext.setup.utils", utils)
+	sys.modules["erpnext.stock.get_item_details"].get_item_details = get_item_details
+	site.shop.frappe.db.get_value = lambda doctype, name, field: list_currency
+	site.shop.frappe.get_cached_value = lambda doctype, name, field: company_currency
+	plc = 1.0 if list_currency == company_currency else get_exchange_rate(list_currency, company_currency)
+	return raw * plc / (plc or 1)  # the cart: currency = price list currency, conversion rate = plc rate
+
+
+@pytest.mark.parametrize(
+	("list_currency", "company_currency", "raw"),
+	[("EUR", "UAH", 12.5), ("UAH", "UAH", 12.5), ("USD", "EUR", 12.5), ("EUR", "EUR", 12.5)],
+)
+def test_the_quote_rate_is_the_cart_line_rate_in_every_currency_case(
+	site, monkeypatch, list_currency, company_currency, raw
+):
+	cart_rate = erpnext_currencies(site, monkeypatch, raw, list_currency, company_currency)
+	with_rows(monkeypatch)
+	price = site.shop._shop_price("CRANE", 3)
+	assert price[0] == pytest.approx(cart_rate) == pytest.approx(12.5)
+	assert price[1] == list_currency and price[3] == pytest.approx(12.5)
+	line = site.shop._billed_line("CRANE", 3, "en", *price)
+	assert line.startswith(f"Billed: 3 h at 12.50 {list_currency} per hour = 37.50 {list_currency}")
+
+
+def test_the_quote_gives_no_price_when_there_is_no_exchange_rate_for_the_list_currency(site, monkeypatch):
+	erpnext_currencies(site, monkeypatch, 12.5, "EUR", "UAH", exchange={})
+	assert site.shop._shop_price("CRANE", 3) is None
 
 
 def with_rows(monkeypatch, hour=100, day=800, week=4000, month=12000):

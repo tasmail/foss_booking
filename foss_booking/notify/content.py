@@ -81,6 +81,23 @@ def book_stage(status, hold_expires_at, owner_pending_since):
 	return "hold" if hold_expires_at and not owner_pending_since else "waiting"
 
 
+# The booker mails whose manage link must open the booking and that can be sent where no plain token is at hand (an
+# approval by the owner, a Sales Order submit). A reminder is left out: its link is meant to hold the id only.
+NEW_TOKEN_KINDS = frozenset({"confirmation"})
+
+
+def needs_new_token(kind, audience, token):
+	"""Whether the mail of `kind` to `audience` must get a new token: a confirmation to the booker without one. Only the
+	hash is stored, so the plain token of an earlier mail cannot be repeated; the new one replaces it once the mail is
+	queued (that mail was superseded by this one, as with a reschedule)."""
+	return audience == BOOKER and not token and kind in NEW_TOKEN_KINDS
+
+
+# The mails of a rental that show its total (without VAT): the request received, the confirmation, the decline (all
+# three show the period) and the notice to the owner.
+AMOUNT_KINDS = frozenset({"rental_received", "confirmation", "rental_declined", "owner_rental_new"})
+
+
 def stage_kinds(stage, rental=False):
 	"""The kinds queued after a stage; a rental has its own wording for the request, its decision and the notice to the
 	owner (`RENTAL_STAGES`), every other stage is the same."""

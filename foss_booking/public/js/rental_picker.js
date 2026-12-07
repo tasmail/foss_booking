@@ -856,22 +856,29 @@
 	function refresh() {
 		var args = values();
 		fail("");
+		var number = ++asked; /* the answer of an earlier period is dropped, also when this period is not complete */
 		if (!complete(args)) {
 			quote.textContent = "";
 			return;
 		}
-		var number = ++asked;
-		post("foss_booking.shop.quote", args).then(function (answer) {
-			if (number !== asked) {
-				return; /* a newer period was asked meanwhile */
-			}
-			if (answer.ok && answer.body.message) {
-				lines(quote, answer.body.message.lines || []);
-			} else {
-				quote.textContent = "";
-				fail(message(answer.body));
-			}
-		});
+		post("foss_booking.shop.quote", args)
+			.then(function (answer) {
+				if (number !== asked) {
+					return; /* a newer period was asked meanwhile */
+				}
+				if (answer.ok && answer.body.message) {
+					lines(quote, answer.body.message.lines || []);
+				} else {
+					quote.textContent = "";
+					fail(message(answer.body));
+				}
+			})
+			.catch(function () {
+				if (number === asked) {
+					quote.textContent = "";
+					broke(); /* the request itself failed (network): say so instead of showing nothing */
+				}
+			});
 	}
 
 	function schedule() {

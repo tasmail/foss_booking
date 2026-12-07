@@ -390,19 +390,28 @@ def mails(address, bookings):
 	return [str(email.message_from_string(message, policy=policy.SMTP)["Subject"]) for (message,) in rows]
 
 
-def mail_text(address, booking_name):
+def mail_text(address, booking_name, first=False):
+	"""The plain text of the latest mail to `address` about the Booking (the first one with `first`)."""
 	import email
 	from email import policy
 
 	rows = frappe.db.sql(
-		"""select q.message from `tabEmail Queue` q join `tabEmail Queue Recipient` r on r.parent = q.name
-		where r.recipient = %s and q.reference_name = %s order by q.creation desc limit 1""",
+		f"""select q.message from `tabEmail Queue` q join `tabEmail Queue Recipient` r on r.parent = q.name
+		where r.recipient = %s and q.reference_name = %s order by q.creation {"asc" if first else "desc"} limit 1""",
 		(address, booking_name),
 	)
 	if not rows:
 		return ""
 	msg = email.message_from_string(rows[0][0], policy=policy.SMTP)
 	return msg.get_body(("plain",)).get_content()
+
+
+def has_money(text, amount, currency):
+	"""Whether `text` (a page or a plain mail) holds `amount` as the shop writes money; white space is not compared."""
+	from html import unescape
+
+	want = " ".join(frappe.utils.fmt_money(amount, currency=currency).split())
+	return want in " ".join(unescape(text).split())
 
 
 def send_request(user):
@@ -638,6 +647,70 @@ def scenario_kb():
 		finally:
 			frappe.delete_doc("Pricing Rule", rule.name, force=True, ignore_permissions=True)
 			frappe.db.commit()
+	# a price list in a currency other than the company's: the quote is the cart line (the list rate is not converted)
+	company_currency = frappe.db.get_value(
+		"Company", frappe.defaults.get_global_default("company"), "default_currency"
+	)
+	foreign = "USD" if company_currency == "EUR" else "EUR"
+	was_enabled = frappe.db.get_value("Currency", foreign, "enabled")
+	known = frappe.db.exists(
+		"Currency Exchange",
+		{"date": frappe.utils.nowdate(), "from_currency": foreign, "to_currency": company_currency},
+	)
+	exchange = (
+		None
+		if known
+		else frappe.get_doc(
+			{
+				"doctype": "Currency Exchange",
+				"date": frappe.utils.nowdate(),
+				"from_currency": foreign,
+				"to_currency": company_currency,
+				"exchange_rate": 40,
+				"for_selling": 1,
+				"for_buying": 1,
+			}
+		).insert(ignore_permissions=True)
+	)
+	list_name = "ZZ Shop Foreign"
+	frappe.db.set_value("Currency", foreign, "enabled", 1)
+	frappe.get_doc(
+		{
+			"doctype": "Price List",
+			"price_list_name": list_name,
+			"currency": foreign,
+			"selling": 1,
+			"enabled": 1,
+		}
+	).insert(ignore_permissions=True)
+	frappe.get_doc(
+		{"doctype": "Item Price", "item_code": CRANE, "price_list": list_name, "price_list_rate": 12.5}
+	).insert(ignore_permissions=True)
+	shop(price_list=list_name)
+	frappe.db.commit()
+	try:
+		quoted = as_user(USERS[0], app.quote, CRANE, **period(start, end))
+		add(USERS[0], CRANE, start, end)
+		cart = cart_of(USERS[0])
+		row = line(cart, CRANE)
+		billed = next(text for text in quoted["lines"] if text.startswith("Billed"))
+		R.check(
+			f"kb a {foreign} price list on a {company_currency} company: the quote shows the rate and the amount of the cart line",
+			cart.currency == foreign
+			and (row.rate, row.amount) == (12.5, 37.5)
+			and frappe.utils.fmt_money(row.rate, currency=cart.currency) in billed
+			and frappe.utils.fmt_money(row.amount, currency=cart.currency) in billed,
+			(billed, cart.currency, row.rate, row.amount),
+		)
+	finally:
+		shop(price_list=PRICES)
+		for name in frappe.get_all("Item Price", filters={"price_list": list_name}, pluck="name"):
+			frappe.delete_doc("Item Price", name, force=True, ignore_permissions=True)
+		frappe.delete_doc("Price List", list_name, force=True, ignore_permissions=True)
+		if exchange:
+			frappe.delete_doc("Currency Exchange", exchange.name, force=True, ignore_permissions=True)
+		frappe.db.set_value("Currency", foreign, "enabled", was_enabled)
+		frappe.db.commit()
 
 
 # --- kc: add to cart ---------------------------------------------------------------------------------------------
@@ -704,6 +777,23 @@ def scenario_kc():
 		and "cart-qty" in items_html
 		and "remove-cart-item" in items_html,
 		items_html[:300],
+	)
+	# Webshop draws its price cell when checkout is on or the price is shown in the quotation
+	checkout = bool(frappe.db.get_single_value("Webshop Settings", "enable_checkout"))
+	shop(show_price_in_quotation=0)
+	try:
+		hidden = frappe.render_template(
+			"templates/includes/cart/cart_items.html", as_user(USERS[0], get_cart_quotation)
+		)
+	finally:
+		shop(show_price_in_quotation=1)
+	R.check(
+		"kc the rental row says the amount of the line, without VAT, also when Webshop shows no price in the quotation",
+		"data-fb-amount" in hidden
+		and has_money(hidden, row.net_amount, cart.currency)
+		and "without VAT" in hidden
+		and ("item-subtotal" in hidden) == checkout,  # Webshop's own cell follows its settings, ours does not
+		hidden[-400:],
 	)
 	R.check(
 		'kc the cart button is "Send rental request" (Webshop\'s request button class)',
@@ -912,8 +1002,26 @@ def scenario_kf():
 		mails(USERS[0], [name]),
 	)
 
-	# after approval the manage link of the mail may not cancel or move the rental (it is the order's now)
 	from foss_booking.booking_core import service as core
+
+	text = mail_text(USERS[0], name)
+	R.check(
+		"kf the request mail shows the amount of the Quotation line and the confirmation that of the Sales Order line, "
+		"without VAT",
+		has_money(mail_text(USERS[0], name, first=True), request.items[0].net_amount, request.currency)
+		and has_money(text, so.items[0].net_amount, so.currency)
+		and so.items[0].net_amount == request.items[0].net_amount
+		and "without VAT" in text,
+		(request.items[0].net_amount, so.items[0].net_amount, text[-400:]),
+	)
+	found = re.search(r"#id=([\w-]+)&t=([\w-]+)", text)
+	R.check(
+		"kf the confirmation mail carries a manage link with a token that opens the booking",
+		bool(found) and core.find_by_token(found.group(1), found.group(2)) == name,
+		text[-300:],
+	)
+
+	# after approval the manage link of the mail may not cancel or move the rental (it is the order's now)
 
 	for label, call in (
 		("cancel", lambda: core.cancel_booking(name, by="Booker")),
@@ -973,6 +1081,11 @@ def scenario_kg():
 		and cells(name) == 0
 		and any("declined" in s for s in mails(USERS[0], [name])),
 		(booking(name).status, mails(USERS[0], [name])),
+	)
+	R.check(
+		"kg the declined mail shows the period, so also the amount of the Quotation line, without VAT",
+		has_money(mail_text(USERS[0], name), request.items[0].net_amount, request.currency),
+		mail_text(USERS[0], name)[-400:],
 	)
 
 	# the customer cancels from the manage link of the "request received" mail (a guest page, token checked)

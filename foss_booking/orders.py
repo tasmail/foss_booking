@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import frappe
 from frappe import _
-from frappe.utils import flt, format_datetime, get_datetime, get_system_timezone, getdate
+from frappe.utils import flt, get_datetime, get_system_timezone, getdate
 
 from foss_booking import orders_logic as rules
 from foss_booking import shop_logic
@@ -126,8 +126,9 @@ def _aware(value):
 
 
 def _shown(instant):
-	"""An aware instant as the user sees a Datetime field."""
-	return format_datetime(instant.astimezone(_system_zone()).replace(tzinfo=None))
+	"""An aware instant as the texts of the app show it: the business zone, no seconds, in the user's language."""
+	zone = frappe.get_cached_doc("Booking Settings").business_time_zone or get_system_timezone()
+	return rules.shown(instant, zone, frappe.local.lang)
 
 
 def _period(doc, row, offer):

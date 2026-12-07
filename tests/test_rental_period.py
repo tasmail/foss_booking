@@ -126,29 +126,8 @@ def test_the_open_requests_cap_is_a_setting_with_a_safe_default():
 	assert "if not limit:" in core and "MSG_RENTAL_BUSY" in core
 
 
-def test_a_total_is_shown_with_its_thousands_apart_and_release_1_prices_are_untouched():
-	assert logic.money_text(182000, "UAH") == "182\u00a0000 UAH"
-	assert logic.money_text(450, "UAH") == "450 UAH" and logic.money_text(12.5, "EUR") == "12.50 EUR"
-	assert logic.money_text("1234.5", "UAH") == "1\u00a0234.50 UAH"
-	assert logic.money_text(0, "UAH") == "" and logic.money_text(None, "UAH") == ""
-	assert logic.price_text(1500, "UAH") == "1500 UAH"  # a service price reads as it always did
-
-
-@pytest.mark.parametrize(
-	"amount,expected",
-	[
-		(2.675, "2.68 EUR"),  # half up from the decimal text, not the binary float (which would give 2.67)
-		("2.675", "2.68 EUR"),
-		(0.004, ""),
-		(float("nan"), ""),
-		(float("inf"), ""),
-		("abc", ""),
-		(-5, ""),
-		(10**30, ""),  # more digits than money has
-	],
-)
-def test_money_is_exact_decimal_and_never_a_non_finite_number(amount, expected):
-	assert logic.money_text(amount, "EUR") == expected
+def test_a_service_price_reads_as_it_always_did():
+	assert logic.price_text(1500, "UAH") == "1500 UAH"
 
 
 def test_the_cheap_limits_run_before_the_database_in_the_page_and_in_the_core():
