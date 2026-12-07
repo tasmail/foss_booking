@@ -130,6 +130,9 @@ def install_fakes(monkeypatch, frappe, site):
 	monkeypatch.setattr(frappe, "utils", utils, raising=False)
 	monkeypatch.setitem(sys.modules, "frappe.utils", utils)
 	monkeypatch.setitem(sys.modules, "frappe.sessions", sessions)
+	render = types.ModuleType("foss_booking.pages.render")  # the real one needs the website of frappe
+	render.asset_url = lambda name: f"/assets/foss_booking/{name}?v=0123456789"
+	monkeypatch.setitem(sys.modules, "foss_booking.pages.render", render)
 
 	def get_gateway_details(args):
 		wanted = args.get("payment_gateway_account", {"is_default": 1, "company": args.company})

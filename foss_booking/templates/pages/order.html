@@ -16,9 +16,9 @@
 	<input type="hidden" name="submit_doc" value="1">
 	<input type="hidden" name="order_type" value="Shopping Cart">
 	<button type="submit" class="btn btn-primary btn-sm" id="pay-for-order">{{ _("Pay", None, "Amount") }} {{ pay_amount | e }}</button>
-	<p class="alert alert-warning text-left mt-2 mb-0" role="alert" data-fb-pay-notice hidden></p>
+	<p class="alert alert-warning text-left mt-2 mb-0" role="alert" data-fb-notice hidden></p>
 </form>
-<script src="/assets/foss_booking/js/order_pay.js" defer></script>
+<script src="{{ pay_script | e }}" defer></script>
 {% endif -%}
 {{ super() }}
 {%- endblock %}

@@ -35,8 +35,15 @@ def test_the_page_carries_the_script_the_notice_and_both_words():
 	html = GOLDEN.read_text(encoding="utf-8")
 	form = html[html.index("<form") : html.index("</form>")]
 
-	assert "data-fb-pay-notice hidden" in form and 'role="alert"' in form
-	assert html.count('<script src="/assets/foss_booking/js/order_pay.js" defer></script>') == 1
+	assert "data-fb-notice hidden" in form and 'role="alert"' in form
+	assert (
+		len(
+			re.findall(
+				r'<script src="/assets/foss_booking/js/order_pay\.js\?v=[0-9a-f]{10}" defer></script>', html
+			)
+		)
+		== 1
+	)
 	for word in WORDS:
 		assert re.search(rf'{word}="[^"<>]+\."', form), word
 

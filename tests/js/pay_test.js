@@ -85,7 +85,7 @@ async function run(name, spec) {
 	var dom = new JSDOM(html, { url: ORDER + "#top", runScripts: "outside-only" });
 	var window = dom.window;
 	var form = window.document.querySelector("form[data-fb-pay]");
-	var notice = form.querySelector("[data-fb-pay-notice]");
+	var notice = form.querySelector("[data-fb-notice]");
 	var button = form.querySelector("button");
 	var calls = [];
 	var submits = 0;
@@ -100,8 +100,10 @@ async function run(name, spec) {
 	window.eval(source);
 	assert.strictEqual(notice.hidden, true, name);
 
+	notice.hidden = false; // the notice of an earlier press
 	var event = new window.Event("submit", { cancelable: true });
 	form.dispatchEvent(event);
+	assert.strictEqual(notice.hidden, true, name + ": a new press hides the earlier notice");
 	assert.strictEqual(event.defaultPrevented, true, name + ": the native POST waits for the check");
 	assert.strictEqual(button.disabled, true, name + ": the button is off while it checks");
 	form.dispatchEvent(new window.Event("submit", { cancelable: true })); // a second press while it checks
@@ -110,6 +112,7 @@ async function run(name, spec) {
 	assert.strictEqual(calls.length, 1, name + ": one check");
 	assert.strictEqual(calls[0].url, ORDER + "#top");
 	assert.strictEqual(calls[0].options.credentials, "same-origin");
+	assert.strictEqual(calls[0].options.cache, "no-store", name + ": the check is never answered from the cache");
 	assert.strictEqual(calls[0].options.method, undefined, name + ": the check is a GET");
 	assert.strictEqual(button.disabled, false, name + ": the button is back");
 	assert.strictEqual(submits, spec.submitted ? 1 : 0, name + ": POST sent or not");

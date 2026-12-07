@@ -14,7 +14,7 @@
 	if (!form || !window.fetch || !window.DOMParser) {
 		return;
 	}
-	var notice = form.querySelector("[data-fb-pay-notice]");
+	var notice = form.querySelector("[data-fb-notice]");
 	var button = form.querySelector("button");
 	var busy = false;
 

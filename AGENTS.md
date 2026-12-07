@@ -179,10 +179,12 @@ the head, so it also holds while Webshop's own page is drawn). After an approval
   (`@frappe.whitelist(methods=["POST"])`), which refuses it with "Not permitted": it never worked) and, only
   when `payment.order_payable(doc)` and ERPNext's `get_payment_details(doc)` (website permission, amount over zero) both say yes,
   sets `pay_form`, `pay_amount` and `csrf_token`; the template then draws ERPNext's own POST form (CSRF token, `dn`, `dt`,
-  `submit_doc=1`, `order_type=Shopping Cart`) above Webshop's page. Before the POST `public/js/order_pay.js` asks the same page again (a GET): when that page no longer draws the form (the order was
-  paid in another tab) or is refused or is the login, a short notice (uk, ru, en) replaces ERPNext's generic error page; otherwise the form is sent
-  natively with the fresh token (the gateway redirect is untouched), also when the check itself fails. Without the form the output is the base page byte for byte ONLY
-  while Webshop's checkout is off (and on a site without Webshop). With the checkout on and payment not configured, `enabled_checkout =
+  `submit_doc=1`, `order_type=Shopping Cart`) above Webshop's page. Before the POST `public/js/order_pay.js` (loaded with a
+  `?v=` hash, like the booking pages' scripts) asks the same page again (a GET): when that page no longer draws the form (the
+  order was paid in another tab) or is refused or is the login, a short notice (uk, ru, en) replaces ERPNext's generic error
+  page; otherwise the form is sent natively with the fresh token (the gateway redirect is untouched), also when the check
+  itself fails. Without the form the output is the base page byte for byte ONLY while Webshop's checkout is off (and on a site
+  without Webshop). With the checkout on and payment not configured, `enabled_checkout =
   False` also removes the dead GET link of the base page and hides its loyalty-points panel for EVERY Sales Order and Sales Invoice,
   plain goods orders included (the panel shows an input only for a customer with a loyalty program, and its script rewrites the
   same GET link, so it could never work). The owner accepts this side effect (K3).
