@@ -214,7 +214,13 @@ def product_page(context):
 	if not cart_settings or not cart_settings.get("enabled"):
 		return
 	offer = rental_offer(doc.get("item_code"))
-	if not offer or not _settings().business_time_zone:
+	if not offer:
+		return
+	info = cart.get("product_info")
+	if info and info.get("uom"):
+		# a unit name is master data in one language and Webshop prints it as it is: the page translates it ("Hour")
+		info["uom"] = _(info["uom"])
+	if not _settings().business_time_zone:
 		return
 	own = doc.get("web_long_description") or ""
 	if "data-fb-rental-picker" in own:
