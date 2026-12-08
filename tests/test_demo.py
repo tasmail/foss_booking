@@ -418,18 +418,7 @@ def _unit(frappe, monkeypatch, existing, name):
 	return demo_rentals.hour_unit({"names": {}}, name), made
 
 
-def test_a_missing_time_unit_is_made_with_its_conversion_to_hour_and_registered(frappe, monkeypatch):
-	unit, made = _unit(frappe, monkeypatch, {("UOM", "Hour"), ("UOM Category", "Time")}, "Година")
-	assert unit == "Година"
-	assert made == [
-		("UOM", {"uom_name": "Година", "must_be_whole_number": 0, "enabled": 1}),
-		("UOM Conversion Factor", {"category": "Time", "from_uom": "Година", "to_uom": "Hour", "value": 1}),
-	]
-
-
-def test_an_existing_time_unit_is_used_as_it_is_and_never_registered(frappe, monkeypatch):
-	unit, made = _unit(frappe, monkeypatch, {("UOM", "Година"), ("UOM", "Hour")}, "Година")
-	assert unit == "Година" and made == []
+def test_the_hour_of_the_site_is_used_as_it_is_and_never_made_or_registered(frappe, monkeypatch):
 	unit, made = _unit(frappe, monkeypatch, {("UOM", "Hour")}, "Hour")
 	assert unit == "Hour" and made == []
 	unit, made = _unit(frappe, monkeypatch, set(), "Hour")

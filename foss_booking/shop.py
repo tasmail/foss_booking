@@ -217,9 +217,11 @@ def product_page(context):
 	if not offer:
 		return
 	info = cart.get("product_info")
-	if info and info.get("uom"):
-		# a unit name is master data in one language and Webshop prints it as it is: the page translates it ("Hour")
-		info["uom"] = _(info["uom"])
+	if info and info.get("uom") == pricing.HOUR:
+		# a unit name is master data in one language and Webshop prints it as it is: the page translates the stock "Hour"
+		# (any other name is shown as stored). The row has a context: a plain "Hour" must stay English, ERPNext's setup
+		# wizard makes the stock units with `_()`
+		info["uom"] = _("Hour", context="Rental unit")
 	if not _settings().business_time_zone:
 		return
 	own = doc.get("web_long_description") or ""

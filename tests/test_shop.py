@@ -394,10 +394,16 @@ def test_a_breadcrumb_entry_without_a_label_is_left_as_it_is():
 
 
 def csv_translator(language):
-	"""Like Frappe's `_()`: the row of the csv, else the text as it is."""
+	"""Like Frappe's `_()`: a row with a context is the key `text:context`, a lookup with a context tries it first and
+	then the plain text; no row: the text as it is."""
 	with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
-		table = {row[0]: row[1] for row in csv.reader(handle) if len(row) > 1}
-	return lambda text: table.get(text, text)
+		rows = [row for row in csv.reader(handle) if len(row) > 1]
+	table = {f"{row[0]}:{row[2]}" if len(row) == 3 and row[2] else row[0]: row[1] for row in rows}
+
+	def translate(text, lang=None, context=None):
+		return (context and table.get(f"{text}:{context}")) or table.get(text, text)
+
+	return translate
 
 
 def unit_page(language, uom="Hour", rental=True, info=True, zone=""):
@@ -408,8 +414,11 @@ def unit_page(language, uom="Hour", rental=True, info=True, zone=""):
 		for n in ast.parse(read("shop.py")).body
 		if isinstance(n, ast.FunctionDef) and n.name == "product_page"
 	)
+	from foss_booking.rental import pricing
+
 	scope = {
-		"_": csv_translator(language) if language != "en" else (lambda text: text),
+		"pricing": pricing,
+		"_": csv_translator(language) if language != "en" else (lambda text, lang=None, context=None: text),
 		"rental_offer": lambda code: SimpleNamespace(rental_max_hours=0) if rental else None,
 		"_settings": lambda: SimpleNamespace(business_time_zone=zone),
 	}
@@ -436,9 +445,11 @@ def test_the_unit_is_translated_also_when_the_business_zone_is_not_set():
 	assert shown_unit(unit_page("uk", zone="")) == "Година"
 
 
-def test_a_unit_that_has_no_row_or_is_already_in_the_language_is_shown_as_it_is():
+def test_a_unit_other_than_the_stock_hour_is_shown_as_stored():
 	assert shown_unit(unit_page("uk", uom="Година")) == "Година"  # an old demo, a site with its own unit
+	assert shown_unit(unit_page("ru", uom="Час")) == "Час"
 	assert shown_unit(unit_page("ru", uom="Box")) == "Box"
+	assert shown_unit(unit_page("ru", uom="Hours")) == "Hours"
 
 
 def test_a_product_that_is_not_a_rental_keeps_its_unit_and_a_page_without_info_is_left_alone():
@@ -447,11 +458,19 @@ def test_a_product_that_is_not_a_rental_keeps_its_unit_and_a_page_without_info_i
 	assert shown_unit(unit_page("uk", uom=None)) is None
 
 
-def test_hour_has_one_row_in_uk_and_ru():
+def test_hour_has_one_row_in_uk_and_ru_with_the_context_of_the_rental_unit():
 	for language, word in (("uk", "Година"), ("ru", "Час")):
 		with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
 			rows = [row for row in csv.reader(handle) if row and row[0] == "Hour"]
-		assert rows == [["Hour", word]], language
+		assert rows == [["Hour", word, "Rental unit"]], language
+
+
+def test_a_plain_hour_is_not_translated_by_our_files_so_erpnexts_setup_wizard_is_unaffected():
+	# the wizard makes the stock units with `_(name)`: a row without a context would make "Година" instead of "Hour"
+	for language in ("uk", "ru"):
+		_ = csv_translator(language)
+		assert _("Hour") == "Hour" and _("Hour", context="Other") == "Hour", language
+		assert _("Hour", context="Rental unit") != "Hour", language
 
 
 def render_cart_row(uom, language="uk"):
@@ -480,7 +499,8 @@ def render_cart_row(uom, language="uk"):
 def test_the_rental_row_of_the_cart_shows_the_unit_translated():
 	assert "(3.00 Година)" in render_cart_row("Hour")
 	assert "(3.00 Час)" in render_cart_row("Hour", "ru")
-	assert "(3.00 Година)" in render_cart_row("Година")  # data made before the change: no row, shown as it is
+	assert "(3.00 Година)" in render_cart_row("Година")  # data made before the change: shown as stored
+	assert "(3.00 Година)" not in render_cart_row("Час")  # only the stock Hour is translated
 
 
 def test_the_rental_row_of_the_cart_escapes_the_unit_and_has_none_without_it():
