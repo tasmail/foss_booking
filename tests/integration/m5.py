@@ -344,13 +344,10 @@ def _units_before(demo, code):
 
 
 def _units_made(demo, code, had):
-	"""The units the demo makes (and registers): the tier units the site lacks (ERPNext has Day and Week, no Month), and the
-	hour unit when it is missing and not the English "Hour" (an English site without it counts in Nos)."""
+	"""The units the demo makes (and registers): the tier units the site lacks (ERPNext has Day and Week, no Month). The hour
+	unit is ERPNext's Hour: a site without it counts in Nos, nothing is made."""
 	texts = demo.rental_plan(code)["texts"]
-	made = {name for name in texts["tier_uoms"].values() if not had[name]}
-	if not had[texts["uom"]] and code != "en":
-		made.add(texts["uom"])
-	return made
+	return {name for name in texts["tier_uoms"].values() if not had[name]}
 
 
 def _unit_checks(demo, code, had, names):
@@ -751,9 +748,9 @@ def _no_webshop(R, demo):
 	_scan(R, demo, demo.demo_plan("en", frappe.utils.getdate()), scenario="dr no webshop", before=traces)
 
 
-RENTAL_CASES = (  # (language of the user, the time unit, the language of the user who removes the demo)
-	("uk", "Година", "ru"),
-	("ru", "Час", "en"),
+RENTAL_CASES = (  # (language of the user, the time unit: ERPNext's Hour in every language, the user who removes the demo)
+	("uk", "Hour", "ru"),
+	("ru", "Hour", "en"),
 	("en", "Hour", "uk"),
 )
 SERVICE_TITLES = {  # a rental service and the three appointment services in the language
@@ -792,8 +789,7 @@ def _rental_language(R, demo):
 def _rental_language_run(R, demo, code, unit, mine, other):
 	had = _units_before(demo, code)
 	made_units = _units_made(demo, code, had)
-	had_unit = had[unit]
-	made_unit = unit in made_units  # an English site without Hour counts in Nos: nothing is made
+	had_unit = had[unit]  # an English site without Hour counts in Nos: nothing is made
 	counts = {d: frappe.db.count(d) for d in _doctypes()}
 	look = _look()
 	state = demo.status()
@@ -820,22 +816,13 @@ def _rental_language_run(R, demo, code, unit, mine, other):
 		and SERVICE_TITLES[code] <= set(offers),
 		(made, items, offers),
 	)
-	conversion = frappe.get_all(
-		"UOM Conversion Factor", filters={"from_uom": unit}, fields=["to_uom", "value"]
-	)
 	_language_checks(R, demo, code, "dr", False)
 	ok, detail = _unit_checks(demo, code, had, names)
 	R.check(
-		f"dr [{code}] the cranes count in {unit}; the demo made it (with 1 {unit} = 1 Hour) only when the site lacked it, "
-		"and made the day, week and month units the site lacks with their hours (Month on every site)",
-		{i.stock_uom for i in items} == {unit if had_unit or code != "en" else "Nos"}
-		and ok
-		and (
-			not made_unit
-			or not (frappe.db.exists("UOM", "Hour") and frappe.db.exists("UOM Category", "Time"))
-			or [(c.to_uom, c.value) for c in conversion] == [("Hour", 1)]
-		),
-		(items, detail, conversion),
+		f"dr [{code}] the cranes count in {unit} (Nos on a site without it, whatever the language of the user), "
+		"and the demo made the day, week and month units the site lacks with their hours (Month on every site)",
+		{i.stock_uom for i in items} == {unit if had_unit else "Nos"} and ok,
+		(items, detail),
 	)
 	_picture_checks(R, demo, web, "dr")
 	R.check(
@@ -877,8 +864,9 @@ def _rental_language_run(R, demo, code, unit, mine, other):
 		and os.path.exists(frappe.get_site_path("public", mine.file_url.lstrip("/"))),
 		(kept, mine.file_url, sorted(urls)),
 	)
-	if not made_unit:
+	if not made_units:
 		return
+	kept_unit = min(made_units)
 	# a unit the demo made stays when a real record uses it by the removal
 	_without_bookings(demo, lambda: demo.create_demo(prefix="d-", force=True))
 	made_names = (demo.registry() or {}).get("names", {})
@@ -889,7 +877,7 @@ def _rental_language_run(R, demo, code, unit, mine, other):
 			"doctype": "Item",
 			"item_code": "ZZ-REAL-UNIT",
 			"item_group": group,
-			"stock_uom": unit,
+			"stock_uom": kept_unit,
 			"is_stock_item": 0,
 		}
 	).insert(ignore_permissions=True)
@@ -897,12 +885,12 @@ def _rental_language_run(R, demo, code, unit, mine, other):
 	try:
 		removed = demo.remove_demo()
 		R.check(
-			f"dr [{code}] a unit the demo made stays with its 1 = 1 Hour conversion while a real Item uses it; the real Item stays too",
+			f"dr [{code}] a unit the demo made stays with its conversion to Hour while a real Item uses it; the real Item stays too",
 			removed["status"] == "removed"
-			and frappe.db.exists("UOM", unit)
+			and frappe.db.exists("UOM", kept_unit)
 			and (
 				not (frappe.db.exists("UOM", "Hour") and frappe.db.exists("UOM Category", "Time"))
-				or frappe.db.exists("UOM Conversion Factor", {"from_uom": unit, "to_uom": "Hour"})
+				or frappe.db.exists("UOM Conversion Factor", {"from_uom": kept_unit, "to_uom": "Hour"})
 			)
 			and frappe.db.exists("Item", real.name)
 			and not demo.registry()

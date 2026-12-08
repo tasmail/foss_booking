@@ -388,3 +388,121 @@ def test_a_breadcrumb_entry_without_a_label_is_left_as_it_is():
 	context = order_page("Sales Order", Doc(), entries)
 	assert context.parents == [*entries[:6], {"label": "uk:Orders", "route": "orders"}]
 	assert entries[-1] == {"label": "Orders", "route": "orders"}
+
+
+# --- the unit name of a rental product (master data in one language, translated where it is shown) -----------------
+
+
+def csv_translator(language):
+	"""Like Frappe's `_()`: a row with a context is the key `text:context`, a lookup with a context tries it first and
+	then the plain text; no row: the text as it is."""
+	with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
+		rows = [row for row in csv.reader(handle) if len(row) > 1]
+	table = {f"{row[0]}:{row[2]}" if len(row) == 3 and row[2] else row[0]: row[1] for row in rows}
+
+	def translate(text, lang=None, context=None):
+		return (context and table.get(f"{text}:{context}")) or table.get(text, text)
+
+	return translate
+
+
+def unit_page(language, uom="Hour", rental=True, info=True, zone=""):
+	"""`shop.product_page` run on its own source up to the unit (the business zone is not set: it returns right after);
+	returns the context the hook was given."""
+	node = next(
+		n
+		for n in ast.parse(read("shop.py")).body
+		if isinstance(n, ast.FunctionDef) and n.name == "product_page"
+	)
+	from foss_booking.rental import pricing
+
+	scope = {
+		"pricing": pricing,
+		"_": csv_translator(language) if language != "en" else (lambda text, lang=None, context=None: text),
+		"rental_offer": lambda code: SimpleNamespace(rental_max_hours=0) if rental else None,
+		"_settings": lambda: SimpleNamespace(business_time_zone=zone),
+	}
+	exec(compile(ast.Module([node], []), "shop.py", "exec"), scope)  # noqa: S102 - our own source
+	cart = {"cart_settings": {"enabled": 1}}
+	if info:
+		cart["product_info"] = {"uom": uom, "price": {}}
+	context = Doc(doc=Doc(doctype="Website Item", item_code="CRANE"), shopping_cart=cart)
+	scope["product_page"](context)
+	return context
+
+
+def shown_unit(context):
+	return context.shopping_cart["product_info"]["uom"]
+
+
+def test_the_unit_of_a_rental_product_page_is_translated_in_the_product_info():
+	assert unit_page("uk").shopping_cart["product_info"] == {"uom": "Година", "price": {}}
+	assert shown_unit(unit_page("ru")) == "Час"
+	assert shown_unit(unit_page("en")) == "Hour"
+
+
+def test_the_unit_is_translated_also_when_the_business_zone_is_not_set():
+	assert shown_unit(unit_page("uk", zone="")) == "Година"
+
+
+def test_a_unit_other_than_the_stock_hour_is_shown_as_stored():
+	assert shown_unit(unit_page("uk", uom="Година")) == "Година"  # an old demo, a site with its own unit
+	assert shown_unit(unit_page("ru", uom="Час")) == "Час"
+	assert shown_unit(unit_page("ru", uom="Box")) == "Box"
+	assert shown_unit(unit_page("ru", uom="Hours")) == "Hours"
+
+
+def test_a_product_that_is_not_a_rental_keeps_its_unit_and_a_page_without_info_is_left_alone():
+	assert shown_unit(unit_page("uk", rental=False)) == "Hour"
+	assert "product_info" not in unit_page("uk", info=False).shopping_cart
+	assert shown_unit(unit_page("uk", uom=None)) is None
+
+
+def test_hour_has_one_row_in_uk_and_ru_with_the_context_of_the_rental_unit():
+	for language, word in (("uk", "Година"), ("ru", "Час")):
+		with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
+			rows = [row for row in csv.reader(handle) if row and row[0] == "Hour"]
+		assert rows == [["Hour", word, "Rental unit"]], language
+
+
+def test_a_plain_hour_is_not_translated_by_our_files_so_erpnexts_setup_wizard_is_unaffected():
+	# the wizard makes the stock units with `_(name)`: a row without a context would make "Година" instead of "Hour"
+	for language in ("uk", "ru"):
+		_ = csv_translator(language)
+		assert _("Hour") == "Hour" and _("Hour", context="Other") == "Hour", language
+		assert _("Hour", context="Rental unit") != "Hour", language
+
+
+def render_cart_row(uom, language="uk"):
+	"""The rental row of `cart_items.html` with Webshop's own rows left out, `_` the csv of the language."""
+	from jinja2 import DictLoader, Environment, select_autoescape
+
+	loader = DictLoader(
+		{
+			"webshop/templates/includes/cart/cart_items.html": "",
+			"cart": read("templates/includes/cart/cart_items.html"),
+		}
+	)
+	line = Doc(name="row-1", item_name="Crane", uom=uom, net_amount=0)
+	line.get_formatted = lambda key: "3.00"
+	return (
+		Environment(loader=loader, autoescape=select_autoescape(["html"]))
+		.get_template("cart")
+		.render(
+			doc=SimpleNamespace(items=[line]),
+			foss_booking_cart_line=lambda row: SimpleNamespace(period="1 Jan", lapsed=False),
+			_=csv_translator(language),
+		)
+	)
+
+
+def test_the_rental_row_of_the_cart_shows_the_unit_translated():
+	assert "(3.00 Година)" in render_cart_row("Hour")
+	assert "(3.00 Час)" in render_cart_row("Hour", "ru")
+	assert "(3.00 Година)" in render_cart_row("Година")  # data made before the change: shown as stored
+	assert "(3.00 Година)" not in render_cart_row("Час")  # only the stock Hour is translated
+
+
+def test_the_rental_row_of_the_cart_escapes_the_unit_and_has_none_without_it():
+	assert "(3.00 &lt;b&gt;)" in render_cart_row("<b>")
+	assert "(3.00 )" in render_cart_row(None)

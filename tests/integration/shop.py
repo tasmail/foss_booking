@@ -634,6 +634,11 @@ def scenario_ka():
 			"Ціни вказано без ПДВ." in uk.text and "Prices are shown without VAT." not in uk.text,
 			re.findall(r"data-fb-vat-note>[^<]*", uk.text),
 		)
+		R.check(
+			"ka the unit of the product (Hour) is translated on the page: Година for uk, Hour for en, in the price line",
+			"/ Година)" in uk.text and "/ Hour)" not in uk.text and "/ Hour)" in en.text,
+			(re.findall(r"/ [^)<]*\)", uk.text), re.findall(r"/ [^)<]*\)", en.text)),
+		)
 	finally:
 		frappe.delete_doc("Translation", translation.name, force=True, ignore_permissions=True)
 		frappe.db.set_value("Language", "uk", "enabled", was_enabled)
@@ -899,6 +904,24 @@ def scenario_kc():
 		and "cart-qty" in items_html
 		and "remove-cart-item" in items_html,
 		items_html[:300],
+	)
+	previous = frappe.local.lang
+	frappe.local.lang = (
+		"uk"  # the page language: the unit of the line is master data ("Hour"), shown translated
+	)
+	try:
+		uk_items = frappe.render_template("templates/includes/cart/cart_items.html", context)
+	finally:
+		frappe.local.lang = previous
+	R.check(
+		"kc the quantity of the rental row names the unit in the language of the page (Hour: Година for uk, as is for en)",
+		re.search(r"\(\S+ Година\)", uk_items) is not None
+		and re.search(r"\(\S+ Hour\)", items_html) is not None
+		and "Година" not in items_html,
+		(
+			re.findall(r"\([^()]*(?:Година|Hour)\)", uk_items),
+			re.findall(r"\([^()]*(?:Година|Hour)\)", items_html),
+		),
 	)
 	# Webshop draws its price cell when checkout is on or the price is shown in the quotation
 	checkout = bool(frappe.db.get_single_value("Webshop Settings", "enable_checkout"))

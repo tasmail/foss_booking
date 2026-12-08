@@ -402,13 +402,9 @@ def test_the_removal_of_a_demo_made_by_an_earlier_version_still_puts_its_setting
 	assert doc.translations == [] and doc.languages_offered == []
 
 
-def test_the_time_unit_of_the_cranes_is_in_the_site_language():
-	assert [demo.rental_plan(code)["texts"]["uom"] for code in ("uk", "ru", "en", "de")] == [
-		"Година",
-		"Час",
-		"Hour",
-		"Hour",
-	]
+def test_the_time_unit_of_the_cranes_is_erpnexts_hour_in_every_language():
+	# a unit name is master data in one language: the shop translates "Hour" where it shows it (`shop.product_page`)
+	assert [demo.rental_plan(code)["texts"]["uom"] for code in ("uk", "ru", "en", "de")] == ["Hour"] * 4
 
 
 def _unit(frappe, monkeypatch, existing, name):
@@ -422,18 +418,7 @@ def _unit(frappe, monkeypatch, existing, name):
 	return demo_rentals.hour_unit({"names": {}}, name), made
 
 
-def test_a_missing_time_unit_is_made_with_its_conversion_to_hour_and_registered(frappe, monkeypatch):
-	unit, made = _unit(frappe, monkeypatch, {("UOM", "Hour"), ("UOM Category", "Time")}, "Година")
-	assert unit == "Година"
-	assert made == [
-		("UOM", {"uom_name": "Година", "must_be_whole_number": 0, "enabled": 1}),
-		("UOM Conversion Factor", {"category": "Time", "from_uom": "Година", "to_uom": "Hour", "value": 1}),
-	]
-
-
-def test_an_existing_time_unit_is_used_as_it_is_and_never_registered(frappe, monkeypatch):
-	unit, made = _unit(frappe, monkeypatch, {("UOM", "Година"), ("UOM", "Hour")}, "Година")
-	assert unit == "Година" and made == []
+def test_the_hour_of_the_site_is_used_as_it_is_and_never_made_or_registered(frappe, monkeypatch):
 	unit, made = _unit(frappe, monkeypatch, {("UOM", "Hour")}, "Hour")
 	assert unit == "Hour" and made == []
 	unit, made = _unit(frappe, monkeypatch, set(), "Hour")
@@ -631,7 +616,9 @@ def texts_of(language):
 	titles, the names of the specialists, machines and bookers, the rental texts, and the translations (each held to its
 	own language)."""
 	data, rental = plan(language), demo.rental_plan(language)
-	found = [(language, text) for text in strings_of([data["texts"], rental["texts"]])]
+	# the time unit is ERPNext's "Hour" in every language: master data, translated where the shop shows it
+	rental_texts = {key: text for key, text in rental["texts"].items() if key != "uom"}
+	found = [(language, text) for text in strings_of([data["texts"], rental_texts])]
 	found += [(language, s["title"]) for s in data["schedules"].values()]
 	found += [(language, row["booker"]) for row in data["bookings"]]
 	for code, texts in data["translations"].items():

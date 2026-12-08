@@ -38,16 +38,10 @@ def _make_unit(reg, name, hours):
 
 
 def hour_unit(reg, name):
-	"""The time unit of the cranes in the site language: "Година" (uk), "Час" (ru), "Hour" (en). A unit the site already
-	has is used as it is and never registered; a missing one is made (fractions allowed, one of it is one Hour) and
-	registered, so `remove_demo` deletes it again unless a real record uses it by then. An English site without the Hour
-	unit counts in "Nos"."""
-	if frappe.db.exists("UOM", name):
-		return name
-	if name == "Hour":
-		return "Nos"
-	_make_unit(reg, name, 1)
-	return name
+	"""The time unit of the cranes: ERPNext's "Hour" in every language (a unit name is master data in one language; the
+	shop translates it when it shows it). It is used as it is and never made or registered; a site without it counts
+	in "Nos"."""
+	return name if frappe.db.exists("UOM", name) else "Nos"
 
 
 def offer_translations(crane):

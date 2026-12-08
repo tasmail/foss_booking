@@ -273,6 +273,25 @@ def test_a_unit_is_told_by_its_hours_not_by_its_name():
 	)  # stock unit seconds: only the ratio counts
 
 
+def test_the_rows_are_told_apart_the_same_with_the_stock_hour_and_with_a_unit_in_the_site_language():
+	# new demo data: the stock "Hour" with the unit names of the language; old demo data: "Година" as the stock unit
+	for hour in ("Hour", "Година"):
+		table = {hour: 1, "День": 24, "Тиждень": 168, "Місяць": 720}
+		rows = [
+			price_row(900, hour),
+			price_row(800, "День"),
+			price_row(4000, "Тиждень"),
+			price_row(12000, "Місяць"),
+		]
+		base, tiers = pricing.split_rows(rows, hour, table)
+		assert base.uom == hour and {unit: row.uom for unit, row in tiers.items()} == {
+			"day": "День",
+			"week": "Тиждень",
+			"month": "Місяць",
+		}
+		assert pricing.hourly_rate(900, hour, hour, table) == 900
+
+
 def test_the_hourly_row_is_the_first_that_is_not_a_tier_and_the_tiers_are_the_first_rows_of_each_unit():
 	week2, week1 = price_row(3900, "Тиждень"), price_row(4000, "Тиждень")
 	rows = [price_row(900, "Година"), week2, price_row(800, "День"), week1, price_row(12000, "Місяць")]
