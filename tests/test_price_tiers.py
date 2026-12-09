@@ -273,6 +273,18 @@ def test_a_unit_is_told_by_its_hours_not_by_its_name():
 	)  # stock unit seconds: only the ratio counts
 
 
+def test_a_price_in_the_stock_hour_on_an_item_counted_in_an_earlier_language_unit_is_still_hourly():
+	# the name shortcut `== "Hour"` of `unit_hours` and `hourly_rate`: old Items hold "Година" as the stock unit
+	table = {"Година": 1, "Hour": 1, "День": 24}
+	assert (
+		pricing.unit_hours("Hour", "Година", table) == 1 and pricing.unit_hours("День", "Година", table) == 24
+	)
+	assert pricing.hourly_rate(900, "Hour", "Година", table) == 900
+	assert pricing.hourly_rate(900, "Година", "Година", table) == 900
+	base, tiers = pricing.split_rows([price_row(800, "День"), price_row(900, "Hour")], "Година", table)
+	assert base.uom == "Hour" and tiers["day"].uom == "День"
+
+
 def test_the_rows_are_told_apart_the_same_with_the_stock_hour_and_with_a_unit_in_the_site_language():
 	# new demo data: the stock "Hour" with the unit names of the language; old demo data: "Година" as the stock unit
 	for hour in ("Hour", "Година"):

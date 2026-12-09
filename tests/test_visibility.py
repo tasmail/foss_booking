@@ -4,6 +4,7 @@ real `item` and `employee` of a Booking, the Calendar view in the system zone, t
 
 import importlib
 import json
+import sys
 import types
 from datetime import datetime
 
@@ -259,30 +260,29 @@ def test_only_a_rental_is_checked_for_its_item():
 # --- the Rental tab and the time unit ------------------------------------------------------------------------------------
 
 
-def test_the_time_unit_follows_the_site_language():
-	assert item_rental.time_uom_name("uk") == "Година"
-	assert item_rental.time_uom_name("ru") == "Час"
-	assert item_rental.time_uom_name("en") == "Hour"
-	assert item_rental.time_uom_name("en-US") == "Hour" and item_rental.time_uom_name(None) == "Hour"
-
-
 class _Db:
-	def __init__(self, existing):
+	def __init__(self, existing, language="uk"):
 		self.existing = existing
+		self.language = language
 
 	def get_single_value(self, doctype, field):
-		return "uk"
-
-	def get_value(self, doctype, filters, field):
-		return "Время" if ("UOM", "Hour") in self.existing and filters == {"to_uom": "Hour"} else None
+		return self.language
 
 	def exists(self, doctype, name=None):
-		key = (doctype, json.dumps(name, sort_keys=True) if isinstance(name, dict) else name)
-		return key in self.existing
+		return (doctype, name) in self.existing
 
 
-def test_the_time_unit_and_its_hour_conversion_are_made_once(frappe, monkeypatch):
-	db = _Db({("UOM", "Hour")})  # a site whose setup wizard ran in ru: the category of Hour is "Время"
+@pytest.mark.parametrize("language", ["uk", "ru", "en", "en-US", None])
+def test_the_time_unit_is_the_stock_hour_whatever_the_site_language(frappe, monkeypatch, language):
+	assert not hasattr(item_rental, "TIME_UOMS") and not hasattr(item_rental, "time_uom_name")
+	monkeypatch.setattr(frappe, "db", _Db({("UOM", "Hour")}, language))
+	made = []
+	monkeypatch.setattr(frappe, "get_doc", made.append)
+	assert item_rental.ensure_time_uom() == "Hour" and made == []
+
+
+def test_the_hour_is_made_once_only_when_the_site_lacks_it(frappe, monkeypatch):
+	db = _Db(set())
 	monkeypatch.setattr(frappe, "db", db)
 	made = []
 
@@ -292,30 +292,30 @@ def test_the_time_unit_and_its_hour_conversion_are_made_once(frappe, monkeypatch
 
 		def insert(self, ignore_permissions=False):
 			made.append(self.values)
-			key = self.values.get("uom_name")
-			if key:
-				db.existing.add(("UOM", key))
-			else:
-				db.existing.add(
-					(
-						"UOM Conversion Factor",
-						json.dumps({"from_uom": self.values["from_uom"], "to_uom": "Hour"}, sort_keys=True),
-					)
-				)
+			db.existing.add(("UOM", self.values["uom_name"]))
 
 	monkeypatch.setattr(frappe, "get_doc", Doc)
-	assert item_rental.ensure_time_uom() == "Година"
-	assert made[0] == {"doctype": "UOM", "uom_name": "Година", "must_be_whole_number": 0, "enabled": 1}
-	assert made[1]["from_uom"] == "Година" and made[1]["to_uom"] == "Hour" and made[1]["value"] == 1
-	assert made[1]["category"] == "Время"  # the category of ERPNext's own Hour conversions, whatever its name
-	assert item_rental.ensure_time_uom() == "Година" and len(made) == 2  # nothing twice
+	assert item_rental.ensure_time_uom() == "Hour"
+	assert made == [{"doctype": "UOM", "uom_name": "Hour", "must_be_whole_number": 0, "enabled": 1}]
+	assert item_rental.ensure_time_uom() == "Hour" and len(made) == 1  # nothing twice
 
 
-def test_no_hour_conversion_without_an_erpnext_hour_category(frappe, monkeypatch):
-	monkeypatch.setattr(frappe, "db", _Db({("UOM", "Година")}))
+def test_ensure_setup_makes_the_hour_after_the_tab_fields(monkeypatch):
+	calls = []
+	custom_field = types.ModuleType("frappe.custom.doctype.custom_field.custom_field")
+	custom_field.create_custom_fields = lambda *a, **k: calls.append("fields")
+	monkeypatch.setitem(sys.modules, "frappe.custom.doctype.custom_field.custom_field", custom_field)
+	monkeypatch.setattr(item_rental, "ensure_time_uom", lambda: calls.append("unit"))
+	item_rental.ensure_setup()
+	assert calls == ["fields", "unit"]
+
+
+def test_an_earlier_language_unit_is_left_alone(frappe, monkeypatch):
+	# a site that has the unit of an earlier version next to the Hour: nothing is made, renamed or removed
+	monkeypatch.setattr(frappe, "db", _Db({("UOM", "Година"), ("UOM", "Hour")}))
 	made = []
-	monkeypatch.setattr(frappe, "get_doc", lambda values: made.append(values))
-	assert item_rental.ensure_time_uom() == "Година" and made == []
+	monkeypatch.setattr(frappe, "get_doc", made.append)
+	assert item_rental.ensure_time_uom() == "Hour" and made == []
 
 
 def test_the_rental_tab_is_a_tab_with_one_html_field_of_the_module():
@@ -381,7 +381,7 @@ class _Site:
 
 def site_for(frappe, monkeypatch, site, readable=True):
 	monkeypatch.setattr(frappe, "db", site)
-	monkeypatch.setattr(item_rental, "ensure_time_uom", lambda: "Година")
+	monkeypatch.setattr(item_rental, "ensure_time_uom", lambda: "Hour")
 
 	def has_permission(doctype, ptype="read", doc=None, throw=False):
 		site.permissions.append((doctype, ptype, doc, throw))
@@ -408,7 +408,7 @@ def test_make_rentable_makes_one_machine_and_a_rental_offer_with_the_defaults(fr
 	assert item_rental.make_rentable("CRANE-25") == "crane-25-t"
 	assert ("Item", "read", "CRANE-25", True) in site.permissions
 	assert ("Booking Offer", "create", None, True) in site.permissions
-	assert site.saved == [{**item, "is_stock_item": 0, "stock_uom": "Година"}]
+	assert site.saved == [{**item, "is_stock_item": 0, "stock_uom": "Hour"}]
 	unit, offer = site.inserted
 	assert unit["doctype"] == "Booking Resource" and unit["kind"] == "Resource" and unit["capacity"] == 1
 	assert unit["title"] == "Crane 25 t" and not unit.get("schedule")  # the default-for-all hours apply
@@ -423,15 +423,20 @@ def test_make_rentable_keeps_the_unit_of_an_item_that_has_prices_or_conversions(
 	site_for(frappe, monkeypatch, site)
 	item_rental.make_rentable("HALL")
 	assert site.saved[0]["is_stock_item"] == 0 and site.saved[0]["stock_uom"] == "Nos"
-	plain = Doc(name="VAN", item_name="Van", is_stock_item=0, stock_uom="Година", uoms=[])
+	plain = Doc(name="VAN", item_name="Van", is_stock_item=0, stock_uom="Hour", uoms=[])
 	site = _Site(plain)
 	site_for(frappe, monkeypatch, site)
 	item_rental.make_rentable("VAN")
 	assert site.saved == [] and len(site.inserted) == 2  # nothing to change on the Item
+	old = Doc(name="OLD", item_name="Old", is_stock_item=0, stock_uom="Година", uoms=[Row(uom="Година")])
+	site = _Site(old, price=True)
+	site_for(frappe, monkeypatch, site)
+	item_rental.make_rentable("OLD")
+	assert site.saved == [] and len(site.inserted) == 2  # an Item with a price keeps its earlier unit
 
 
 def test_make_rentable_refuses_a_second_offer_and_an_item_with_stock(frappe, monkeypatch):
-	item = Doc(name="CRANE-25", item_name="Crane", is_stock_item=0, stock_uom="Година", uoms=[])
+	item = Doc(name="CRANE-25", item_name="Crane", is_stock_item=0, stock_uom="Hour", uoms=[])
 	site = _Site(item, offers={"CRANE-25": "crane"})
 	site_for(frappe, monkeypatch, site)
 	with pytest.raises(frappe.ValidationError) as caught:
