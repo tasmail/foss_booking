@@ -114,7 +114,7 @@ be moved: cancel and amend it. A line of an Item with an appointment Offer works
 
 - the Item form has a "Rental" tab: the link to the Item's Offer, or the "Make rentable" button (it makes one machine
   named after the Item and a published Offer with a minimum of one hour; a stock Item without stock transactions becomes
-  a non-stock Item; an Item with one unit of measure row and no Item Price gets the site's hour unit as its stock unit);
+  a non-stock Item; an Item with one unit of measure row and no Item Price gets ERPNext's unit "Hour" as its stock unit);
   an Item has at most one Offer;
 - the Connections of Item, Employee, Customer, Booking Resource and Booking Offer have a group "Online booking" with the
   Bookings; the Booking list has a Calendar view coloured by status;

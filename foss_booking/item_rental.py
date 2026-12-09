@@ -3,8 +3,9 @@ the defaults (minimum one hour, one machine named after the Item, no schedule of
 working hours apply, round the clock when there is none). The list of the Item's requests and bookings is the
 "Online booking" group of the Connections of the same form (`visibility.py`), not a second list here.
 
-Also the time unit of rental Items in the site language (owner decision K15): a UOM "Година" (uk) or "Час" (ru), one
-hour each, is made when it is missing; an English site uses ERPNext's "Hour"."""
+Also the time unit of rental Items (owner decision K15): always ERPNext's stock "Hour", made when a site lacks it. A unit
+name is master data in one language, so the shop pages show it translated (`shop.product_page`, the cart row, the
+context "Rental unit") and the stored name never depends on the language of the site."""
 
 import frappe
 from frappe import _
@@ -15,7 +16,6 @@ from foss_booking.utils import rule_errors
 
 MODULE = "Online Booking"
 HOUR = "Hour"
-TIME_UOMS = {"uk": "Година", "ru": "Час"}  # by the language of the site; any other language: ERPNext's "Hour"
 ITEM_FIELDS = {
 	"Item": [
 		{
@@ -37,41 +37,18 @@ ITEM_FIELDS = {
 MSG_HAS_STOCK = "The item {item} has stock transactions: it cannot become a rental item."
 
 
-def time_uom_name(language):
-	"""The name of the time unit for a site language (`uk`, `ru`, `en-US` ...)."""
-	return TIME_UOMS.get((language or "").split("-")[0].lower(), HOUR)
-
-
 def ensure_time_uom():
-	"""The time unit of the site language, made when missing (fractions allowed, one hour); returns its name."""
-	name = time_uom_name(frappe.db.get_single_value("System Settings", "language"))
-	if not frappe.db.exists("UOM", name):
-		frappe.get_doc({"doctype": "UOM", "uom_name": name, "must_be_whole_number": 0, "enabled": 1}).insert(
+	"""ERPNext's "Hour" (fractions allowed), made only when the site lacks it; returns its name. An Item that counts in
+	another unit (`Година`, `Час` of an earlier version) keeps it: the tiers go by the conversion factor, not by the name."""
+	if not frappe.db.exists("UOM", HOUR):
+		frappe.get_doc({"doctype": "UOM", "uom_name": HOUR, "must_be_whole_number": 0, "enabled": 1}).insert(
 			ignore_permissions=True
 		)
-	# the category of ERPNext's "Hour" (its name follows the language of the setup wizard, e.g. "Time" or "Время")
-	category = frappe.db.get_value(
-		"UOM Conversion Factor", {"to_uom": HOUR}, "category"
-	) or frappe.db.get_value("UOM Conversion Factor", {"from_uom": HOUR}, "category")
-	if (
-		name != HOUR
-		and category
-		and not frappe.db.exists("UOM Conversion Factor", {"from_uom": name, "to_uom": HOUR})
-	):
-		frappe.get_doc(
-			{
-				"doctype": "UOM Conversion Factor",
-				"category": category,
-				"from_uom": name,
-				"to_uom": HOUR,
-				"value": 1,
-			}
-		).insert(ignore_permissions=True)
-	return name
+	return HOUR
 
 
 def ensure_setup():
-	"""After install and every migrate: the Rental tab fields of Item and the time unit of the site language."""
+	"""After install and every migrate: the Rental tab fields of Item and the time unit "Hour"."""
 	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 	create_custom_fields(ITEM_FIELDS, update=True)
@@ -109,7 +86,7 @@ def offer_of_item(item):
 def make_rentable(item):
 	"""Make the rental offer of an Item with the defaults: one machine named after the Item (capacity 1, no schedule
 	of its own), the offer (Rental, minimum one hour, published). A stock Item without stock transactions becomes a
-	non-stock Item; an Item with no Item Price and no extra UOM gets the time unit of the site; an Item with stock
+	non-stock Item; an Item with no Item Price and no extra UOM gets the unit "Hour"; an Item with stock
 	transactions, or one that already has an offer, is refused. Every insert and save checks the user's own
 	permissions; returns the offer's name."""
 	frappe.has_permission("Item", "read", item, throw=True)

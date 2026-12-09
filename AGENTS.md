@@ -264,7 +264,7 @@ not change a rental line): cancel and amend it. An appointment Offer on a line w
 
 Desk visibility: `item_rental.py` adds the "Rental" tab to the Item (Custom Fields made by `after_migrate`: the link to the Item's Offer, or
 the "Make rentable" button, `make_rentable`, which makes one machine and a PUBLISHED Offer with the defaults, turns a stock Item without stock
-transactions into a non-stock one and, on an Item with one UOM row and no Item Price, changes the stock UOM to the site's hour unit); `visibility.py` adds the Connections group "Online booking" to Item, Employee, Customer, Booking
+transactions into a non-stock one and, on an Item with one UOM row and no Item Price, changes the stock UOM to ERPNext's "Hour", whatever the site language; the shop pages translate it); `visibility.py` adds the Connections group "Online booking" to Item, Employee, Customer, Booking
 Resource and Booking Offer (the Booking's real Link fields `item`, `employee`, `customer`, `resource`, `offer`) and serves the events of the
 Calendar view of Booking (`booking_calendar.js`, colours by status, UTC kept). `public/js/item.js` and `rental_order.js` are the Desk scripts.
 

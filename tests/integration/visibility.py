@@ -250,19 +250,15 @@ def scenario_vr():
 		name = item_rental.ensure_time_uom()
 		item_rental.ensure_time_uom()
 		R.check(
-			"vr a uk site gets the UOM Година (fractions allowed), one hour, made once",
-			name == "Година"
-			and frappe.db.get_value("UOM", name, "must_be_whole_number") == 0
-			and frappe.db.count("UOM Conversion Factor", {"from_uom": name, "to_uom": "Hour", "value": 1})
-			== 1,
+			"vr a uk site gets ERPNext's UOM Hour, not a unit in its language, and no Година is made",
+			name == "Hour"
+			and frappe.db.exists("UOM", "Hour")
+			and frappe.db.get_value("UOM", "Hour", "must_be_whole_number") == 0
+			and bool(frappe.db.exists("UOM", "Година")) == bool(had),
 		)
 	finally:
 		frappe.db.set_single_value("System Settings", "language", language)
-		if not had:
-			frappe.db.delete("UOM Conversion Factor", {"from_uom": "Година"})
-			frappe.delete_doc("UOM", "Година", force=True, ignore_permissions=True)
 		frappe.db.commit()
-	expected_uom = item_rental.time_uom_name(language)
 
 	code = f"{RENTAL_ITEM}VIS-CRANE"
 	frappe.get_doc(
@@ -301,8 +297,8 @@ def scenario_vr():
 		(unit.title, unit.kind, unit.capacity, unit.schedule),
 	)
 	R.check(
-		"vr ... and the Item becomes a non-stock Item in the time unit of the site",
-		item.is_stock_item == 0 and item.stock_uom == expected_uom,
+		"vr ... and the Item becomes a non-stock Item counted in the stock unit Hour",
+		item.is_stock_item == 0 and item.stock_uom == "Hour",
 		(item.is_stock_item, item.stock_uom),
 	)
 	R.check(
