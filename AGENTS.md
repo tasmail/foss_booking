@@ -54,7 +54,7 @@ is for appointments only. `pages.service.rental_interval` stays: the product pic
 
 Shop rental (PR6): `shop.py` (rules in `shop_logic.py`), `public/js/rental_picker.js` and the Webshop template overrides
 `templates/includes/cart/cart_items.html` and `place_order.html`: they include Webshop's own template and add only the period row of a
-rental line (its +/- hidden) or the rental button; no Webshop markup is copied (Webshop is GPL-3, this app MIT). Webshop's templates are
+rental line (its +/- hidden) or the rental button; no Webshop markup is copied (Webshop is GPL-3, this app AGPL-3.0-or-later). Webshop's templates are
 overridden only while this app is installed AFTER Webshop (Frappe's loader takes the last installed app unless `template_apps` is set):
 `install.check_cart_templates` (after install and migrate) writes an Error Log row when Webshop's templates win; our templates carry
 `data-fb-cart-template`. The order page `templates/pages/order.html` is the same kind of override: the route of a page (its
@@ -234,7 +234,7 @@ the head, so it also holds while Webshop's own page is drawn). After an approval
   one for the whole amount); the money is returned in the gateway. The window "Cancel + Amend before billing" of an order closes at
   payment. A Booking cancelled on the Desk does not touch the documents.
 - Gateways, keys and the Webshop checkout switch are the owner's settings on a site and are not made by this app or its tests; the
-  integration scenario `kn` uses the offline `wayforpay_app` as a test-only dependency (never bundled with this MIT app) and reports
+  integration scenario `kn` uses the offline `wayforpay_app` as a test-only dependency (never bundled with this app) and reports
   its paid half as `NOT RUN` (a count of its own in the summary, neither a pass nor a failure) when it or a company currency it knows is missing.
   The Pay form, the press, the refusals and the payment run only on ERPNext 15.126 or later (`payment.portal_payment_path`, the same
   detection as the app; the scenario grants the customers nothing beyond the role Customer, so the refusal of another customer is
@@ -268,7 +268,7 @@ transactions into a non-stock one and, on an Item with one UOM row and no Item P
 Resource and Booking Offer (the Booking's real Link fields `item`, `employee`, `customer`, `resource`, `offer`) and serves the events of the
 Calendar view of Booking (`booking_calendar.js`, colours by status, UTC kept). `public/js/item.js` and `rental_order.js` are the Desk scripts.
 
-`foss_booking` ("Online Booking") is our own scheduler for Frappe and ERPNext v15, MIT licence. `required_apps = ["frappe", "erpnext"]`
+`foss_booking` ("Online Booking") is our own scheduler for Frappe and ERPNext v15, AGPL-3.0-or-later licence. `required_apps = ["frappe", "erpnext"]`
 (since PR1; the Item of an Offer is a Link to ERPNext's Item); Webshop is optional and detected at run time (`frappe_guard` is not integrated, see the hook `foss_booking_form_checks`
 under "Anti-abuse of the form"; the app has no gateway code: `payment.py` only reads ERPNext's and Webshop's settings). The booking
 (`Booking`) is our DocType and the source of truth, stored as UTC instants; the ERPNext `Event` is a mirror.

@@ -21,7 +21,7 @@ km the price tiers (FB-5): day, week and month prices in the Item's UOM table, t
 kn the online payment of an approved order (K3, variant B): with payment not configured the order page has no Pay and no
 	error (checkout off, a gateway without its settings record, a gateway that is not the default one) and the approval
 	mail has no order link; configured (the offline WayForPay test app as the gateway, `wayforpay_app`, a test-only
-	dependency that is never bundled with this MIT app), the customer's own Sales Order page has a Pay form whose POST is a
+	dependency that is never bundled with this app), the customer's own Sales Order page has a Pay form whose POST is a
 	302 to the gateway page with one Payment Request for the outstanding amount, the payer's address is the customer's,
 	another customer, a Quotation and a POST without the CSRF token are refused, a repeated press cancels the unpaid request
 	and makes a new one, and an unpaid Payment Request blocks cancelling the order until it is cancelled; a simulated payment

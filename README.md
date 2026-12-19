@@ -1,7 +1,7 @@
 # Online Booking (foss_booking)
 
 Online booking and rental for Frappe and ERPNext v15: customers book a time with a person or a machine on a page of your
-site, or ask for a rental on the product page of your shop, and the business sees everything in the Desk. MIT licence.
+site, or ask for a rental on the product page of your shop, and the business sees everything in the Desk. AGPL-3.0-or-later licence.
 
 The booking pages are ordinary pages of the site: they take the header, footer, menu, colours and language switch of
 the website (and of Website Kit when it is installed). The app has no look settings of its own (no brand colour, logo or
@@ -182,3 +182,7 @@ cd sites && ../env/bin/python ../apps/foss_booking/tests/integration/run_all.py 
 ```
 
 Mail only reaches the Email Queue and is never sent. See `AGENTS.md` for the rules of work in this repository.
+
+## Licence
+
+Copyright (c) 2026 FOSS-On-Line. Licensed under the GNU AGPL-3.0-or-later; versions released before this change remain available under the MIT licence they were published with. See `LICENSE`.
