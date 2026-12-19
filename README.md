@@ -185,4 +185,4 @@ Mail only reaches the Email Queue and is never sent. See `AGENTS.md` for the rul
 
 ## Licence
 
-Copyright (c) 2026 FOSS-On-Line. Licensed under the GNU AGPL-3.0-or-later; versions released before this change remain available under the MIT licence they were published with. See `LICENSE`.
+Copyright (c) 2026 Andrii Tkachenko. Licensed under the GNU AGPL-3.0-or-later; versions released before this change remain available under the MIT licence they were published with. See `LICENSE`.

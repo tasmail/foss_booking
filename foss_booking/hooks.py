@@ -1,6 +1,6 @@
 app_name = "foss_booking"
 app_title = "Online Booking"
-app_publisher = "FOSS-On-Line"
+app_publisher = "Andrii Tkachenko"
 app_description = (
 	"Online booking for Frappe and ERPNext: services, resources, a public booking page, reminders"
 )
