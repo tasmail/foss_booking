@@ -5,7 +5,7 @@ app_description = (
 	"Online booking for Frappe and ERPNext: services, resources, a public booking page, reminders"
 )
 app_email = "foss@foss.ua"
-app_license = "mit"
+app_license = "AGPL-3.0-or-later"
 
 required_apps = ["frappe", "erpnext"]
 
