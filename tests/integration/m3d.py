@@ -1057,7 +1057,8 @@ def scenario_zp():
 		with as_user(manager):
 			slip = frappe.get_print("Booking", b5, print_format="Booking Confirmation Slip")
 			day = frappe.get_print("Booking", b5, print_format="Booking Day List")
-		body = slip[slip.index("<h2>") : slip.index("<script>")]  # Frappe adds a comment with the user
+		# Frappe 15 adds a script with the user after the format; Frappe 16 adds none
+		body = slip[slip.index("<h2>") :].split("<script>")[0]
 		R.check(
 			"zp the slip: customer language (uk), safe fields, both zones; no token, no hash, no staff note, no e-mail, no phone",
 			"Підтвердження запису" in body
@@ -1079,7 +1080,7 @@ def scenario_zp():
 			and "ZZ r6" not in day
 			and "Sunday, 28 March 2027" in day
 			and "ZZ anna" in day,
-			day[day.index("<h2>") : day.index("<script>")],
+			day[day.index("<h2>") :].split("<script>")[0],
 		)
 		# both formats print the site's Letter Head and its footer (no own header of the app)
 		head = "ZZ PR3 Letter Head"

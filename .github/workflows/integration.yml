@@ -48,6 +48,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      - name: System packages
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        # wkhtmltopdf: the print format scenario renders a PDF
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libcups2-dev wkhtmltopdf
       - name: Prepare MariaDB for Frappe
         run: |
           mysql -h 127.0.0.1 -uroot -pci-root -e "SET GLOBAL character_set_server='utf8mb4'; SET GLOBAL collation_server='utf8mb4_unicode_ci';"
@@ -75,6 +80,8 @@ jobs:
           # the site config and only reaches the Email Queue.
           bench --site ci.localhost execute frappe.desk.page.setup_wizard.setup_wizard.setup_complete --kwargs "{'args': $(cat "$GITHUB_WORKSPACE/tests/integration/setup_wizard.json")}"
           bench --site ci.localhost set-config developer_mode 1
+          # No worker runs here: Frappe 16 refuses a new job once this many wait in the queue.
+          bench --site ci.localhost set-config max_queued_jobs 100000
           bench --site ci.localhost set-config allow_tests true
           bench --site ci.localhost set-config mail_server 127.0.0.1
           bench --site ci.localhost set-config mail_port 1025

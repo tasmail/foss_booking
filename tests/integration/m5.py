@@ -2341,7 +2341,8 @@ def scenario_rp():
 		send.send_for(booking.name, "owner_rental_new")  # the notice again, after the price changed
 		frappe.db.commit()
 		owner = [m for m in read_mails(booking.name) if "zz-owner@example.com" in m["to"]]
-		plain = (owner[-1]["plain"] if owner else "").replace(" ", " ")
+		# one line: the text part of Frappe 16 puts a label and its value on two lines (`split` also takes the no-break spaces)
+		plain = " ".join((owner[-1]["plain"] if owner else "").split())
 		R.check(
 			"rp a new quote follows the new Item Price, the notice of the request keeps the price of the request",
 			quoted == 27000 and "Total (without VAT) ₴ 21,000.00" in plain and "27,000" not in plain,
