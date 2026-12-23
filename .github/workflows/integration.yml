@@ -19,8 +19,8 @@ jobs:
       matrix:
         include:
           - frappe: "15"
-            python: "3.10"
-            node: "18"
+            python: "3.11"
+            node: "20"
           - frappe: "16"
             python: "3.14"
             node: "24"
@@ -62,13 +62,23 @@ jobs:
           bench set-config -g redis_cache redis://127.0.0.1:6379
           bench set-config -g redis_queue redis://127.0.0.1:6379
           bench set-config -g redis_socketio redis://127.0.0.1:6379
-          bench get-app --branch version-${{ matrix.frappe }} --resolve-deps erpnext https://github.com/frappe/erpnext
-          bench get-app foss_booking "$GITHUB_WORKSPACE"
+          bench get-app --skip-assets --branch version-${{ matrix.frappe }} erpnext https://github.com/frappe/erpnext
+          bench get-app --skip-assets --branch version-${{ matrix.frappe }} payments https://github.com/frappe/payments
+          bench get-app --skip-assets --branch version-${{ matrix.frappe }} webshop https://github.com/frappe/webshop
+          bench get-app --skip-assets foss_booking "$GITHUB_WORKSPACE"
       - name: New site with ERPNext and the app
         run: |
           cd "$HOME/frappe-bench"
-          bench new-site ci.localhost --mariadb-root-password ci-root --admin-password ci-admin --install-app erpnext --no-mariadb-socket
+          bench new-site ci.localhost --mariadb-root-password ci-root --admin-password ci-admin --mariadb-user-host-login-scope='%' \
+            --install-app erpnext --install-app payments --install-app webshop
+          # As on the dev bench: mail has an outgoing account of the site config and only reaches the Email Queue.
+          bench --site ci.localhost set-config developer_mode 1
+          bench --site ci.localhost set-config allow_tests true
+          bench --site ci.localhost set-config mail_server 127.0.0.1
+          bench --site ci.localhost set-config mail_port 1025
+          bench --site ci.localhost set-config auto_email_id ci@example.com
           bench --site ci.localhost install-app foss_booking
+          bench build --app frappe  # the page scenarios render real pages: they need the built bundles (assets.json)
       - name: Run the integration tier
         run: |
           cd "$HOME/frappe-bench/sites"
