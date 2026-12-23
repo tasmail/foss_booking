@@ -210,6 +210,12 @@ class HttpsTransport:
 			raise failure("connect") from exc
 
 		def read(size, seconds):
+			# Python 3.11+ closes the connection with the last byte of the body: the next read is the end, and the socket
+			# is gone (a timeout set on it would raise).
+			if response.isclosed():
+				if state["expired"]:  # the watchdog cut the connection: not a complete body
+					raise FeedError("timeout")
+				return b""
 			tls.settimeout(max(seconds, 0.05))
 			try:
 				data = response.read1(size)
