@@ -258,9 +258,9 @@ def test_managers_see_everything_and_have_no_extra_condition(frappe):
 		assert permissions.booking_query_conditions("u") == ""
 		assert permissions.resource_query_conditions("u") == ""
 		assert permissions.schedule_query_conditions("u") == ""
-		assert permissions.has_booking_permission(Row()) is None
-		assert permissions.has_resource_permission(Row()) is None
-		assert permissions.has_schedule_permission(Row()) is None
+		assert permissions.has_booking_permission(Row()) is True
+		assert permissions.has_resource_permission(Row()) is True
+		assert permissions.has_schedule_permission(Row()) is True
 
 
 def test_a_resource_is_limited_to_the_records_of_the_resources_of_their_user(frappe):
@@ -281,13 +281,13 @@ def test_a_resource_is_limited_to_the_records_of_the_resources_of_their_user(fra
 	other = Row({"resource": "boris", "resource_rows": []})
 	shared = Row({"resource": "boris", "resource_rows": rows({"resource": "anna"})})
 	assert (
-		permissions.has_booking_permission(mine) is None
-		and permissions.has_booking_permission(shared) is None
+		permissions.has_booking_permission(mine) is True
+		and permissions.has_booking_permission(shared) is True
 	)
 	assert permissions.has_booking_permission(other) is False
-	assert permissions.has_resource_permission(Row({"user": "anna@example.test"})) is None
+	assert permissions.has_resource_permission(Row({"user": "anna@example.test"})) is True
 	assert permissions.has_resource_permission(Row({"user": "boris@example.test"})) is False
-	assert permissions.has_schedule_permission(Row({"name": "Weekdays"})) is None
+	assert permissions.has_schedule_permission(Row({"name": "Weekdays"})) is True
 	assert permissions.has_schedule_permission(Row({"name": "Late"})) is False
 
 

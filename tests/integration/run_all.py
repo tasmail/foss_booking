@@ -2357,9 +2357,12 @@ def scenario_t():
 		and "x-evil" not in bk["headers"],
 		(bk["subject"], bk["headers"]),
 	)
+	# Frappe 15 stores the tag escaped (bleach); Frappe 16 drops the element when the name is saved (nh3)
 	R.check(
-		"t ... the HTML holds no <script> tag, the text shows it escaped, `{{ x }}` was not evaluated",
-		"<script>" not in bk["html"] and "&lt;script&gt;" in bk["html"] and "{{ x }}" in bk["plain"],
+		"t ... the HTML holds no <script> tag, the text shows it escaped or not at all, `{{ x }}` was not evaluated",
+		"<script>" not in bk["html"]
+		and ("&lt;script&gt;" in bk["html"] or "alert(1)" not in bk["html"])
+		and "{{ x }}" in bk["plain"],
 		(
 			"<script>" in bk["html"],
 			"&lt;script&gt;" in bk["html"],

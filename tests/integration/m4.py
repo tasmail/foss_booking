@@ -1795,7 +1795,9 @@ def scenario_pg():
 	R.check(
 		"pg the escaped title is there (it is shown as text)",
 		"&lt;script&gt;alert(1)&lt;/script&gt;" in pages["list"].text
-		or "&amp;lt;script" in pages["list"].text,
+		or "&amp;lt;script" in pages["list"].text
+		# Frappe 16 drops the script element when the title is saved; what it keeps of the title is shown as text
+		or "&lt;img src=" in pages["list"].text,
 	)
 	# the booking with hostile values, and the pages that show it
 	set_settings(confirm_by_email=0, consent_text="")
@@ -2798,7 +2800,8 @@ def scenario_ps():
 	try:
 		login = http_call("POST", "/api/method/login", {"usr": user.name, "pwd": password})
 		sid = next((c.split(";")[0] for c in login.cookies if c.startswith("sid=")), "")
-		http_call("GET", "/app", headers={"Cookie": sid})  # the desk gives the session its token
+		for desk in ("/app", "/desk"):  # the desk gives the session its token (`/desk` in Frappe 16)
+			http_call("GET", desk, headers={"Cookie": sid})
 		page = http_call("GET", "/book/manage?lang=en", headers={"Cookie": sid})
 		token = re.search(r'frappe\.csrf_token = "([^"]+)"', page.text)
 		token = token.group(1) if token else ""

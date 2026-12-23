@@ -56,24 +56,26 @@ def schedule_query_conditions(user=None):
 
 
 def has_booking_permission(doc, ptype=None, user=None, debug=False):
-	"""False for a booking of someone else; None leaves the decision to the role permissions."""
+	"""False for a booking of someone else; True leaves the decision to the role permissions (a hook can only refuse).
+
+	True, not None: Frappe 16 reads a hook that returns None as a refusal."""
 	user = user or frappe.session.user
 	if _is_manager(user):
-		return None
+		return True
 	names = set(own_resources(user))
 	mine = {doc.get("resource")} | {row.resource for row in doc.get("resource_rows") or []}
-	return None if names & mine else False
+	return bool(names & mine)
 
 
 def has_resource_permission(doc, ptype=None, user=None, debug=False):
 	user = user or frappe.session.user
 	if _is_manager(user):
-		return None
-	return None if doc.get("user") == user else False
+		return True
+	return doc.get("user") == user
 
 
 def has_schedule_permission(doc, ptype=None, user=None, debug=False):
 	user = user or frappe.session.user
 	if _is_manager(user):
-		return None
-	return None if doc.get("name") in own_schedules(user) else False
+		return True
+	return doc.get("name") in own_schedules(user)
