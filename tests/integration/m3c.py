@@ -1285,7 +1285,8 @@ def scenario_y():
 			f"y {name}: guest-callable, POST only, GET is refused",
 			not ok_get
 			and function in frappe.guest_methods
-			and frappe.allowed_http_methods_for_whitelisted_func[function] == ["POST"],
+			# a list in Frappe 15, a tuple in Frappe 16
+			and list(frappe.allowed_http_methods_for_whitelisted_func[function]) == ["POST"],
 			(path, ok_get),
 		)
 	R.check(

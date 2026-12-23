@@ -48,8 +48,11 @@ def make_pki(folder):
 		subprocess.run(args, cwd=folder, check=True, capture_output=True)
 
 	with open(os.path.join(folder, "ext.cnf"), "w") as handle:
+		# the key identifiers and the key usage of the CA: Python 3.13+ verifies a chain strictly (VERIFY_X509_STRICT)
 		handle.write(
-			"basicConstraints=CA:FALSE\nsubjectAltName=" + ",".join(f"DNS:{n}" for n in NAMES) + "\n"
+			"basicConstraints=CA:FALSE\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\nsubjectAltName="
+			+ ",".join(f"DNS:{n}" for n in NAMES)
+			+ "\n"
 		)
 	run(
 		"openssl",
@@ -66,6 +69,8 @@ def make_pki(folder):
 		"2",
 		"-subj",
 		"/CN=ZZ test CA",
+		"-addext",
+		"keyUsage=critical,keyCertSign,cRLSign",
 	)
 	run(
 		"openssl",

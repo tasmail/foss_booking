@@ -71,7 +71,9 @@ jobs:
           cd "$HOME/frappe-bench"
           bench new-site ci.localhost --mariadb-root-password ci-root --admin-password ci-admin --mariadb-user-host-login-scope='%' \
             --install-app erpnext --install-app payments --install-app webshop
-          # As on the dev bench: mail has an outgoing account of the site config and only reaches the Email Queue.
+          # As on the dev bench: the setup wizard is done (a company, item groups, units), mail has an outgoing account of
+          # the site config and only reaches the Email Queue.
+          bench --site ci.localhost execute frappe.desk.page.setup_wizard.setup_wizard.setup_complete --kwargs "{'args': $(cat "$GITHUB_WORKSPACE/tests/integration/setup_wizard.json")}"
           bench --site ci.localhost set-config developer_mode 1
           bench --site ci.localhost set-config allow_tests true
           bench --site ci.localhost set-config mail_server 127.0.0.1

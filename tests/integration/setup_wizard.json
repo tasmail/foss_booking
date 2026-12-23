@@ -1,0 +1,15 @@
+{
+	"language": "en",
+	"country": "Ukraine",
+	"timezone": "Europe/Kyiv",
+	"currency": "UAH",
+	"company_name": "ZZ Integration Company",
+	"company_abbr": "ZZI",
+	"chart_of_accounts": "Standard",
+	"fy_start_date": "2026-01-01",
+	"fy_end_date": "2026-12-31",
+	"full_name": "Integration Admin",
+	"email": "integration-admin@example.com",
+	"password": "ci-throwaway-12345",
+	"domains": []
+}
