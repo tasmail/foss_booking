@@ -11,8 +11,19 @@ permissions:
 
 jobs:
   integration:
+    name: integration (Frappe ${{ matrix.frappe }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - frappe: "15"
+            python: "3.10"
+            node: "18"
+          - frappe: "16"
+            python: "3.14"
+            node: "24"
     services:
       mariadb:
         image: mariadb:10.6
@@ -33,17 +44,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: ${{ matrix.python }}
       - uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: ${{ matrix.node }}
       - name: Prepare MariaDB for Frappe
         run: |
           mysql -h 127.0.0.1 -uroot -pci-root -e "SET GLOBAL character_set_server='utf8mb4'; SET GLOBAL collation_server='utf8mb4_unicode_ci';"
-      - name: Install bench and the Frappe 15 branch
+      - name: Install bench and the Frappe branch
         run: |
           pip install frappe-bench
-          bench init --skip-assets --skip-redis-config-generation --frappe-branch version-15 --python python3.10 "$HOME/frappe-bench"
+          bench init --skip-assets --skip-redis-config-generation --frappe-branch version-${{ matrix.frappe }} --python python${{ matrix.python }} "$HOME/frappe-bench"
       - name: Configure and get the apps
         run: |
           cd "$HOME/frappe-bench"
@@ -51,7 +62,7 @@ jobs:
           bench set-config -g redis_cache redis://127.0.0.1:6379
           bench set-config -g redis_queue redis://127.0.0.1:6379
           bench set-config -g redis_socketio redis://127.0.0.1:6379
-          bench get-app --branch version-15 --resolve-deps erpnext https://github.com/frappe/erpnext
+          bench get-app --branch version-${{ matrix.frappe }} --resolve-deps erpnext https://github.com/frappe/erpnext
           bench get-app foss_booking "$GITHUB_WORKSPACE"
       - name: New site with ERPNext and the app
         run: |
