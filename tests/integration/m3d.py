@@ -323,6 +323,10 @@ def make_booking(
 def report_fixture():
 	if "r_b1" in N:
 		return
+	# the earlier scenarios leave bookings on days counted from today, and for a few weeks of a year those days reach the
+	# fixed week the reports are computed for
+	for table in ("Booking Slot Cell", "Booking Resource Row", "Booking Answer", "Booking"):
+		frappe.db.sql(f"delete from `tab{table}`")
 	b = {}
 	b["b1"] = make_booking("r1", "anna", "2027-03-22 10:00", 30, "Confirmed", lead=10.0)
 	b["b2"] = make_booking("r2", "anna", "2027-03-23 09:00", 60, "Completed", lead=1.0)

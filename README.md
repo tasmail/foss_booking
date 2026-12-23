@@ -1,6 +1,6 @@
 # Online Booking (foss_booking)
 
-Online booking and rental for Frappe and ERPNext v15: customers book a time with a person or a machine on a page of your
+Online booking and rental for Frappe and ERPNext v15 and v16: customers book a time with a person or a machine on a page of your
 site, or ask for a rental on the product page of your shop, and the business sees everything in the Desk. AGPL-3.0-or-later licence.
 
 The booking pages are ordinary pages of the site: they take the header, footer, menu, colours and language switch of
@@ -129,7 +129,7 @@ be moved: cancel and amend it. A line of an Item with an appointment Offer works
 
 ## Requirements
 
-Frappe v15 and ERPNext v15. ERPNext is required (the Item of an Offer is an ERPNext Item); installing the app installs
+Frappe v15 or v16 with the ERPNext of the same version. ERPNext is required (the Item of an Offer is an ERPNext Item); installing the app installs
 ERPNext on the site when it is available on the bench. Webshop is optional: it switches the rental through the shop on.
 Website Kit is optional and the two apps do not need each other.
 

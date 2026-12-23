@@ -268,7 +268,7 @@ transactions into a non-stock one and, on an Item with one UOM row and no Item P
 Resource and Booking Offer (the Booking's real Link fields `item`, `employee`, `customer`, `resource`, `offer`) and serves the events of the
 Calendar view of Booking (`booking_calendar.js`, colours by status, UTC kept). `public/js/item.js` and `rental_order.js` are the Desk scripts.
 
-`foss_booking` ("Online Booking") is our own scheduler for Frappe and ERPNext v15, AGPL-3.0-or-later licence. `required_apps = ["frappe", "erpnext"]`
+`foss_booking` ("Online Booking") is our own scheduler for Frappe and ERPNext v15 and v16 (the integration tier runs on both in CI), AGPL-3.0-or-later licence. `required_apps = ["frappe", "erpnext"]`
 (since PR1; the Item of an Offer is a Link to ERPNext's Item); Webshop is optional and detected at run time (`frappe_guard` is not integrated, see the hook `foss_booking_form_checks`
 under "Anti-abuse of the form"; the app has no gateway code: `payment.py` only reads ERPNext's and Webshop's settings). The booking
 (`Booking`) is our DocType and the source of truth, stored as UTC instants; the ERPNext `Event` is a mirror.
