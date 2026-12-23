@@ -12,7 +12,7 @@ permissions:
 jobs:
   integration:
     name: integration (Frappe ${{ matrix.frappe }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned: the bench needs a stable system (and wkhtmltopdf), not whatever `latest` is this month
     timeout-minutes: 60
     strategy:
       fail-fast: false
