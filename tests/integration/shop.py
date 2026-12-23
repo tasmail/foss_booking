@@ -1401,13 +1401,14 @@ def scenario_ki():
 		"no such element" not in request_page.text and "customer: ''" in request_page.text,
 		re.findall(r".{60}no such element.{60}", request_page.text)[:2],
 	)
-	for language, label in (("en", "Quotations"), ("uk", "Пропозиції")):
+	# ERPNext 15 says "Пропозиції", ERPNext 16 "Комерційні пропозиції"
+	for language, label in (("en", ("Quotations",)), ("uk", ("Пропозиції", "Комерційні пропозиції"))):
 		page = m4.http_call(
 			"GET", f"/quotations/{sent.json()}?_lang={language}", headers={"Cookie": session[0]}
 		)
 		R.check(
-			f"ki the breadcrumb of the quotation page follows the page language ({language}: {label})",
-			page.status == 200 and _breadcrumb(page.text)[:1] == [label],
+			f"ki the breadcrumb of the quotation page follows the page language ({language}: {label[0]})",
+			page.status == 200 and _breadcrumb(page.text)[:1] in [[one] for one in label],
 			(page.status, _breadcrumb(page.text)),
 		)
 	lists = {

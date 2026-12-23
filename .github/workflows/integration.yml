@@ -88,6 +88,8 @@ jobs:
           bench --site ci.localhost set-config auto_email_id ci@example.com
           bench --site ci.localhost install-app foss_booking
           bench build --app frappe  # the page scenarios render real pages: they need the built bundles (assets.json)
+          # Frappe 16 reads the translations of ERPNext from compiled files only
+          if [ "${{ matrix.frappe }}" = "16" ]; then bench compile-po-to-mo --app erpnext --locale uk; fi
       - name: Run the integration tier
         run: |
           cd "$HOME/frappe-bench/sites"
