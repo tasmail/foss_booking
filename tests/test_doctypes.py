@@ -171,3 +171,27 @@ def test_slugs_are_set_only_once_and_the_server_owned_booking_fields_are_manager
 	level1 = {p["role"]: p for p in booking["permissions"] if p.get("permlevel") == 1}
 	assert level1["Booking Resource"] == {"role": "Booking Resource", "permlevel": 1, "read": 1}
 	assert level1["Booking Manager"]["write"] == 1
+
+
+SERVICE_TABLES = {
+	"Booking Slot Cell",
+	"Booking Busy Interval",
+	"Booking Reminder Log",
+	"Booking Data Request",
+}
+
+
+def test_the_frappe_16_sidebar_lists_every_working_doctype_and_report_but_no_service_table():
+	"""Frappe 16 builds the menu of a module from all its doctypes; our own file leaves the service tables to
+	the search, where they stay."""
+	root = strings.doctype_files()[0].parents[2]
+	sidebar = json.loads(
+		(root / "sidebar" / "online_booking" / "online_booking.json").read_text(encoding="utf-8")
+	)
+	assert (sidebar["app"], sidebar["module"], sidebar["standard"]) == ("foss_booking", "Online Booking", 1)
+	links = {(i["link_type"], i["link_to"]) for i in sidebar["items"] if i["type"] == "Link"}
+	working = {n for n, meta in load().items() if not meta.get("istable") and n != "Booking Translation"}
+	assert {to for kind, to in links if kind == "DocType"} == working - SERVICE_TABLES
+	reports = {json.loads(p.read_text(encoding="utf-8"))["name"] for p in (root / "report").glob("*/*.json")}
+	assert {to for kind, to in links if kind == "Report"} == reports
+	assert ("Workspace", "Online Booking") in links
