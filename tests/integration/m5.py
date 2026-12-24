@@ -379,6 +379,44 @@ def _killed_run(demo):
 		and not state["running"],
 		state,
 	)
+	_half_made_in_use(demo, reg)
+
+
+def _half_made_in_use(demo, reg):
+	"""The services of a half-made demo were published: a real booking on one keeps the demo (refused, nothing
+	deleted) until that booking is gone."""
+	from foss_booking.booking_core import cells, service
+
+	offer = reg["names"]["Booking Offer"][0]
+	now = datetime.now(timezone.utc)
+	first = service.get_free_slots(offer, now, now.replace(year=now.year + 1))[0]
+	real = service.book(
+		offer,
+		first["start_utc"],
+		{"name": "ZZ Real On Half", "email": "zz-real-on-half@example.com", "language": "en"},
+		resource=first["resources"][0],
+		answers=[
+			{"question": row.question, "value": "ZZ"}
+			for row in frappe.get_doc("Booking Offer", offer).questions
+			if row.required
+		],
+	)
+	frappe.db.commit()
+	before = {d: frappe.db.count(d) for d in _doctypes()}
+	refused = demo.create_demo(prefix="d-", force=True, language="en")
+	R.check(
+		"da a half-made demo that a real booking uses is refused, not removed: nothing is deleted",
+		refused["status"] == "refused"
+		and refused["reason"] == "in_use"
+		and {d: frappe.db.count(d) for d in _doctypes()} == before
+		and demo.registry().get("building"),
+		refused,
+	)
+	service.cancel_booking(real["name"], by="Staff")
+	cells.delete_cells([real["name"]])
+	frappe.delete_doc("Booking", real["name"], force=True, ignore_permissions=True, delete_permanently=True)
+	_purge_mail_for(real["name"])
+	frappe.db.commit()
 
 
 def _counting_clears(make):
@@ -411,7 +449,7 @@ def _da_desk_job(demo):
 	R.check(
 		"da the Desk action answers at once and queues one job; a second click and the status say it runs",
 		first == {"status": "queued"}
-		and again == {"status": "running"}
+		and again["status"] == "running"
 		and waiting["running"]
 		and not waiting["demo"],
 		(first, again, waiting),

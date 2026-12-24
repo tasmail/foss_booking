@@ -815,6 +815,7 @@ def _ready_to_make(frappe, monkeypatch, registry=None):
 	monkeypatch.setattr(demo, "real_bookings", lambda: 0)
 	monkeypatch.setattr(demo, "_conflicts", lambda plan, prefix: None)
 	monkeypatch.setattr(demo, "rentals_available", lambda: False)
+	monkeypatch.setattr(demo, "_in_use", lambda reg: 0)
 	clock = types.SimpleNamespace(getdate=lambda: TODAY, now_datetime=lambda: "2026-12-04 10:00:00")
 	monkeypatch.setattr(frappe, "utils", clock, raising=False)
 	monkeypatch.setattr(frappe, "flags", types.SimpleNamespace(), raising=False)
@@ -836,7 +837,7 @@ def test_a_finished_demo_exists_and_one_being_made_elsewhere_is_running(frappe, 
 		"status": "exists"
 	}  # a registry of an earlier version too
 	frappe.locked = True
-	assert demo.create_demo(language="en", today=TODAY) == {"status": "running"}
+	assert demo.create_demo(language="en", today=TODAY) == {"status": "running", "message": demo.MSG_RUNNING}
 	assert removed == made == saved == []
 
 
@@ -847,6 +848,25 @@ def test_a_half_made_demo_is_removed_and_made_again_and_marked_finished_only_at_
 	assert answer["status"] == "created" and removed == [half] and made == ["uk"]
 	assert saved[0]["building"] is True and "building" not in saved[-1]
 	assert frappe.flags.foss_booking_no_mail is False
+
+
+def test_a_half_made_demo_that_real_bookings_or_orders_use_is_refused_not_removed(frappe, monkeypatch):
+	half = {"names": {"Booking Offer": ["consultation"]}, "before": {}, "building": True}
+	removed, made, saved = _ready_to_make(frappe, monkeypatch, half)
+	monkeypatch.setattr(demo, "_in_use", lambda reg: 2 if reg is half else 0)
+	answer = demo.create_demo(language="en", today=TODAY)
+	assert answer == {"status": "refused", "reason": "in_use", "bookings": 2, "message": demo.MSG_IN_USE}
+	assert removed == made == saved == []
+
+
+def test_the_desk_shows_a_running_or_failed_answer_as_a_message_and_closes_the_progress_bar():
+	from pathlib import Path
+
+	folder = Path(demo.__file__).parent / "online_booking/doctype/booking_settings"
+	script = (folder / "booking_settings.js").read_text(encoding="utf-8")
+	body = script[script.index("function demo_answer") : script.index("function remove_demo")]
+	assert "frappe.hide_progress();" in body
+	assert '["refused", "failed", "running"].includes(result.status)' in body
 
 
 def test_the_status_tells_a_half_made_demo_from_a_finished_one_and_says_when_it_runs(frappe, monkeypatch):
@@ -888,7 +908,7 @@ def test_the_desk_action_checks_at_once_and_leaves_the_making_to_one_background_
 	monkeypatch.setattr(demo, "real_bookings", lambda: 3)
 	assert demo.create_demo_data()["reason"] == "bookings" and len(queued) == 1  # refused at once
 	monkeypatch.setattr(demo, "_queued", lambda: True)
-	assert demo.create_demo_data(1) == {"status": "running"} and len(queued) == 1
+	assert demo.create_demo_data(1)["status"] == "running" and len(queued) == 1
 
 
 def test_the_job_shows_its_progress_and_sends_the_answer_or_the_failure_to_the_user(frappe, monkeypatch):

@@ -695,11 +695,14 @@ def create_demo(prefix="", force=False, language=None, today=None, now=None, pro
 	_check_manager()
 	with _alone() as alone:
 		if not alone:
-			return {"status": "running"}
+			return {"status": "running", "message": _(MSG_RUNNING)}
 		reg = registry()
 		if reg and not reg.get("building"):
 			return {"status": "exists"}
 		if reg:  # half-made by a run that was killed: nothing holds the lock any more
+			count = _in_use(reg)
+			if count:  # its services were published: a real booking or order on them is never orphaned
+				return {"status": "refused", "reason": "in_use", "bookings": count, "message": _(MSG_IN_USE)}
 			frappe.flags.foss_booking_no_mail = True
 			try:
 				_remove(reg)
@@ -1146,7 +1149,7 @@ def create_demo_data(force=0):
 		return {"status": "refused", "reason": "force", "message": _("The confirmation was not understood.")}
 	_check_manager()
 	if _queued():
-		return {"status": "running"}
+		return {"status": "running", "message": _(MSG_RUNNING)}
 	return create_demo(force=forced, language=creator_language(), queue=True)
 
 

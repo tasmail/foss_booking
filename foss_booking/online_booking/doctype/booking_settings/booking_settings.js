@@ -118,7 +118,8 @@ function confirm_demo(force, language) {
 
 function demo_answer(result) {
 	frappe.realtime.off("foss_booking_demo", demo_answer);
-	if (result.status === "refused" || result.status === "failed") {
+	frappe.hide_progress(); // a failed or refused job leaves its progress bar open
+	if (["refused", "failed", "running"].includes(result.status)) {
 		frappe.msgprint(result.message);
 	} else if (result.status === "exists") {
 		frappe.msgprint(__("The demo data already exists."));
