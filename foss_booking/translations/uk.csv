@@ -453,7 +453,7 @@ Late payment,Оплата із запізненням
 Lead time (days),Попередність (днів)
 Less than 1 day,Менше 1 дня
 Load (%),Завантаження (%)
-Load by Resource,Завантаження ресурсів
+Load by Resource,Зайнятість ресурсів
 Median (days),Медіана (днів)
 Needs Attention,Потребує уваги
 No-show rate (%),Частка неявок (%)
@@ -594,7 +594,7 @@ This site already has bookings. Create the demo data anyway? The real bookings s
 Only a System Manager or a Booking Manager can do this.,Це може робити лише Системний менеджер або Менеджер запису.
 Bookings Today,Записи сьогодні
 Upcoming 7 Days,Найближчі 7 днів
-No-show Rate 30 Days,Частка неявок за 30 днів
+No-show Rate 30 Days,Неявки за 30 днів
 Available (min),Доступно (хв)
 Booked (min),Зайнято (хв)
 Free (min),Вільно (хв)

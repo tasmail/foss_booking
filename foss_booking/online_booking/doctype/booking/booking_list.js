@@ -1,6 +1,23 @@
+// Frappe 16 lays the phone cards out as a table, so one long row pushes the status of every card off the screen
+frappe.dom.set_style(
+	`@media (max-width: 576px) {
+		.frappe-list .result-container .result:has(.mobile-layout-line):has(.list-row-checkbox[data-doctype="Booking"]) {
+			display: block;
+		}
+	}`,
+	"foss-booking-list"
+);
+
 frappe.listview_settings["Booking"] = {
 	add_fields: ["status"],
 	onload(listview) {
+		// Frappe 16 gives every list column the same width, which cuts the customer name short
+		if (listview.column_max_widths && !frappe.is_mobile()) {
+			const name = listview.columns.find((column) => column.df && column.df.fieldname === "booker_name");
+			if (name && !name.df.width) {
+				listview.column_max_widths.booker_name = 200;
+			}
+		}
 		if (!frappe.user.has_role("Booking Manager") && !frappe.user.has_role("System Manager")) {
 			return;
 		}
