@@ -151,7 +151,9 @@ Webshop installed it also adds three rental products (mobile cranes of 25, 50 an
 Website Item, specifications, a picture, an hourly Item Price and a day, a week and a month price in a price list named
 in the demo language: "Demo rental", "Демо оренда" or "Демо аренда"), their machines, a working-hours schedule for the
 25 t only, and three rental offers; without Webshop the rentals are skipped and the message says so. "Remove demo data" deletes everything the demo made, and refuses while a real
-booking, order or quotation uses a demo service, resource or rental Item.
+booking, order or quotation uses a demo service, resource or rental Item. The demo is made by a background job (a
+worker must run): the button answers at once, a progress bar follows and then the result. A demo that a stopped run left
+half-made is removed and made again by the next "Create demo data".
 
 ## Not included
 

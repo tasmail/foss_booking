@@ -780,3 +780,7 @@ Please contact the business to change or cancel this booking.,"Щоб зміни
 This order is already paid or can no longer be paid online. Please reload the page.,Це замовлення вже сплачене або його більше не можна сплатити онлайн. Оновіть сторінку.
 This order cannot be paid from this page. Please sign in again or contact us.,Це замовлення не можна сплатити з цієї сторінки. Увійдіть знову або зверніться до нас.
 Hour,Година,Rental unit
+The demo data is being created or removed right now. Try again when it is done.,Демонстраційні дані саме створюються або видаляються. Спробуйте знову після завершення.
+The demo data could not be created; nothing of it was kept. The reason is in the Error Log.,Не вдалося створити демонстраційні дані; нічого з них не залишилося. Причину записано в Error Log.
+Creating demo data,Створення демонстраційних даних
+The demo data is being created. Its progress is shown here.,Демонстраційні дані створюються. Хід виконання показано тут.
