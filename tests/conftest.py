@@ -87,6 +87,12 @@ class _Db:
 	def escape(self, value):
 		return "'" + str(value) + "'"
 
+	def sql(self, query, values=None):
+		"""Only the named lock of the demo is asked here: it is free (`frappe.locked` says who holds it)."""
+		if "get_lock" in query:
+			return [[0 if self.fake.locked else 1]]
+		return [[1 if self.fake.locked else None]]
+
 	def get_default(self, key):
 		return self.fake.defaults.get(key)
 
@@ -115,6 +121,7 @@ def _make_frappe():
 	fake.translated = {}
 	fake.inserted, fake.saved, fake.rows, fake.values, fake.docs = [], [], {}, {}, {}
 	fake.defaults = {}
+	fake.locked = False
 	fake.roles = []
 	fake.apps = []
 	fake.get_installed_apps = lambda: fake.apps
@@ -161,4 +168,6 @@ def frappe():
 		getattr(FRAPPE, name).clear()
 	FRAPPE.session.user = "Administrator"
 	FRAPPE.local.lang = "en"
+	FRAPPE.locked = False
+	FRAPPE.db.__dict__.pop("sql", None)  # a test that set its own query answer without monkeypatch
 	return FRAPPE

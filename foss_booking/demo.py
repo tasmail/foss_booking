@@ -4,10 +4,12 @@
 and `remove_demo` need a site: they write ordinary records (marked in a registry kept in the global defaults, and the
 bookings by a staff note), send no mail at all (`frappe.flags.foss_booking_no_mail`) and `remove_demo` deletes
 everything they made and puts the settings back. Only a System Manager or a Booking Manager may run them, and a site
-that already has real bookings is refused unless the caller says `force`.
+that already has real bookings is refused unless the caller says `force`. The Desk action makes the demo in a background
+job (some hundred bookings do not fit one web request) and shows its progress and then its answer to the user who asked.
 """
 
 import json
+from contextlib import contextmanager
 from datetime import datetime, time, timedelta
 
 import frappe
@@ -18,8 +20,14 @@ MSG_EXISTS = "A service, a resource or a schedule named {name} already exists. T
 MSG_IN_USE = "Real bookings or orders use the demo services, resources or rental products. The demo data was not removed."
 MSG_NO_ZONE = "Choose the business time zone in Booking Settings first."  # the demo never sets it
 MSG_NO_RENTALS = "Demo data created. The rental products were not created: they need the Webshop app, which is not installed on this site."
+MSG_RUNNING = "The demo data is being created or removed right now. Try again when it is done."
+MSG_FAILED = "The demo data could not be created; nothing of it was kept. The reason is in the Error Log."
+MSG_PROGRESS = "Creating demo data"
 MARK = "[foss_booking:demo]"  # the staff note of every demo booking
 REGISTRY = "foss_booking_demo"
+LOCK = ":foss_booking_demo"  # after the database name: one demo run at a time per site (a MariaDB named lock)
+JOB = "foss_booking_demo"  # the job id of the Desk action: queued once
+EVENT = "foss_booking_demo"  # the realtime event that brings the answer of the job to the Desk
 MANAGERS = frozenset({"System Manager", "Booking Manager"})
 RESOURCES = (  # (address part, the name in each language)
 	("olena-kovalenko", {"uk": "Олена Коваленко", "ru": "Елена Коваленко", "en": "Olena Kovalenko"}),
@@ -576,7 +584,15 @@ def registry():
 
 
 def _save(reg):
-	frappe.db.set_global(REGISTRY, json.dumps(reg, default=str))
+	"""Write the registry and commit. Only the first write goes through `set_global`: it clears the whole cache of the
+	site, so a call per demo record (several hundred) cost a rebuild of that cache each time, minutes on a busy site.
+	The registry is read from the table (`registry`), never from that cache, so later writes update the row in place."""
+	value = json.dumps(reg, default=str)
+	where = {"defkey": REGISTRY, "parent": "__global"}
+	if frappe.db.exists("DefaultValue", where):
+		frappe.db.set_value("DefaultValue", where, "defvalue", value, update_modified=False)
+	else:
+		frappe.db.set_global(REGISTRY, value)
 	frappe.db.commit()
 
 
@@ -641,15 +657,58 @@ def item_code(prefix, key):
 	return f"{prefix.upper()}DEMO-{key.upper()}"
 
 
-def create_demo(prefix="", force=False, language=None, today=None, now=None):
+@contextmanager
+def _alone():
+	"""True while this connection holds the demo lock of the site, False when another process holds it (it is making or
+	removing the demo). The lock belongs to the database connection, so a killed worker frees it at once."""
+	got = frappe.db.sql("select get_lock(concat(database(), %s), 0)", (LOCK,))[0][0]
+	try:
+		yield bool(got)
+	finally:
+		if got:
+			frappe.db.sql("select release_lock(concat(database(), %s))", (LOCK,))
+
+
+def _queued():
+	"""The job of the Desk action waits in the queue or runs."""
+	from frappe.utils.background_jobs import is_job_enqueued
+
+	return is_job_enqueued(JOB)
+
+
+def running():
+	"""The demo is being made or removed right now, or the job that makes it waits in the queue."""
+	if _queued():
+		return True
+	return bool(frappe.db.sql("select is_used_lock(concat(database(), %s))", (LOCK,))[0][0])
+
+
+def create_demo(prefix="", force=False, language=None, today=None, now=None, progress=None, queue=False):
 	"""Make the demo business, all or nothing, in `language` (default: the language of the user who runs it, see
-	`creator_language`). Idempotent (a second call does nothing); refuses a site that has real
+	`creator_language`). Idempotent (a finished demo answers "exists"); a demo that a killed run left half-made (its
+	registry still says `building` and no run holds the lock) is removed and made again. Refuses a site that has real
 	bookings unless `force`, and a site that already has a service, a resource or a schedule with the same address
-	part or title (it never touches that record). Sends no mail. Returns `{"status": "created" | "exists" |
-	"refused", ...}`; a refusal carries a translated `message`."""
+	part or title (it never touches that record). Sends no mail. `progress(done, total)` is called while the bookings
+	are written; with `queue` the checks run here and the making is left to the background job of the Desk action.
+	Returns `{"status": "created" | "queued" | "running" | "exists" | "refused", ...}`; a refusal carries a translated
+	`message`."""
 	_check_manager()
-	if registry():
-		return {"status": "exists"}
+	with _alone() as alone:
+		if not alone:
+			return {"status": "running"}
+		reg = registry()
+		if reg and not reg.get("building"):
+			return {"status": "exists"}
+		if reg:  # half-made by a run that was killed: nothing holds the lock any more
+			frappe.flags.foss_booking_no_mail = True
+			try:
+				_remove(reg)
+			finally:
+				frappe.flags.foss_booking_no_mail = False
+		return _create(prefix, force, language, today, now, progress, queue)
+
+
+def _create(prefix, force, language, today, now, progress, queue):
 	if not frappe.db.get_single_value("Booking Settings", "business_time_zone"):
 		return {"status": "refused", "reason": "zone", "message": _(MSG_NO_ZONE)}
 	count = real_bookings()
@@ -670,11 +729,24 @@ def create_demo(prefix="", force=False, language=None, today=None, now=None):
 		taken = taken or demo_rentals.conflicts(rplan, prefix)
 	if taken:
 		return {"status": "refused", "reason": "exists", "message": _(MSG_EXISTS).format(name=taken)}
-	reg = {"names": {}, "before": {}, "started": str(frappe.utils.now_datetime())}
+	if queue:
+		frappe.enqueue(
+			"foss_booking.demo.create_in_background",
+			queue="long",
+			job_id=JOB,
+			deduplicate=True,
+			enqueue_after_commit=True,  # after the lock is released: the job takes it
+			force=force,
+			language=language,
+		)
+		return {"status": "queued"}
+	reg = {"names": {}, "before": {}, "started": str(frappe.utils.now_datetime()), "building": True}
 	_save(reg)
 	frappe.flags.foss_booking_no_mail = True
 	try:
-		_make_all(reg, plan, prefix, now, rplan)
+		_make_all(reg, plan, prefix, now, rplan, progress)
+		del reg["building"]
+		_save(reg)
 	except (
 		frappe.DuplicateEntryError,
 		frappe.UniqueValidationError,
@@ -700,7 +772,7 @@ def create_demo(prefix="", force=False, language=None, today=None, now=None):
 	return answer
 
 
-def _make_all(reg, plan, prefix, now, rplan=None):
+def _make_all(reg, plan, prefix, now, rplan=None, progress=None):
 	from foss_booking import demo_rentals
 
 	texts = plan["texts"]
@@ -797,20 +869,23 @@ def _make_all(reg, plan, prefix, now, rplan=None):
 		events[key] = doc.name
 	if rplan:
 		demo_rentals.make(reg, rplan, prefix, zone, currency)
-	_bookings(reg, plan, events, people, questions, zone, now)
+	_bookings(reg, plan, events, people, questions, zone, now, progress)
 
 
 def _settings_versions():
 	return frappe.get_all("Version", filters={"ref_doctype": "Booking Settings"}, pluck="name")
 
 
-def _bookings(reg, plan, events, people, questions, zone, now):
+def _bookings(reg, plan, events, people, questions, zone, now, progress=None):
 	from foss_booking.booking_core import cells, logic, service
 	from foss_booking.engine.tz import first_instant, load_zone
 
 	salt = service._salt()
 	tz = load_zone(zone)
-	for row in sorted(plan["bookings"], key=lambda r: r["start"]):
+	total = len(plan["bookings"])
+	for done, row in enumerate(sorted(plan["bookings"], key=lambda r: r["start"])):
+		if progress and done % 10 == 0:
+			progress(done, total)
 		start = first_instant(tz, row["start"])
 		booker = logic.check_booker(
 			{
@@ -859,6 +934,8 @@ def _bookings(reg, plan, events, people, questions, zone, now):
 			values.update({"status": logic.NEEDS_ATTENTION, "attention_reason": logic.TZ_RULES})
 		frappe.db.set_value("Booking", name, values, update_modified=False)
 		frappe.db.commit()
+	if progress:
+		progress(total, total)
 
 
 def _in_use(reg):
@@ -885,16 +962,19 @@ def remove_demo():
 	real booking uses a demo service or resource. Deletes by the registry and the marker, never by a name, and leaves
 	no copy behind (no Deleted Document, no Version, no Comment)."""
 	_check_manager()
-	reg = registry()
-	count = _in_use(reg or {})
-	if count:
-		return {"status": "refused", "reason": "in_use", "bookings": count, "message": _(MSG_IN_USE)}
-	frappe.flags.foss_booking_no_mail = True
-	try:
-		removed = _remove(reg or {})
-	finally:
-		frappe.flags.foss_booking_no_mail = False
-	return {"status": "removed", "bookings": removed}
+	with _alone() as alone:
+		if not alone or _queued():
+			return {"status": "refused", "reason": "running", "message": _(MSG_RUNNING)}
+		reg = registry()
+		count = _in_use(reg or {})
+		if count:
+			return {"status": "refused", "reason": "in_use", "bookings": count, "message": _(MSG_IN_USE)}
+		frappe.flags.foss_booking_no_mail = True
+		try:
+			removed = _remove(reg or {})
+		finally:
+			frappe.flags.foss_booking_no_mail = False
+		return {"status": "removed", "bookings": removed}
 
 
 def _remove(reg):
@@ -1033,12 +1113,15 @@ def _restore(reg):
 
 
 def status():
-	"""`{"demo": bool, "bookings": number of real bookings, "language", "language_name"}` for the Desk buttons: the language
-	is the one a demo made now would have."""
+	"""`{"demo": bool, "running": bool, "bookings": number of real bookings, "language", "language_name"}` for the Desk
+	buttons and the scripts that wait for the job: `demo` is a finished demo (a half-made one is not), `running` a demo
+	being made or removed now; the language is the one a demo made now would have."""
 	_check_manager()
 	language = creator_language()
+	reg = registry()
 	return {
-		"demo": bool(registry()),
+		"demo": bool(reg) and not reg.get("building"),
+		"running": running(),
 		"bookings": real_bookings(),
 		"language": language,
 		"language_name": LANGUAGE_NAMES[language],
@@ -1055,11 +1138,35 @@ def _flag(value):
 
 @frappe.whitelist(methods=["POST"])
 def create_demo_data(force=0):
-	"""The Desk action "Create demo data"."""
+	"""The Desk action "Create demo data": the checks answer at once ("refused", "exists"), the making is a background
+	job ("queued"; "running" while one is queued or runs). The job sends its answer to the user as the realtime event
+	`EVENT`; `demo_status` tells a script when it is done."""
 	forced = _flag(force)
 	if forced is None:
 		return {"status": "refused", "reason": "force", "message": _("The confirmation was not understood.")}
-	return create_demo(force=forced)
+	_check_manager()
+	if _queued():
+		return {"status": "running"}
+	return create_demo(force=forced, language=creator_language(), queue=True)
+
+
+def create_in_background(force, language):
+	"""The job of the Desk action: makes the demo with a progress bar, then sends the answer (or the failure) to the
+	user who asked. A failure leaves nothing behind (`create_demo`) and is raised, so the job and the Error Log show it."""
+	from frappe.translate import get_user_lang
+
+	user = frappe.session.user
+	frappe.local.lang = get_user_lang(user)  # the answer and the progress title in the language of that user
+
+	def progress(done, total):
+		frappe.publish_progress(done * 100 / total, title=_(MSG_PROGRESS))
+
+	try:
+		answer = create_demo(force=force, language=language, progress=progress)
+	except Exception:
+		frappe.publish_realtime(EVENT, {"status": "failed", "message": _(MSG_FAILED)}, user=user)
+		raise
+	frappe.publish_realtime(EVENT, answer, user=user)
 
 
 @frappe.whitelist(methods=["POST"])

@@ -2,6 +2,7 @@
 and nothing outside the working hours of the people it names."""
 
 import re
+import types
 from datetime import date, timedelta
 
 import pytest
@@ -321,9 +322,9 @@ def test_the_demo_writes_no_look_of_the_site_only_an_empty_rental_price_list():
 			assert getattr(call.args[0], "value", None) == "Booking Settings"
 			assert getattr(field, "value", None) == "rental_price_list" or getattr(field, "id", None) == "key"
 		for call in _calls(module, "set_value"):
-			assert getattr(call.args[0], "value", None) in ("Booking", "File"), ast_dump(
+			assert getattr(call.args[0], "value", None) in ("Booking", "File", "DefaultValue"), ast_dump(
 				call
-			)  # File: detach only
+			)  # File: detach only; DefaultValue: the registry
 		source = inspect.getsource(module).replace(
 			inspect.getsource(demo._restore), ""
 		)  # it puts old values back
@@ -566,7 +567,7 @@ def test_each_crane_item_gets_its_picture_as_a_registered_public_file(frappe, mo
 def test_a_site_without_webshop_gets_a_plain_message_that_the_rentals_were_not_made():
 	import inspect
 
-	source = inspect.getsource(demo.create_demo)
+	source = inspect.getsource(demo._create)
 	assert 'answer["message"] = _(MSG_NO_RENTALS)' in source and "if not rentals:" in source
 	assert "Webshop" in demo.MSG_NO_RENTALS and "ERPNext" not in demo.MSG_NO_RENTALS
 
@@ -772,9 +773,16 @@ def test_the_status_names_the_language_a_demo_made_now_would_have(frappe, monkey
 	frappe.roles.append("Booking Manager")
 	monkeypatch.setattr(demo, "registry", lambda: None)
 	monkeypatch.setattr(demo, "real_bookings", lambda: 2)
+	monkeypatch.setattr(demo, "_queued", lambda: False)
 	for code, name in (("uk", "Українська"), ("ru", "Русский"), ("en", "English")):
 		_translate(monkeypatch, code)
-		assert demo.status() == {"demo": False, "bookings": 2, "language": code, "language_name": name}
+		assert demo.status() == {
+			"demo": False,
+			"running": False,
+			"bookings": 2,
+			"language": code,
+			"language_name": name,
+		}
 
 
 def test_the_removal_does_not_depend_on_a_language_or_a_plan():
@@ -794,3 +802,161 @@ def test_the_confirmation_of_the_desk_action_names_the_language_of_the_user():
 	assert '"foss_booking.demo.demo_status"' in script and "language_name" in script
 	assert "The demo will be created in this language, the language of your user: {0}." in script
 	assert "frappe.confirm(ask + where," in script
+
+
+# --- one run at a time, a half-made demo, the background job of the Desk action ---------------------------------------
+
+
+def _ready_to_make(frappe, monkeypatch, registry=None):
+	"""A site where the demo may be made; `made` records the language each making started with (it stops there)."""
+	frappe.roles.append("Booking Manager")
+	frappe.values[("Booking Settings", "Booking Settings", "business_time_zone")] = "Europe/Kyiv"
+	monkeypatch.setattr(demo, "registry", lambda: registry)
+	monkeypatch.setattr(demo, "real_bookings", lambda: 0)
+	monkeypatch.setattr(demo, "_conflicts", lambda plan, prefix: None)
+	monkeypatch.setattr(demo, "rentals_available", lambda: False)
+	clock = types.SimpleNamespace(getdate=lambda: TODAY, now_datetime=lambda: "2026-12-04 10:00:00")
+	monkeypatch.setattr(frappe, "utils", clock, raising=False)
+	monkeypatch.setattr(frappe, "flags", types.SimpleNamespace(), raising=False)
+	removed, made = [], []
+
+	def make_all(reg, plan, prefix, now, rplan=None, progress=None):
+		made.append(plan["language"])
+
+	monkeypatch.setattr(demo, "_remove", lambda reg: removed.append(reg) or 0)
+	monkeypatch.setattr(demo, "_make_all", make_all)
+	saved = []
+	monkeypatch.setattr(demo, "_save", lambda reg: saved.append(dict(reg)))
+	return removed, made, saved
+
+
+def test_a_finished_demo_exists_and_one_being_made_elsewhere_is_running(frappe, monkeypatch):
+	removed, made, saved = _ready_to_make(frappe, monkeypatch, {"names": {}, "before": {}})
+	assert demo.create_demo(language="en", today=TODAY) == {
+		"status": "exists"
+	}  # a registry of an earlier version too
+	frappe.locked = True
+	assert demo.create_demo(language="en", today=TODAY) == {"status": "running"}
+	assert removed == made == saved == []
+
+
+def test_a_half_made_demo_is_removed_and_made_again_and_marked_finished_only_at_the_end(frappe, monkeypatch):
+	half = {"names": {"Booking": ["BKG-1"]}, "before": {}, "building": True}
+	removed, made, saved = _ready_to_make(frappe, monkeypatch, half)
+	answer = demo.create_demo(language="uk", today=TODAY)
+	assert answer["status"] == "created" and removed == [half] and made == ["uk"]
+	assert saved[0]["building"] is True and "building" not in saved[-1]
+	assert frappe.flags.foss_booking_no_mail is False
+
+
+def test_the_status_tells_a_half_made_demo_from_a_finished_one_and_says_when_it_runs(frappe, monkeypatch):
+	frappe.roles.append("Booking Manager")
+	monkeypatch.setattr(demo, "real_bookings", lambda: 0)
+	monkeypatch.setattr(demo, "_queued", lambda: False)
+	_translate(monkeypatch, "en")
+	monkeypatch.setattr(demo, "registry", lambda: {"names": {}, "building": True})
+	assert demo.status()["demo"] is False and demo.status()["running"] is False
+	frappe.locked = True
+	assert demo.status()["running"] is True
+	monkeypatch.setattr(demo, "registry", lambda: {"names": {}})
+	assert demo.status()["demo"] is True
+
+
+def test_the_desk_action_checks_at_once_and_leaves_the_making_to_one_background_job(frappe, monkeypatch):
+	_removed, made, saved = _ready_to_make(frappe, monkeypatch)
+	_translate(monkeypatch, "ru")
+	queued = []
+	monkeypatch.setattr(
+		frappe, "enqueue", lambda method, **kwargs: queued.append((method, kwargs)), raising=False
+	)
+	monkeypatch.setattr(demo, "_queued", lambda: False)
+	assert demo.create_demo_data() == {"status": "queued"}
+	assert queued == [
+		(
+			"foss_booking.demo.create_in_background",
+			{
+				"queue": "long",
+				"job_id": demo.JOB,
+				"deduplicate": True,
+				"enqueue_after_commit": True,
+				"force": False,
+				"language": "ru",
+			},
+		)
+	]
+	assert made == saved == []  # nothing is made in the request
+	monkeypatch.setattr(demo, "real_bookings", lambda: 3)
+	assert demo.create_demo_data()["reason"] == "bookings" and len(queued) == 1  # refused at once
+	monkeypatch.setattr(demo, "_queued", lambda: True)
+	assert demo.create_demo_data(1) == {"status": "running"} and len(queued) == 1
+
+
+def test_the_job_shows_its_progress_and_sends_the_answer_or_the_failure_to_the_user(frappe, monkeypatch):
+	import sys
+
+	monkeypatch.setitem(
+		sys.modules, "frappe.translate", types.SimpleNamespace(get_user_lang=lambda user=None: "uk")
+	)
+	sent, shown = [], []
+	publish = lambda event, message, user=None: sent.append((event, message, user))
+	monkeypatch.setattr(frappe, "publish_realtime", publish, raising=False)
+	monkeypatch.setattr(
+		frappe, "publish_progress", lambda percent, title=None: shown.append(percent), raising=False
+	)
+
+	def create(force, language, progress):
+		progress(0, 4)
+		progress(4, 4)
+		return {"status": "created", "bookings": 4}
+
+	monkeypatch.setattr(demo, "create_demo", create)
+	demo.create_in_background(False, "uk")
+	assert shown == [0, 100] and sent == [(demo.EVENT, {"status": "created", "bookings": 4}, "Administrator")]
+	assert frappe.local.lang == "uk"
+
+	def fail(**kwargs):
+		raise RuntimeError("boom")
+
+	monkeypatch.setattr(demo, "create_demo", fail)
+	with pytest.raises(RuntimeError):
+		demo.create_in_background(False, "uk")
+	assert sent[-1] == (demo.EVENT, {"status": "failed", "message": demo.MSG_FAILED}, "Administrator")
+
+
+def test_the_removal_waits_for_a_demo_being_made(frappe, monkeypatch):
+	frappe.roles.append("Booking Manager")
+	monkeypatch.setattr(demo, "registry", lambda: pytest.fail("nothing may be read"))
+	monkeypatch.setattr(demo, "_queued", lambda: True)
+	assert demo.remove_demo()["reason"] == "running"
+	monkeypatch.setattr(demo, "_queued", lambda: False)
+	frappe.locked = True
+	assert demo.remove_demo() == {"status": "refused", "reason": "running", "message": demo.MSG_RUNNING}
+
+
+def test_the_registry_clears_the_site_cache_once_not_for_every_record(frappe, monkeypatch):
+	"""`set_global` clears the whole cache of the site: only the first write of the registry uses it."""
+	rows, calls = {}, []
+
+	def set_global(key, value):
+		calls.append("set_global")
+		rows[key] = value
+
+	def set_value(doctype, where, field, value, update_modified=True):
+		calls.append("set_value")
+		assert (doctype, where["defkey"], where["parent"], field) == (
+			"DefaultValue",
+			demo.REGISTRY,
+			"__global",
+			"defvalue",
+		)
+		rows[where["defkey"]] = value
+
+	monkeypatch.setattr(frappe.db, "exists", lambda doctype, where: where["defkey"] in rows, raising=False)
+	monkeypatch.setattr(frappe.db, "set_global", set_global, raising=False)
+	monkeypatch.setattr(frappe.db, "set_value", set_value, raising=False)
+	monkeypatch.setattr(frappe.db, "commit", lambda: None, raising=False)
+	reg = {"names": {}, "before": {}}
+	for name in ("BKG-1", "BKG-2", "BKG-3"):
+		demo._remember(reg, "Booking", name)
+	assert calls == ["set_global", "set_value", "set_value"]
+	assert '"BKG-3"' in rows[demo.REGISTRY]
