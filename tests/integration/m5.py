@@ -419,7 +419,15 @@ def _da_desk_job(demo):
 	R.check("da the removal waits for the queued job", demo.remove_demo().get("reason") == "running")
 	get_job(demo.JOB).delete()  # what the worker takes from the queue
 	sent, publish, lang = [], frappe.publish_realtime, frappe.local.lang
-	frappe.publish_realtime = lambda event=None, message=None, **kwargs: sent.append((event, message))
+
+	def capture(event=None, message=None, **kwargs):
+		"""Keeps the answer of the job; the other events of the site go out as usual."""
+		if event == demo.EVENT:
+			sent.append((event, message))
+		else:
+			publish(event, message, **kwargs)
+
+	frappe.publish_realtime = capture
 	try:
 		demo.create_in_background(True, "en")
 	finally:
@@ -427,7 +435,7 @@ def _da_desk_job(demo):
 	frappe.db.rollback()
 	R.check(
 		"da the job makes the demo and sends its answer to the user",
-		sent == [(demo.EVENT, {**sent[-1][1], "status": "created"})] and demo.status()["demo"],
+		len(sent) == 1 and sent[0][1].get("status") == "created" and demo.status()["demo"],
 		sent,
 	)
 	R.check("da the demo of the job is removed", demo.remove_demo()["status"] == "removed")
