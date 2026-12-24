@@ -5,6 +5,7 @@ import functools
 import os
 import re
 import sys
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -125,6 +126,7 @@ def scenario_da():
 	traces = _traces(demo, demo.demo_plan("en", frappe.utils.getdate()))
 	with _user_language("en"):
 		_da_english()
+		_da_desk_job(demo)
 	for code, other in (("uk", "ru"), ("ru", "en")):
 		with _user_language(code):
 			_language_demo(R, demo, code, "da", True, other)
@@ -153,10 +155,15 @@ def _da_english():
 	look = _look()
 	traces = _traces(demo, demo.demo_plan("en", frappe.utils.getdate()))
 	refused = demo.create_demo(prefix="d-", language="en")
+	desk = demo.create_demo_data()
 	R.check(
-		"da a site with a real booking refuses the demo data unless forced",
-		refused["status"] == "refused" and refused["bookings"] >= 1 and not demo.registry(),
-		refused,
+		"da a site with a real booking refuses the demo data unless forced (the Desk action at once, nothing queued)",
+		refused["status"] == "refused"
+		and refused["bookings"] >= 1
+		and desk["reason"] == "bookings"
+		and not demo.registry()
+		and not demo.running(),
+		(refused, desk),
 	)
 	frappe.set_user("Guest")
 	try:
@@ -167,8 +174,14 @@ def _da_english():
 	frappe.set_user("Administrator")
 	R.check("da only a System Manager or a Booking Manager may create it", denied and not demo.registry())
 	had = _units_before(demo, "en")
-	made = demo.create_demo(prefix="d-", force=True, language="en")
+	_killed_run(demo)
+	made, clears, seconds = _counting_clears(lambda: demo.create_demo(prefix="d-", force=True, language="en"))
 	frappe.db.rollback()
+	R.check(
+		"da the half-made demo is removed and made again; the whole site cache is cleared at most twice, not per record",
+		made["status"] == "created" and clears <= 2 and not demo.registry().get("building"),
+		{"clears": clears, "seconds": round(seconds, 1)},
+	)
 	plan = demo.demo_plan("en", frappe.utils.getdate())
 	R.check(
 		"da the demo is created: every planned booking, three services, three resources",
@@ -332,6 +345,138 @@ def _da_english():
 	if made_booking:
 		service.cancel_booking(made_booking["name"], by="Staff")
 		frappe.db.commit()
+
+
+class _Killed(BaseException):
+	"""A worker killed in the middle of the demo: no `except Exception` of the app sees it."""
+
+
+def _killed_run(demo):
+	"""A run that dies after three bookings leaves a half-made demo: its registry says `building`, the status does not
+	count it as made and nothing runs (the lock went with the run)."""
+	original = demo._bookings
+
+	def three_then_killed(reg, plan, *args, **kwargs):
+		original(reg, {**plan, "bookings": plan["bookings"][:3]}, *args, **kwargs)
+		raise _Killed
+
+	demo._bookings = three_then_killed
+	try:
+		demo.create_demo(prefix="d-", force=True, language="en")
+	except _Killed:
+		pass
+	finally:
+		demo._bookings = original
+		frappe.flags.foss_booking_no_mail = False
+	frappe.db.rollback()
+	reg = demo.registry() or {}
+	state = demo.status()
+	R.check(
+		"da a run killed half-way leaves a half-made demo: not counted as made, not running, refused by nothing",
+		reg.get("building")
+		and len(reg["names"].get("Booking", [])) == 3
+		and not state["demo"]
+		and not state["running"],
+		state,
+	)
+	_half_made_in_use(demo, reg)
+
+
+def _half_made_in_use(demo, reg):
+	"""The services of a half-made demo were published: a real booking on one keeps the demo (refused, nothing
+	deleted) until that booking is gone."""
+	from foss_booking.booking_core import cells, service
+
+	offer = reg["names"]["Booking Offer"][0]
+	now = datetime.now(timezone.utc)
+	first = service.get_free_slots(offer, now, now.replace(year=now.year + 1))[0]
+	real = service.book(
+		offer,
+		first["start_utc"],
+		{"name": "ZZ Real On Half", "email": "zz-real-on-half@example.com", "language": "en"},
+		resource=first["resources"][0],
+		answers=[
+			{"question": row.question, "value": "ZZ"}
+			for row in frappe.get_doc("Booking Offer", offer).questions
+			if row.required
+		],
+	)
+	frappe.db.commit()
+	before = {d: frappe.db.count(d) for d in _doctypes()}
+	refused = demo.create_demo(prefix="d-", force=True, language="en")
+	R.check(
+		"da a half-made demo that a real booking uses is refused, not removed: nothing is deleted",
+		refused["status"] == "refused"
+		and refused["reason"] == "in_use"
+		and {d: frappe.db.count(d) for d in _doctypes()} == before
+		and demo.registry().get("building"),
+		refused,
+	)
+	service.cancel_booking(real["name"], by="Staff")
+	cells.delete_cells([real["name"]])
+	frappe.delete_doc("Booking", real["name"], force=True, ignore_permissions=True, delete_permanently=True)
+	_purge_mail_for(real["name"])
+	frappe.db.commit()
+
+
+def _counting_clears(make):
+	"""`(answer, full clears of the site cache, seconds)` of `make()`."""
+	clear, full = frappe.clear_cache, []
+
+	def counting(user=None, doctype=None):
+		if not user and not doctype:
+			full.append(1)
+		return clear(user=user, doctype=doctype)
+
+	frappe.clear_cache = counting
+	started = time.monotonic()
+	try:
+		answer = make()
+	finally:
+		frappe.clear_cache = clear
+	return answer, len(full), time.monotonic() - started
+
+
+def _da_desk_job(demo):
+	"""The Desk action queues ONE job and answers at once; the job (run here: no worker runs in the test) makes the demo
+	and sends its answer to the user."""
+	from frappe.utils.background_jobs import get_job
+
+	first = demo.create_demo_data(force=1)
+	frappe.db.commit()  # the end of the request: the job is queued now
+	again = demo.create_demo_data(force=1)
+	waiting = demo.status()
+	R.check(
+		"da the Desk action answers at once and queues one job; a second click and the status say it runs",
+		first == {"status": "queued"}
+		and again["status"] == "running"
+		and waiting["running"]
+		and not waiting["demo"],
+		(first, again, waiting),
+	)
+	R.check("da the removal waits for the queued job", demo.remove_demo().get("reason") == "running")
+	get_job(demo.JOB).delete()  # what the worker takes from the queue
+	sent, publish, lang = [], frappe.publish_realtime, frappe.local.lang
+
+	def capture(event=None, message=None, **kwargs):
+		"""Keeps the answer of the job; the other events of the site go out as usual."""
+		if event == demo.EVENT:
+			sent.append((event, message))
+		else:
+			publish(event, message, **kwargs)
+
+	frappe.publish_realtime = capture
+	try:
+		demo.create_in_background(True, "en")
+	finally:
+		frappe.publish_realtime, frappe.local.lang = publish, lang
+	frappe.db.rollback()
+	R.check(
+		"da the job makes the demo and sends its answer to the user",
+		len(sent) == 1 and sent[0][1].get("status") == "created" and demo.status()["demo"],
+		sent,
+	)
+	R.check("da the demo of the job is removed", demo.remove_demo()["status"] == "removed")
 
 
 def _units_before(demo, code):

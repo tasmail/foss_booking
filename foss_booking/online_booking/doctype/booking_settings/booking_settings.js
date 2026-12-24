@@ -100,18 +100,34 @@ function confirm_demo(force, language) {
 				const result = response.message || {};
 				if (result.status === "refused" && result.reason === "bookings") {
 					create_demo(true);
-				} else if (result.status === "refused") {
-					frappe.msgprint(result.message);
-				} else if (result.status === "exists") {
-					frappe.msgprint(__("The demo data already exists."));
-				} else if (result.message) {
-					frappe.msgprint(result.message);
+				} else if (result.status === "queued" || result.status === "running") {
+					// a background job makes it: its progress bar shows, then its answer (`demo_answer`)
+					frappe.realtime.off("foss_booking_demo", demo_answer);
+					frappe.realtime.on("foss_booking_demo", demo_answer);
+					frappe.show_alert({
+						message: __("The demo data is being created. Its progress is shown here."),
+						indicator: "blue",
+					});
 				} else {
-					frappe.show_alert({ message: __("Demo data created."), indicator: "green" });
+					demo_answer(result);
 				}
 			},
 		});
 	});
+}
+
+function demo_answer(result) {
+	frappe.realtime.off("foss_booking_demo", demo_answer);
+	frappe.hide_progress(); // a failed or refused job leaves its progress bar open
+	if (["refused", "failed", "running"].includes(result.status)) {
+		frappe.msgprint(result.message);
+	} else if (result.status === "exists") {
+		frappe.msgprint(__("The demo data already exists."));
+	} else if (result.message) {
+		frappe.msgprint(result.message);
+	} else {
+		frappe.show_alert({ message: __("Demo data created."), indicator: "green" });
+	}
 }
 
 function remove_demo() {
