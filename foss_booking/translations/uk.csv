@@ -687,4 +687,5 @@ To,До,Booking Schedule Window
 Name,Ім'я,Booking form
 Location,Місце проведення,Booking Offer
 Location,Місце проведення,Booking
-Service,Послуга,Booking form
+Service,Послуга,Booking
+Book an appointment,Запис онлайн,Booking form

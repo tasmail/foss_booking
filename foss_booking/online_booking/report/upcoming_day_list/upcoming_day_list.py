@@ -11,7 +11,7 @@ STATUSES = logic.BOOKED
 def columns():
 	return [
 		{"label": _("Time"), "fieldname": "time", "fieldtype": "Data", "width": 110},
-		{"label": _("Service"), "fieldname": "service", "fieldtype": "Data", "width": 150},
+		{"label": _("Service", context="Booking"), "fieldname": "service", "fieldtype": "Data", "width": 150},
 		{"label": _("Booker"), "fieldname": "booker", "fieldtype": "Data", "width": 160},
 		{"label": _("Customer phone"), "fieldname": "phone", "fieldtype": "Data", "width": 170},
 		{"label": _("Place"), "fieldname": "place", "fieldtype": "Data", "width": 150},

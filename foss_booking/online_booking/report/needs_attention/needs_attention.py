@@ -35,7 +35,7 @@ def columns(zone):
 			"fieldtype": "Data",
 			"width": 170,
 		},
-		{"label": _("Service"), "fieldname": "service", "fieldtype": "Data", "width": 160},
+		{"label": _("Service", context="Booking"), "fieldname": "service", "fieldtype": "Data", "width": 160},
 		{"label": _("Resource"), "fieldname": "resources", "fieldtype": "Data", "width": 160},
 		{"label": _("Booker"), "fieldname": "booker", "fieldtype": "Data", "width": 160},
 		{"label": _("Status"), "fieldname": "status", "fieldtype": "Data", "width": 120},

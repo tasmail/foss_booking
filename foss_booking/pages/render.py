@@ -222,7 +222,7 @@ def route_list(params, lang, embed=False):
 		lang,
 		logic.EMBED if embed else logic.PAGE,
 		embed,
-		_("Book an appointment"),
+		_("Book an appointment", context="Booking form"),
 		indexable=indexable,
 		path=prefix,
 	)

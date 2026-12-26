@@ -25,7 +25,7 @@ frappe.listview_settings["Booking"] = {
 			const dialog = new frappe.ui.Dialog({
 				title: __("New booking"),
 				fields: [
-					{ fieldname: "offer", fieldtype: "Link", options: "Booking Offer", label: __("Service"), reqd: 1 },
+					{ fieldname: "offer", fieldtype: "Link", options: "Booking Offer", label: __("Service", null, "Booking"), reqd: 1 },
 					{ fieldname: "resource", fieldtype: "Link", options: "Booking Resource", label: __("Resource") },
 					{ fieldname: "start", fieldtype: "Data", label: __("Start (business time zone, YYYY-MM-DD HH:MM)"), reqd: 1 },
 					{ fieldname: "booker_name", fieldtype: "Data", label: __("Customer name"), reqd: 1 },
