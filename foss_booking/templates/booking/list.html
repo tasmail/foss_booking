@@ -1,6 +1,6 @@
 {% extends "booking/base.html" %}
 {% block content %}
-<h1>{{ _("Book an appointment") }}</h1>
+<h1>{{ _("Book an appointment", None, "Booking form") }}</h1>
 {% if services %}
 <ul class="fb-cards">
 	{% for item in services %}

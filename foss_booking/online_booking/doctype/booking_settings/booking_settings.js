@@ -39,7 +39,7 @@ function set_zone_options(frm) {
 function preview_slots(frm) {
 	frappe.prompt(
 		[
-			{ fieldname: "offer", fieldtype: "Link", options: "Booking Offer", label: __("Service"), reqd: 1 },
+			{ fieldname: "offer", fieldtype: "Link", options: "Booking Offer", label: __("Service", null, "Booking"), reqd: 1 },
 			{ fieldname: "resource", fieldtype: "Link", options: "Booking Resource", label: __("Resource") },
 			{
 				fieldname: "date",

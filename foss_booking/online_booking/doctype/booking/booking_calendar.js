@@ -5,7 +5,7 @@ frappe.views.calendar["Booking"] = {
 	field_map: { start: "start", end: "end", id: "name", title: "title", allDay: "allDay", status: "status" },
 	filters: [
 		{ fieldtype: "Link", fieldname: "resource", options: "Booking Resource", label: __("Resource") },
-		{ fieldtype: "Link", fieldname: "offer", options: "Booking Offer", label: __("Service") },
+		{ fieldtype: "Link", fieldname: "offer", options: "Booking Offer", label: __("Service", null, "Booking") },
 		{ fieldtype: "Link", fieldname: "item", options: "Item", label: __("Item") },
 	],
 	get_css_class(doc) {
