@@ -13,7 +13,6 @@ A multiple of 5 minutes.,Кратне 5 хвилинам.
 A time off must end after it starts.,Вихідний має закінчуватися після початку.
 Access token,Токен доступу
 Account e-mail,Пошта облікового запису
-Active,Активний
 Add at least one resource before the service is published.,"Додайте хоча б один ресурс, перш ніж публікувати послугу."
 Address or details,Адреса або подробиці
 Address part (slug),Частина адреси (slug)
@@ -22,9 +21,7 @@ Anonymise,Знеособити
 Answer,Відповідь
 Answer type,Тип відповіді
 Answers,Відповіді
-Assignment,Призначення
 Attention reason,Причина уваги
-Automatic,Автоматично
 Blocked from (UTC),Заблоковано з (UTC)
 Blocked until (UTC),Заблоковано до (UTC)
 Booker,Клієнт
@@ -52,10 +49,8 @@ Calendar sequence,Номер версії календаря
 Calendars,Календарі
 Cancel reason,Причина скасування
 Cancel up to (hours before the start),Скасування за (годин до початку)
-Cancelled,Скасовано
 Cancelled by,Скасував
 Cell start (UTC),Початок комірки (UTC)
-Check,Прапорець
 Choose a schedule for the resource.,Оберіть розклад для ресурсу.
 Choose a resource.,Оберіть ресурс.
 Choose at least one language.,Оберіть хоча б одну мову.
@@ -64,48 +59,31 @@ Choose the business time zone first.,Спершу оберіть часовий 
 Choose the business time zone.,Оберіть часовий пояс бізнесу.
 Closed days,Закриті дні
 Collective,Колективно
-Colour,Колір
-Completed,Завершено
 Confirm the booker's e-mail first,Спершу підтверджувати пошту клієнта
 Confirmation,Підтвердження
-Confirmed,Підтверджено
 Connected,Підключено
-Connection,Підключення
 Consent given at,Згоду надано
 Consent text,Текст згоди
 Consent text version,Версія тексту згоди
-Contact,Контакт
 Contact created by the app,Контакт створено застосунком
 Contact e-mail,Контактна пошта
 Covers the whole dates from the first to the last one.,"Охоплює дати повністю, від першої до останньої."
 Create a Lead for a confirmed booker,Створювати лід для клієнта з підтвердженим записом
 Create an invoice for a paid booking,Створювати рахунок для оплаченого запису
 Created through,Створено через
-Currency,Валюта
-Customer,Клієнт (контрагент)
 Customer chooses,Вибирає клієнт
 Customer's choice,На вибір клієнта
 Daily limit,Ліміт на добу
-Data,Текст
 Data request e-mails per address per day,Листів із запитом даних на адресу за добу
-Date,Дата
 Dates with other hours,Дати з іншими годинами
 Default language,Мова за замовчуванням
 Default rules of services,Правила послуг за замовчуванням
-Delete,Видалити
-Deposit,Аванс
-Description,Опис
-Desk,Робочий стіл
-Disabled,Вимкнено
 Do not erase paid bookings at all,Не видаляти оплачені записи взагалі
-Done,Виконано
 Duration (minutes),Тривалість (хвилин)
 E-mail confirmation hold (minutes),Утримання до підтвердження пошти (хвилин)
 E-mail hash,Хеш пошти
 E-mails per recipient per day,Листів одному отримувачу за добу
-Email,Пошта
 Embed,Вбудовування
-Employee,Працівник
 End (UTC),Кінець (UTC)
 End including the buffer; UTC.,Кінець разом із буфером; UTC.
 Enter the address part (slug); it cannot be made from this title.,Введіть частину адреси (slug): із цієї назви її не вдалося створити.
@@ -115,23 +93,14 @@ Erased,Дані видалено
 Erasing,Видалення даних
 Erasure request,Запит на видалення
 Erasure status,Стан видалення
-Event,Подія
-Expired,Прострочено
 Expires at,Діє до
-Export,Експорт
 External events,Зовнішні події
 External id,Зовнішній ідентифікатор
-Failed,Невдало
 Feed address,Адреса стрічки
 Fetched at,Отримано
-Field,Поле
 For a collective service: every resource of the booking.,Для колективної послуги: усі ресурси запису.
 "For example https://example.com, without a path.","Наприклад https://example.com, без шляху."
-Friday,П'ятниця
-From,З
 Full prepay,Повна передоплата
-General,Загальне
-Google,Google
 Help text,Підказка
 Hide the resource,Приховати ресурс
 Hold expires at,Утримання діє до
@@ -143,74 +112,49 @@ In a collective service every resource must have one seat per slot; {resource} h
 In person,Особисто
 In the time zone of the schedule.,У часовому поясі розкладу.
 Integration request,Запит інтеграції
-Item,Товар або послуга
 "Keep accounting documents, redact the booking","Зберігати облікові документи, знеособити запис"
 Keep bookings (months),Зберігати записи (місяців)
 Keep e-mail bodies (days),Зберігати тексти листів (днів)
 Keep serving with the last data and warn,Працювати за останніми даними й попередити
-Kind,Вид
-Label,Назва
-Language,Мова
 Languages offered,Доступні мови
 Last error,Остання помилка
 Last success,Останній успіх
 Law requires keeping the financial fields,Закон вимагає зберігати фінансові поля
-Lead,Лід
 Lead created by the app,Лід створено застосунком
-Links,Зв'язки
-Location,Місце проведення
 Mailed,Листа надіслано
 Microsoft,Microsoft
 Minimum notice (minutes),Мінімальне попередження (хвилин)
 Minutes before the start,Хвилин до початку
-Monday,Понеділок
 Money,Гроші
 Naive datetime that is UTC by definition.,Дата й час без пояса; за визначенням це UTC.
-Name,Ім'я
 Needs attention,Потребує уваги
 No free slots on this day.,На цей день вільних слотів немає.
 No-show,Не з'явився
 Nonce hash,Хеш одноразового коду
-None,Немає
-Notifications,Сповіщення
 Notify the resource,Сповіщати ресурс
 "One option per line, for the answer type Select.","Один варіант на рядок, для типу відповіді «Вибір»."
 Only a Booking Manager can preview slots.,Переглядати слоти може лише менеджер запису.
 Open bookings per e-mail,Відкритих записів на одну пошту
-Options,Варіанти
 Owner approves,Підтверджує власник
-Page,Сторінка
-Paid,Оплачено
 Paid bookings at erasure,Оплачені записи при видаленні
-Participants,Учасники
-Pay,Сплатити,Amount
 Pay at the place,Оплата на місці
-Payment,Оплата
 Payment gateway account,Обліковий запис платіжного шлюзу
 Payment reference,Посилання на платіж
 Payment status,Стан оплати
-Payments,Платежі
-Pending,Очікує
 Pending confirmation,Очікує підтвердження
 Pending payment,Очікує оплати
 Person,Особа
-Phone,Телефон
 Phone call,Телефонний дзвінок
 Photo,Фото
 Place,Місце проведення
 Platform connection,Підключення через платформу
 Preview slots,Перегляд слотів
-Price,Ціна
 Privacy page,Сторінка конфіденційності
-Provider,Постачальник
-Public,Публічно
 Public address,Публічна адреса
 Public id,Публічний ідентифікатор
-Published,Опубліковано
 Question,Запитання
 Question text,Текст запитання
 Questions,Запитання
-Reason,Причина
 Refresh token,Токен оновлення
 Refund policy text,Текст правил повернення коштів
 Refunded,Повернено
@@ -219,40 +163,26 @@ Replies to the booking e-mails go here.,Відповіді на листи пр�
 Required,Обов'язково
 Reschedule up to (hours before the start),Перенесення за (годин до початку)
 Rescheduled from,Перенесено з
-Resource,Ресурс
 Retention applies to paid bookings,Строк зберігання діє й для оплачених записів
 Round robin,По черзі
 Round robin gives the booking to the least recently booked free resource; collective needs all of them free at once.,"«По черзі» віддає запис вільному ресурсу, який записували найдавніше; «Колективно» потребує, щоб усі були вільні одночасно."
-Route,Маршрут
-Running,Виконується
 Safety,Безпека
 Sales invoice,Рахунок-фактура
 Sales order,Замовлення клієнта
-Saturday,Субота
-Schedule,Розклад
 Schedule time zone,Часовий пояс розкладу
 Scopes granted,Надані дозволи
 Seat,Номер місця
 Seats per slot,Місць на слот
-Select,Вибір
 Sent at,Надіслано
-Service,Послуга
-Show,Показати
 Site address,Адреса сайту
 Sites that may embed the booking page,"Сайти, що можуть вбудовувати сторінку запису"
 Slot step (minutes),Крок слотів (хвилин)
-Small Text,Короткий текст
-Source,Джерело
 Resources,Ресурси
 Staff,Співробітник
 Start (UTC),Початок (UTC)
 Start (wall clock),Початок (місцевий час)
 Start including the buffer; UTC.,Початок разом із буфером; UTC.
-Status,Статус
-Subject,Тема
-Sunday,Неділя
 Terms page,Сторінка умов
-Text,Текст
 "The address part {slug} may use only lower-case letters, digits and single hyphens.","Частина адреси {slug} може містити лише малі латинські літери, цифри та одинарні дефіси."
 The blocked time must contain the booking.,Заблокований час має містити запис.
 The default language must be one of the offered languages.,Мова за замовчуванням має бути однією з доступних мов.
@@ -266,26 +196,16 @@ The time zone of the working windows.,Часовий пояс робочих в�
 The wall-clock start in the time zone of the schedule.,Місцевий час початку в часовому поясі розкладу.
 The window {start}-{end} must end after it starts and stay within one day; enter a window that crosses midnight as two windows.,Вікно {start}-{end} має закінчуватися після початку й лишатися в межах доби; вікно через північ введіть як два вікна.
 The windows {first} and {second} on {day} overlap.,Вікна {first} і {second} у {day} перетинаються.
-Thursday,Четвер
-Time,Час
 Time off,Вихідні
 Time zone,Часовий пояс
 Times are in {0},Час указано в поясі {0}
-Title,Назва
-To,До
-Translations,Переклади
-Tuesday,Вівторок
 UTC offset at the start (minutes),Зміщення UTC на початку (хвилин)
 Unavailable,Недоступно
 Use for busy time,Використовувати для зайнятого часу
 Use the guard when it is installed,"Використовувати захист, якщо його встановлено"
-Used,Використано
 Used at,Використано
-User,Користувач
 Video link,Посилання на відео
 Visitor time zone,Часовий пояс відвідувача
-Wednesday,Середа
-Weekday,День тижня
 Weekly windows,Тижневі вікна
 What,Що
 When the feed fails,Якщо стрічка не працює
@@ -347,7 +267,6 @@ Write bookings to the calendar,Записувати до календаря
 A booking can be marked as done only after it has started.,Запис можна позначити виконаним лише після його початку.
 A booking that is {current} cannot be rescheduled.,Запис зі статусом {current} не можна перенести.
 A booking that is {current} cannot become {target}.,Запис зі статусом {current} не може отримати статус {target}.
-Actions,Дії
 Approve,Підтвердити
 Cancel booking,Скасувати запис
 Create a booking with the New booking button of the booking list.,Створюйте запис кнопкою «Новий запис» у списку записів.
@@ -447,7 +366,6 @@ Date and time,Дата й час
 Day list,Записи на день
 Free (minutes),Вільно (хвилин)
 From date,З дати
-Group by,Групувати за
 Last 30 days,Останні 30 днів
 Late payment,Оплата із запізненням
 Lead time (days),Попередність (днів)
@@ -455,32 +373,23 @@ Less than 1 day,Менше 1 дня
 Load (%),Завантаження (%)
 Load by Resource,Завантаження ресурсів
 Median (days),Медіана (днів)
-Needs Attention,Потребує уваги
 No-show rate (%),Частка неявок (%)
 "No-show rate, 30 days","Частка неявок, 30 днів"
 Only the first {rows} rows are shown; narrow the filters.,Показано лише перші {rows} рядків; звузьте фільтри.
-Period,Період
-Reference,Номер запису
-Reports,Звіти
-Shortcuts,Ярлики
 Start ({0}),Початок ({0})
 The ERPNext link failed,Не вдалося зв’язати з ERPNext
 The e-mail was not sent,Лист не надіслано
 The time zone rules changed,Змінилися правила часового поясу
 Time in your zone,Час у вашому поясі
 To date,До дати
-Today,Сьогодні
-Total,Усього
 Upcoming 7 days,Найближчі 7 днів
 Upcoming Day List,Записи на день
 You are not allowed to print this booking.,Вам не дозволено друкувати цей запис.
 You are not allowed to read the booking reports.,Вам не дозволено читати звіти запису.
-Duration,Тривалість
 Add to calendar,Додати до календаря
 Allow search engines to index the list of services,Дозволити пошуковим системам індексувати список послуг
 Being checked by the business,Перевіряється бізнесом
 Book,Записатися
-Book an appointment,Запис онлайн
 Booking number,Номер запису
 Cancel this booking?,Скасувати цей запис?
 Check your e-mail,Перевірте пошту
@@ -490,12 +399,10 @@ Choose a time,Обрати час
 Choose a time first.,Спершу оберіть час.
 Choose a time on {0},Оберіть час: {0}
 Choose another time,Обрати інший час
-Comment,Коментар
 Confirm booking,Підтвердити запис
 Confirm your booking,Підтвердьте запис
 Delete my data,Видалити мої дані
 Did not come,Не з’явився
-Download,Завантажити
 Download my data,Завантажити мої дані
 E-mail,Ел. пошта
 Get a new link,Отримати нове посилання
@@ -515,7 +422,6 @@ Press the button to confirm your e-mail address and complete the booking.,"На�
 Press the button to delete the data we keep about your bookings. Your future bookings will be cancelled. This cannot be undone.,"Натисніть кнопку, щоб видалити дані про ваші записи. Майбутні записи буде скасовано. Це неможливо скасувати."
 Press the button to download a copy of the data we keep about your bookings. The link works only once.,"Натисніть кнопку, щоб завантажити копію даних про ваші записи. Посилання працює лише один раз."
 Previous month,Попередній місяць
-Print,Друк
 Privacy policy,Політика конфіденційності
 Reschedule,Перенести
 Send a new link,Надіслати нове посилання
@@ -523,9 +429,7 @@ Send me my data,Надіслати мені мої дані
 Sending...,Надсилання…
 Show times,Показати час
 Some parts of this page work better with JavaScript turned on.,Частина цієї сторінки працює краще з увімкненим JavaScript.
-Something went wrong,Щось пішло не так
 Something went wrong. Please try again.,Щось пішло не так. Спробуйте ще раз.
-Terms,Умови
 The booking form could not be loaded here. Open the page in a new window.,Форму запису тут не вдалося завантажити. Відкрийте сторінку в новому вікні.
 The booking is waiting for the business to approve it. You will get a message when it is decided.,"Запис очікує на схвалення. Ви отримаєте повідомлення, коли буде ухвалено рішення."
 The booking system could not answer. Please try again in a moment.,Система запису не змогла відповісти. Спробуйте за хвилину.
@@ -560,7 +464,6 @@ Book again,Записатися знову
 Booking number (optional),Номер запису (необов’язково)
 "Enter the e-mail address of the booking. If it has bookings that are still open, we send a message with a link to them.","Введіть адресу ел. пошти, вказану в записі. Якщо за нею є чинні записи, ми надішлемо листа з посиланням на них."
 "It is in your confirmation e-mail, for example abcd-efgh-ijkl.","Він є в листі-підтвердженні, наприклад abcd-efgh-ijkl."
-More,Докладніше
 Need a new link?,Потрібне нове посилання?
 Next available day: {0},Найближчий вільний день: {0}
 "Open the link from your e-mail to confirm the booking. If it does not work (for example when JavaScript is off), ask for a new link below.","Щоб підтвердити запис, відкрийте посилання з листа. Якщо воно не працює (наприклад, вимкнено JavaScript), запросіть нове нижче."
@@ -571,7 +474,6 @@ Please fill in this field.,Заповніть це поле.
 There are no free times in this month.,Цього місяця вільного часу немає.
 Too many attempts. Please try again later.,Забагато спроб. Спробуйте пізніше.
 We sent the details and the link to manage the booking to your e-mail.,Ми надіслали подробиці та посилання для керування записом на вашу пошту.
-Notes,Примітки
 "If this address has bookings that are still open, we have sent a message with a link to them.","Якщо за цією адресою є чинні записи, ми надіслали листа з посиланням на них."
 Open booking,Відкрити запис
 "Press the button to see your open bookings. Each one is shown once, with a button that opens it. The links from earlier e-mails stop working.","Натисніть кнопку, щоб побачити свої чинні записи. Кожен показано один раз, з кнопкою, що його відкриває. Посилання з попередніх листів перестануть діяти."
@@ -623,7 +525,6 @@ Minimum hours must be at least 1.,Мінімум годин — щонаймен
 Maximum hours must be a whole number up to {hours}.,Максимум годин — ціле число до {hours}.
 Maximum hours must not be below the minimum.,Максимум годин не може бути меншим за мінімум.
 "An appointment has a fixed duration; a rental is by the hour, the customer picks the start and the end.",Запис має сталу тривалість; оренда погодинна: клієнт сам обирає початок і кінець.
-Appointment,Запис на прийом
 Booking mode,Тип запису
 Rental,Оренда
 A rental cannot be assigned to all resources at once.,Оренду не можна призначити усім ресурсам одночасно.
@@ -640,12 +541,10 @@ Applies to,Застосовується до
 Booking Schedule Scope,Область застосування розкладу
 Default for all products,За замовчуванням для всіх товарів
 "For a machine without its own schedule: the products and item groups that use these hours, or all of them.","Для машини без власного розкладу: товари й групи товарів, що користуються цими годинами, або всі."
-Item Group,Група товарів
 Item group,Група товарів
 Item group type,Тип групи товарів
 Item groups need ERPNext.,Групи товарів потребують ERPNext.
 Only one schedule can be the default for all products; {other} is.,Лише один розклад може бути типовим для всіх товарів; ним є {other}.
-Target,Ціль
 Used by a rental machine that has no schedule of its own and no product or group match. Only one schedule can be the default.,"Використовує машина оренди без власного розкладу, якщо немає збігу за товаром чи групою. Типовим може бути лише один розклад."
 Working hours for rental,Робочі години для оренди
 Working hours in effect,"Робочі години, що діють"
@@ -661,12 +560,9 @@ A started hour is billed as a whole hour. The minimum is {0} h.,Розпочат
 After that the business decides on your request; nothing is confirmed before.,Після цього бізнес вирішує щодо вашого запиту; до того нічого не підтверджено.
 Billed: {0} h at {1} per hour = {2},До оплати: {0} год по {1} за годину = {2}
 Choose the start and the end: a date and a time for each.,Оберіть початок і кінець: дату й час для кожного.
-End,Кінець
-Machine,Техніка
 Nothing is confirmed yet: the business decides on every rental request.,Ще нічого не підтверджено: бізнес вирішує щодо кожного запиту на оренду.
 Open rental requests per product,Відкритих запитів на оренду на товар
 Rental time: {0},Час оренди: {0}
-Start,Початок
 The machine is free at this time.,Машина вільна в цей час.
 The machine is not free at this time. Please choose another time.,Машина зайнята в цей час. Оберіть інший час.
 "This is a request, not a confirmed booking: the business decides on it and will write to you.","Це запит, а не підтверджений запис: ми розглянемо його й напишемо вам."
@@ -763,7 +659,6 @@ End time,Час закінчення
 Choose a date,Оберіть дату
 "{0}, available","{0}, доступно"
 "{0}, not available","{0}, недоступно"
-Close,Закрити
 Time in {0},Час за {0}
 Business time,Час компанії
 My time,Мій час
@@ -780,3 +675,12 @@ Please contact the business to change or cancel this booking.,"Щоб зміни
 This order is already paid or can no longer be paid online. Please reload the page.,Це замовлення вже сплачене або його більше не можна сплатити онлайн. Оновіть сторінку.
 This order cannot be paid from this page. Please sign in again or contact us.,Це замовлення не можна сплатити з цієї сторінки. Увійдіть знову або зверніться до нас.
 Hour,Година,Rental unit
+Deposit,Аванс,Booking Offer
+Options,Варіанти,Booking Question
+To,До,Booking Time Off
+To,До,Booking Schedule Override
+To,До,Booking Schedule Window
+Name,Ім'я,Booking form
+Location,Місце проведення,Booking Offer
+Location,Місце проведення,Booking
+Service,Послуга,Booking form

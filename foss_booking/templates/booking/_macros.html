@@ -1,6 +1,6 @@
 {% macro summary(view, page) %}
 <dl class="fb-facts">
-	<div><dt>{{ _("Service") }}</dt><dd>{{ view.service }}</dd></div>
+	<div><dt>{{ _("Service", None, "Booking form") }}</dt><dd>{{ view.service }}</dd></div>
 	{% if view.resource_names %}
 	<div><dt>{{ _("Machine") if view.rental else (_("Resources") if view.resource_names|length > 1 else _("Resource")) }}</dt><dd>{% if view.people and view.people|selectattr("photo")|list %}<ul class="fb-people">{% for person in view.people %}<li class="fb-person">{% if person.photo %}<img class="fb-avatar" src="{{ person.photo }}" alt="{{ person.title }}" width="64" height="64" loading="lazy" decoding="async">{% endif %}<span>{{ person.title }}</span></li>{% endfor %}</ul>{% else %}{{ view.resource_names|join(", ") }}{% endif %}</dd></div>
 	{% endif %}

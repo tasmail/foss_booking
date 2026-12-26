@@ -10,6 +10,7 @@ import re
 from datetime import datetime
 from types import SimpleNamespace
 
+import strings
 from strings import PACKAGE
 
 from foss_booking import shop_logic as rules
@@ -19,8 +20,7 @@ def translator(language):
 	"""The translation function of a language from its csv (English: the text itself), as Frappe's `_()` would give it."""
 	if language == "en":
 		return lambda text: text
-	with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
-		table = {row[0]: row[1] for row in csv.reader(handle) if len(row) > 1}
+	table = strings.translations(language)
 	return lambda text: table[text]
 
 
@@ -396,12 +396,10 @@ def test_a_breadcrumb_entry_without_a_label_is_left_as_it_is():
 def csv_translator(language):
 	"""Like Frappe's `_()`: a row with a context is the key `text:context`, a lookup with a context tries it first and
 	then the plain text; no row: the text as it is."""
-	with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
-		rows = [row for row in csv.reader(handle) if len(row) > 1]
-	table = {f"{row[0]}:{row[2]}" if len(row) == 3 and row[2] else row[0]: row[1] for row in rows}
+	table = strings.translations(language)
 
 	def translate(text, lang=None, context=None):
-		return (context and table.get(f"{text}:{context}")) or table.get(text, text)
+		return strings.translate(table, text, context)
 
 	return translate
 

@@ -230,10 +230,7 @@ def test_every_new_text_is_translated():
 	for rows in install.order_fields().values():
 		texts |= {f.get(key) for f in rows for key in ("label", "description")} - {None}
 	for language in ("uk", "ru"):
-		with open(
-			strings.PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline=""
-		) as handle:
-			table = {row[0]: row[1] for row in csv.reader(handle)}
+		table = strings.translations(language)
 		for text in texts:
 			assert table.get(text, "").strip() and table[text] != text, (language, text)
 			for name in ("{row}", "{resource}", "{item}", "{start}", "{end}"):
