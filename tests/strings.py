@@ -103,3 +103,36 @@ def all_strings():
 	return (
 		doctype_strings() | python_strings() | js_strings() | template_strings() | metadata_strings() | EXTRA
 	)
+
+
+STANDARD_UK = Path(__file__).resolve().parent / "standard_uk.csv"
+
+
+def csv_table(path):
+	"""`{key: translation}` of a translation file with the keys of Frappe: `source`, or `source:context` for a row
+	with a context."""
+	import csv
+
+	with open(path, encoding="utf-8", newline="") as handle:
+		return {
+			":".join(filter(None, row[:1] + row[2:3])): row[1] for row in csv.reader(handle) if len(row) > 1
+		}
+
+
+def translations(language):
+	"""The words a site shows in `language`, as Frappe merges them: the app's file over the standard words. The app
+	never repeats a word Frappe or ERPNext already translate (`test_standard_translations.py`), so the Ukrainian
+	pages here need those words from `standard_uk.csv`, the Frappe 16 and ERPNext 16 values of the ones the app uses."""
+	table = csv_table(STANDARD_UK) if language == "uk" else {}
+	table.update(csv_table(PACKAGE / "translations" / f"{language}.csv"))
+	return table
+
+
+def translate(table, text, context=None):
+	"""Frappe's `_()` on `table`: the row with the context first, else the plain one, else the text itself."""
+	return table.get(f"{text}:{context}") or table.get(text) or text
+
+
+def word(table, text):
+	"""The translation of `text` in `table`: its plain row, else its first row with a context."""
+	return table.get(text) or next((value for key, value in table.items() if key.startswith(f"{text}:")), "")

@@ -1,4 +1,3 @@
-import csv
 import importlib
 import json
 from pathlib import Path
@@ -46,11 +45,9 @@ def test_the_roles_are_made_once(frappe):
 def test_the_translations_cover_every_visible_string_of_the_app():
 	labels = strings.all_strings()
 	for language in ("uk", "ru"):
-		with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
-			translated = {row[0]: row[1] for row in csv.reader(handle)}
-		missing = labels - translated.keys()
+		translated = strings.translations(language)
+		missing = {label for label in labels if not strings.word(translated, label).strip()}
 		assert not missing, f"{language}.csv lacks {sorted(missing)}"
-		assert all(translated[label].strip() for label in labels)
 
 
 def test_frappe_is_a_bench_dependency_not_a_pip_one():

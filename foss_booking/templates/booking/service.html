@@ -58,7 +58,7 @@
 	<div class="fb-hp" aria-hidden="true"><label>{{ _("Leave this field empty") }}<input type="text" name="company_url" tabindex="-1" autocomplete="off"></label></div>
 	<h2>{{ _("Your details") }}</h2>
 	{{ err(s, "start") }}
-	<div class="fb-field"><label for="fb-name">{{ _("Name") }} <span class="fb-req">*</span></label><input id="fb-name" name="name" type="text" autocomplete="name" required maxlength="140" value="{{ s.form.name }}"{{ bad(s, "name") }}>{{ err(s, "name") }}</div>
+	<div class="fb-field"><label for="fb-name">{{ _("Name", None, "Booking form") }} <span class="fb-req">*</span></label><input id="fb-name" name="name" type="text" autocomplete="name" required maxlength="140" value="{{ s.form.name }}"{{ bad(s, "name") }}>{{ err(s, "name") }}</div>
 	<div class="fb-field"><label for="fb-email">{{ _("E-mail") }} <span class="fb-req">*</span></label><input id="fb-email" name="email" type="email" autocomplete="email" required maxlength="140" value="{{ s.form.email }}"{{ bad(s, "email") }}>{{ err(s, "email") }}</div>
 	<div class="fb-field"><label for="fb-phone">{{ _("Phone") }}</label><input id="fb-phone" name="phone" type="tel" autocomplete="tel" maxlength="20" value="{{ s.form.phone }}"{{ bad(s, "phone") }}>{{ err(s, "phone") }}</div>
 	{% for q in s.questions %}

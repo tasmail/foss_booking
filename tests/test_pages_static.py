@@ -1,7 +1,6 @@
 """M4: what can be checked about the templates, the script and the stylesheet without a site: no inline script, no
 style attribute, no outside address, every word translated (uk, ru), the hooks and the settings that the pages need."""
 
-import csv
 import json
 import re
 from datetime import datetime, timezone
@@ -66,12 +65,9 @@ def test_the_embed_loader_checks_where_a_message_comes_from_and_names_all_three_
 def test_the_words_of_the_script_and_the_pages_are_translated_into_uk_and_ru():
 	found = strings.template_strings() | strings.python_strings()
 	for language in ("uk", "ru"):
-		with open(
-			strings.PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline=""
-		) as handle:
-			table = {row[0]: row[1] for row in csv.reader(handle)}
+		table = strings.translations(language)
 		for text in strings.template_strings():
-			assert table.get(text, "").strip(), (language, text)
+			assert strings.word(table, text).strip(), (language, text)
 	assert (
 		"Book an appointment" in found and "Loading times..." in found
 	)  # the scan reaches templates and `render.py`
