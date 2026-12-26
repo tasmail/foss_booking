@@ -875,10 +875,10 @@ def test_the_page_is_made_of_the_template_the_controller_and_two_empty_package_f
 def test_pay_has_its_translations_in_uk_and_ru():
 	import csv
 
-	for language, word in (("uk", "Сплатити"), ("ru", "Оплатить")):
+	# ERPNext's own word: the context "Amount"; ERPNext translates it into Ukrainian itself, so `uk.csv` has no row
+	for language, rows in (("uk", []), ("ru", [["Pay", "Оплатить", "Amount"]])):
 		with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
-			rows = [row for row in csv.reader(handle) if row[0] == "Pay"]
-		assert rows == [["Pay", word, "Amount"]]  # ERPNext's own word: the context "Amount"
+			assert [row for row in csv.reader(handle) if row[0] == "Pay"] == rows
 	assert '_("Pay", None, "Amount")' in (PACKAGE / "templates" / "pages" / "order.html").read_text(
 		encoding="utf-8"
 	)

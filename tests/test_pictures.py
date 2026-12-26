@@ -3,7 +3,6 @@ golden HTML of the list, the service page (with the resource choice) and the boo
 the stylesheet, the page script, the demo plan and its illustrations, and the removal of the demo files by the registry.
 Set UPDATE_GOLDEN=1 to rewrite the golden files after a wanted change."""
 
-import csv
 import hashlib
 import os
 import re
@@ -13,6 +12,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
+import strings
 from jinja2 import Environment, FileSystemLoader
 from strings import PACKAGE
 
@@ -121,17 +121,14 @@ def test_the_resource_photo_is_read_through_the_same_rule_for_the_choice_and_the
 
 
 def env(language):
-	rows = {}
-	if language != "en":
-		with open(PACKAGE / "translations" / f"{language}.csv", encoding="utf-8", newline="") as handle:
-			rows = {row[0]: row[1] for row in csv.reader(handle) if len(row) > 1}
+	rows = strings.translations(language) if language != "en" else {}
 	environment = Environment(
 		loader=FileSystemLoader(str(PACKAGE / "templates")),
 		autoescape=True,
 		trim_blocks=True,
 		lstrip_blocks=True,
 	)
-	environment.globals["_"] = lambda text: rows.get(text, text)
+	environment.globals["_"] = lambda text, lang=None, context=None: strings.translate(rows, text, context)
 	return environment
 
 

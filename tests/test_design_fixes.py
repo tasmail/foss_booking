@@ -6,7 +6,7 @@ import re
 from datetime import date
 from types import SimpleNamespace
 
-from strings import PACKAGE
+from strings import PACKAGE, csv_table
 
 from foss_booking import demo
 from foss_booking.design import tokens
@@ -20,10 +20,7 @@ def load(path):
 
 
 def csv_rows(code):
-	import csv
-
-	with open(PACKAGE / "translations" / f"{code}.csv", encoding="utf-8", newline="") as handle:
-		return {row[0]: row[1] for row in csv.reader(handle) if len(row) > 1}
+	return csv_table(PACKAGE / "translations" / f"{code}.csv")
 
 
 def test_the_charts_use_the_default_brand_colour():
@@ -70,9 +67,14 @@ def test_the_booking_form_shows_the_customer_number_and_hides_the_public_id():
 
 
 def test_one_word_for_the_place_in_every_language():
-	for code, key in (("uk", "Місце проведення"), ("ru", "Место проведения")):
+	# Ukrainian keeps the standard "Location" site-wide and names the place only on the booking forms (the context)
+	for code, key, location in (
+		("uk", "Місце проведення", ("Location:Booking Offer", "Location:Booking")),
+		("ru", "Место проведения", ("Location",)),
+	):
 		rows = csv_rows(code)
-		assert rows["Place"] == rows["Location"] == key == wording.STRINGS[code]["label"]["place"]
+		assert rows["Place"] == key == wording.STRINGS[code]["label"]["place"]
+		assert {rows[name] for name in location} == {key}
 		assert rows["Seat"] != key
 
 
